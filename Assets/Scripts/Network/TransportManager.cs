@@ -125,6 +125,8 @@ namespace Arterra.Core.Network {
             try {
                 if (!driver.Start()) throw new IOException("Could not bind the game UDP socket.");
                 isStarted = true;
+                // Uncomment and replace with this machine's Meshnet IPv4 address to override automatic selection.
+                // LocalAddressOverride = "100.x.x.x";
                 BeginDiscovery(sessionId, ticket);
             } catch (Exception exception) { Fail(exception); }
         }
