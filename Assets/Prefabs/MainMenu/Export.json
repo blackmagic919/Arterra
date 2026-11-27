@@ -1,0 +1,553 @@
+{
+  "source": "MainMenuCopy.blend",
+  "frame": 148,
+  "models": [
+    {
+      "file": "Plane_006.fbx",
+      "name": "Plane.006",
+      "vertices": 896,
+      "triangles": 1568,
+      "materials": [
+        "MenuVertexColor"
+      ],
+      "boundsMin": [
+        -1.4339289665222168,
+        -0.7499732971191406,
+        -0.93058180809021
+      ],
+      "boundsMax": [
+        10.170310974121094,
+        11.882452964782715,
+        0.838794469833374
+      ],
+      "hasVertexColorReference": true,
+      "vertexColorReference": {
+        "r": 0.800000011920929,
+        "g": 0.800000011920929,
+        "b": 0.800000011920929,
+        "a": 0.5
+      }
+    },
+    {
+      "file": "NurbsPath_001.fbx",
+      "name": "NurbsPath.001",
+      "vertices": 3360,
+      "triangles": 6616,
+      "materials": [
+        "MenuPBR"
+      ],
+      "boundsMin": [
+        -0.25977176427841187,
+        -1.4286062717437744,
+        -0.07772126793861389
+      ],
+      "boundsMax": [
+        1.689903736114502,
+        -0.03653029352426529,
+        0.3589579463005066
+      ]
+    },
+    {
+      "file": "NurbsPath_002.fbx",
+      "name": "NurbsPath.002",
+      "vertices": 3696,
+      "triangles": 7184,
+      "materials": [
+        "MenuPBR"
+      ],
+      "boundsMin": [
+        -1.6763708591461182,
+        -1.1979604959487915,
+        -0.3874703347682953
+      ],
+      "boundsMax": [
+        -0.631793200969696,
+        0.5572627186775208,
+        0.33388152718544006
+      ]
+    },
+    {
+      "file": "geometry_0_002.fbx",
+      "name": "geometry_0.002",
+      "vertices": 3113,
+      "triangles": 6219,
+      "materials": [
+        "MenuTextured"
+      ],
+      "boundsMin": [
+        -0.4787600040435791,
+        -0.3269039988517761,
+        -0.3742679953575134
+      ],
+      "boundsMax": [
+        0.4787600040435791,
+        0.32348600029945374,
+        0.3732909858226776
+      ]
+    },
+    {
+      "file": "landscape.fbx",
+      "name": "landscape",
+      "vertices": 433615,
+      "triangles": 448297,
+      "materials": [
+        "MenuVertexColor",
+        "MenuTextured",
+        "MenuPBR"
+      ],
+      "boundsMin": [
+        -18.05792808532715,
+        -18.023656845092773,
+        0.44583943486213684
+      ],
+      "boundsMax": [
+        16.134666442871094,
+        18.72217559814453,
+        4.057799339294434
+      ]
+    },
+    {
+      "file": "landscape_001.fbx",
+      "name": "landscape.001",
+      "vertices": 1266859,
+      "triangles": 1259194,
+      "materials": [
+        "MenuVertexColor",
+        "MenuTextured"
+      ],
+      "boundsMin": [
+        -97.65843200683594,
+        -35.42230224609375,
+        -9.058219909667969
+      ],
+      "boundsMax": [
+        -14.68985652923584,
+        33.474021911621094,
+        7.986029148101807
+      ]
+    },
+    {
+      "file": "Cube_001.fbx",
+      "name": "Cube.001",
+      "vertices": 588,
+      "triangles": 1252,
+      "materials": [
+        "MenuPBR"
+      ],
+      "boundsMin": [
+        -1.5369489192962646,
+        -1.4887725114822388,
+        -0.5500861406326294
+      ],
+      "boundsMax": [
+        1.5369489192962646,
+        1.4887725114822388,
+        4.8767991065979
+      ]
+    },
+    {
+      "file": "Plane_004.fbx",
+      "name": "Plane.004",
+      "vertices": 896,
+      "triangles": 1568,
+      "materials": [
+        "MenuVertexColor"
+      ],
+      "boundsMin": [
+        -1.509267807006836,
+        -0.7765612602233887,
+        -0.9157191514968872
+      ],
+      "boundsMax": [
+        10.17976188659668,
+        11.882451057434082,
+        1.8274201154708862
+      ],
+      "hasVertexColorReference": true,
+      "vertexColorReference": {
+        "r": 0.1575983762741089,
+        "g": 0.01026162039488554,
+        "b": 0.01026162039488554,
+        "a": 0.5
+      }
+    },
+    {
+      "file": "Plane_007.fbx",
+      "name": "Plane.007",
+      "vertices": 896,
+      "triangles": 1568,
+      "materials": [
+        "MenuVertexColor"
+      ],
+      "boundsMin": [
+        -1.509267807006836,
+        -0.7765612602233887,
+        -0.915719211101532
+      ],
+      "boundsMax": [
+        10.17976188659668,
+        11.882451057434082,
+        1.82742178440094
+      ],
+      "hasVertexColorReference": true,
+      "vertexColorReference": {
+        "r": 0.1575983762741089,
+        "g": 0.01026162039488554,
+        "b": 0.01026162039488554,
+        "a": 0.5
+      }
+    },
+    {
+      "file": "Cube.fbx",
+      "name": "Cube",
+      "vertices": 817,
+      "triangles": 1678,
+      "materials": [
+        "MenuPBR"
+      ],
+      "boundsMin": [
+        -1.4944764375686646,
+        -7.4653825759887695,
+        -3.0688347816467285
+      ],
+      "boundsMax": [
+        1.4944764375686646,
+        7.4653825759887695,
+        11.209952354431152
+      ]
+    },
+    {
+      "file": "NurbsPath.fbx",
+      "name": "NurbsPath",
+      "vertices": 4512,
+      "triangles": 8920,
+      "materials": [
+        "MenuPBR"
+      ],
+      "boundsMin": [
+        -0.0354444682598114,
+        -0.018369507044553757,
+        -0.443737655878067
+      ],
+      "boundsMax": [
+        1.0943214893341064,
+        1.2572290897369385,
+        0.22512789070606232
+      ]
+    },
+    {
+      "file": "Icon.fbx",
+      "name": "Icon",
+      "vertices": 194,
+      "triangles": 388,
+      "materials": [
+        "MenuTextured"
+      ],
+      "boundsMin": [
+        -6.0,
+        -6.0,
+        -6.079017162322998
+      ],
+      "boundsMax": [
+        6.0,
+        6.0,
+        5.162022113800049
+      ]
+    },
+    {
+      "file": "Grass.fbx",
+      "name": "Grass",
+      "vertices": 630,
+      "triangles": 480,
+      "materials": [
+        "MenuTextured"
+      ],
+      "boundsMin": [
+        -2.5454108715057373,
+        -2.721273899078369,
+        -1.2653017044067383
+      ],
+      "boundsMax": [
+        2.5454108715057373,
+        2.721273899078369,
+        0.10731154680252075
+      ]
+    },
+    {
+      "file": "landscape_003.fbx",
+      "name": "landscape.003",
+      "vertices": 231534,
+      "triangles": 228246,
+      "materials": [
+        "MenuVertexColor",
+        "MenuTextured"
+      ],
+      "boundsMin": [
+        -34.63027572631836,
+        9.845810890197754,
+        0.3739672303199768
+      ],
+      "boundsMax": [
+        16.29372787475586,
+        26.414783477783203,
+        14.82151985168457
+      ]
+    },
+    {
+      "file": "geometry_0_001.fbx",
+      "name": "geometry_0.001",
+      "vertices": 3161,
+      "triangles": 5759,
+      "materials": [
+        "MenuTextured"
+      ],
+      "boundsMin": [
+        -0.4787600040435791,
+        -0.04272500053048134,
+        -0.13793900609016418
+      ],
+      "boundsMax": [
+        0.4777829945087433,
+        0.042236000299453735,
+        0.13793900609016418
+      ]
+    },
+    {
+      "file": "treeArm_Wind.fbx",
+      "name": "treeArm_Wind",
+      "animated": true,
+      "windFile": "treeArm_WindClip.fbx",
+      "vertices": 28152,
+      "triangles": 24104,
+      "materials": [
+        "MenuPBR",
+        "MenuVertexColor"
+      ],
+      "bones": 20,
+      "firstFrame": 1,
+      "lastFrame": 73,
+      "maximumMotionRadians": 0.02365029603242874
+    },
+    {
+      "file": "treeArm_001_Wind.fbx",
+      "name": "treeArm_001_Wind",
+      "animated": true,
+      "windFile": "treeArm_001_WindClip.fbx",
+      "vertices": 100032,
+      "triangles": 128352,
+      "materials": [
+        "MenuPBR",
+        "MenuVertexColor"
+      ],
+      "bones": 20,
+      "firstFrame": 1,
+      "lastFrame": 73,
+      "maximumMotionRadians": 0.041924767196178436
+    },
+    {
+      "file": "treeArm_002_Wind.fbx",
+      "name": "treeArm_002_Wind",
+      "animated": true,
+      "windFile": "treeArm_002_WindClip.fbx",
+      "vertices": 58554,
+      "triangles": 50564,
+      "materials": [
+        "MenuPBR",
+        "MenuVertexColor"
+      ],
+      "bones": 20,
+      "firstFrame": 1,
+      "lastFrame": 73,
+      "maximumMotionRadians": 0.029869364574551582
+    },
+    {
+      "file": "treeArm_005_Wind.fbx",
+      "name": "treeArm_005_Wind",
+      "animated": true,
+      "windFile": "treeArm_005_WindClip.fbx",
+      "vertices": 11838,
+      "triangles": 12928,
+      "materials": [
+        "MenuPBR",
+        "MenuVertexColor"
+      ],
+      "bones": 20,
+      "firstFrame": 1,
+      "lastFrame": 73,
+      "maximumMotionRadians": 0.06402905285358429
+    }
+  ],
+  "textured": [
+    {
+      "name": "grass_samples",
+      "baseColor": "grass_samples_BaseColor.png",
+      "roughness": 1.0,
+      "emission": 1.0
+    },
+    {
+      "name": "plant_samples",
+      "baseColor": "plant_samples_BaseColor.png",
+      "roughness": 1.0,
+      "emission": 1.0
+    },
+    {
+      "name": "Wood",
+      "baseColor": "Wood_BaseColor.png",
+      "roughness": 1.0,
+      "emission": 1.0
+    },
+    {
+      "name": "flower_1",
+      "baseColor": "flower_1_BaseColor.png",
+      "roughness": 1.0,
+      "emission": 1.0
+    },
+    {
+      "name": "flower_2",
+      "baseColor": "flower_2_BaseColor.png",
+      "roughness": 1.0,
+      "emission": 1.0
+    },
+    {
+      "name": "flower_3",
+      "baseColor": "flower_3_BaseColor.png",
+      "roughness": 1.0,
+      "emission": 1.0
+    },
+    {
+      "name": "flower_4",
+      "baseColor": "flower_4_BaseColor.png",
+      "roughness": 1.0,
+      "emission": 1.0
+    },
+    {
+      "name": "Material.002",
+      "baseColor": "Material_002_BaseColor.png",
+      "roughness": 1.0,
+      "emission": 0
+    },
+    {
+      "name": "Material.003",
+      "baseColor": "Material_003_BaseColor.png",
+      "roughness": 1.0,
+      "emission": 0
+    },
+    {
+      "name": "landscape_Ground",
+      "baseColor": "landscape_Ground.png",
+      "roughness": 1.0,
+      "emission": 0
+    },
+    {
+      "name": "landscape.001_Ground",
+      "baseColor": "landscape_001_Ground.png",
+      "roughness": 1.0,
+      "emission": 0
+    },
+    {
+      "name": "Icon_DirtOnly",
+      "baseColor": "Icon_DirtOnly.png",
+      "roughness": 1.0,
+      "emission": 0
+    },
+    {
+      "name": "Grass_Grass",
+      "baseColor": "Grass_Grass.png",
+      "roughness": 0.5,
+      "emission": 0
+    },
+    {
+      "name": "landscape.003_Ground",
+      "baseColor": "landscape_003_Ground.png",
+      "roughness": 1.0,
+      "emission": 0
+    }
+  ],
+  "pbr": [
+    {
+      "name": "Dark Aged Wood Texture",
+      "baseColor": "Dark_Aged_Wood_Texture_BaseColor.png",
+      "normal": "Dark_Aged_Wood_Texture_Normal.png",
+      "surface": "Dark_Aged_Wood_Texture_Surface.png"
+    },
+    {
+      "name": "Mossy rock",
+      "baseColor": "Mossy_rock_BaseColor.png",
+      "normal": "Mossy_rock_Normal.png",
+      "surface": "Mossy_rock_Surface.png"
+    },
+    {
+      "name": "Sisal Rope",
+      "baseColor": "Sisal_Rope_BaseColor.png",
+      "normal": "Sisal_Rope_Normal.png",
+      "surface": "Sisal_Rope_Surface.png"
+    },
+    {
+      "name": "bark_brown_02",
+      "baseColor": "bark_brown_02_BaseColor.png",
+      "normal": "bark_brown_02_Normal.png",
+      "surface": "bark_brown_02_Surface.png"
+    },
+    {
+      "name": "linoleum_brown",
+      "baseColor": "linoleum_brown_BaseColor.png",
+      "normal": "linoleum_brown_Normal.png",
+      "surface": "linoleum_brown_Surface.png"
+    }
+  ],
+  "normalChecks": [],
+  "notes": [
+    "Geometry modifiers and leaf flutter are frozen; foreground armatures retain baked looping wind clips.",
+    "SurfaceData UV channel 2 stores texture-array layer and emission. Do not regenerate this channel.",
+    "Vertex RGB is linear albedo; vertex alpha is roughness. Opacity comes from the texture alpha.",
+    "PBR Surface texture channels: R metallic, G roughness. Normal textures contain OpenGL tangent normals."
+  ],
+  "ignoredCollections": [
+    "DistantTrees"
+  ],
+  "panorama": "Panorama.png",
+  "panoramaRotation": -138.39998654818498,
+  "panoramaMapRows": [
+    [
+      -0.3692956566810608,
+      0.663926362991333,
+      -0.14622671902179718,
+      0.0
+    ],
+    [
+      -0.32787618041038513,
+      -0.7477979063987732,
+      -0.12982621788978577,
+      0.0
+    ],
+    [
+      -0.07821723818778992,
+      0.0,
+      1.2346104383468628,
+      0.0
+    ]
+  ],
+  "panoramaMapX": {
+    "x": -0.3692956566810608,
+    "y": 0.663926362991333,
+    "z": -0.14622671902179718,
+    "w": 0.0
+  },
+  "panoramaMapY": {
+    "x": -0.32787618041038513,
+    "y": -0.7477979063987732,
+    "z": -0.12982621788978577,
+    "w": 0.0
+  },
+  "panoramaMapZ": {
+    "x": -0.07821723818778992,
+    "y": 0.0,
+    "z": 1.2346104383468628,
+    "w": 0.0
+  },
+  "environmentStrength": 1.0,
+  "windBytes": 576016,
+  "totalVertices": 2153343,
+  "totalTriangles": 2194885,
+  "windGeometryOverheadBytes": 492080
+}
