@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## Changed
+- Added 3D environment to main menu
+- Revamped main menu animations
+- Animal animation sets to main menu screen
+
+## Fixed
+- Added an ambient light floor to shading so world is never too dark
+
 ## [0.2.12] - 2026-11-23
 
 ## Changed

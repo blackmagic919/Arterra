@@ -9,6 +9,7 @@ Shader "Arterra/MenuSurface" {
         _WindScale("Wind Spatial Scale", Float) = 0.15
         _WindSpeed("Wind Speed", Float) = 0.35
         _VertexColorIsSRGB("Vertex Colors Are sRGB", Float) = 0
+        _UseSurfaceEmission("Use Exported Emission", Float) = 1
         _Cutoff("Alpha Cutoff", Range(0,1)) = 0.5
         [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 0
     }
@@ -28,6 +29,7 @@ Shader "Arterra/MenuSurface" {
             float _WindStrength, _WindScale, _WindSpeed;
             float _SurfaceMode;
             float _VertexColorIsSRGB;
+            float _UseSurfaceEmission;
             float _Cutoff;
             float _Cull;
         CBUFFER_END
@@ -133,7 +135,7 @@ Shader "Arterra/MenuSurface" {
             surface.smoothness = 1 - roughness;
             surface.normalTS = half3(0, 0, 1);
             surface.occlusion = 1;
-            surface.emission = base.rgb * input.surface.y;
+            surface.emission = base.rgb * input.surface.y * _UseSurfaceEmission;
             surface.alpha = 1;
             half4 color = UniversalFragmentPBR(lighting, surface);
             color.rgb = MixFog(color.rgb, input.fog);

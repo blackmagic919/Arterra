@@ -133,7 +133,8 @@ namespace Arterra.Editor {
                 shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
                 receiveShadows = false,
                 matProps = new MaterialPropertyBlock(),
-                camera = camera
+                camera = camera,
+                layer = transform.gameObject.layer
             };
 
             rp.matProps.SetBuffer("Vertices", this.GeoBuffer);

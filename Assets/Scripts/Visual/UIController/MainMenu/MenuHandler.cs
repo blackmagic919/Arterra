@@ -8,17 +8,45 @@ using UnityEngine.SceneManagement;
 
 namespace Arterra.GamePlay.UI {
     public class MenuHandler : MonoBehaviour {
-        private static RectTransform sTransform;
-        private static Animator sAnimator;
+        [SerializeField] private CanvasGroup panel;
+        [SerializeField] private Camera menuCamera;
+        public enum MenuView { Main, Selection, Options }
+        [SerializeField] private AnimationClip mainToSelection;
+        [SerializeField] private AnimationClip selectionToOptions;
+        [SerializeField] private AnimationClip optionsToMain;
+        [SerializeField] private AnimationClip mainToOptions;
+        [SerializeField] private AnimationClip enterWorld;
+        private MenuView currentView;
+        private static MenuHandler instance;
+        private Coroutine cameraTransition;
+        public static bool IsTransitioning => instance && instance.cameraTransition != null;
+        public static MenuView CurrentView => instance ? instance.currentView : MenuView.Main;
         private static bool active = false;
+        private void Reset() => ResolveReferences();
+        private void OnValidate() => ResolveReferences();
+
+        private void ResolveReferences() {
+            if (!panel) panel = GetComponent<CanvasGroup>();
+            if (!menuCamera) menuCamera = Camera.main;
+        }
+
         private async void OnEnable() {
-            sTransform = this.gameObject.GetComponent<RectTransform>();
-            sAnimator = this.gameObject.GetComponent<Animator>();
-            active = true; sAnimator.SetTrigger("Unmask");
+            ResolveReferences();
+            if (!panel) panel = gameObject.AddComponent<CanvasGroup>();
+            instance = this;
+            currentView = MenuView.Main;
+            if (menuCamera && mainToSelection) mainToSelection.SampleAnimation(menuCamera.gameObject, 0);
+            active = true;
+            SetVisible(panel, true);
             await EnsureWorldReadyAsync();
         }
 
-        private void OnDisable() { active = false; }
+        private void OnDisable() {
+            active = false;
+            if (cameraTransition != null) StopCoroutine(cameraTransition);
+            cameraTransition = null;
+            if (instance == this) instance = null;
+        }
 
         // Disable menu input during loading. After an error, the next action retries initialization.
         private Task<bool> readiness;
@@ -47,54 +75,131 @@ namespace Arterra.GamePlay.UI {
             }
         }
 
-        public static void Activate(Action callback = null) {
-            if (active) return;
-            active = true;
+        public static void SetVisible(CanvasGroup group, bool visible) {
+            group.alpha = visible ? 1 : 0;
+            group.interactable = visible;
+            group.blocksRaycasts = visible;
+        }
 
-            new AnimatorAwaitTask(sAnimator, "MaskedAnimation", () => {
-                sAnimator.SetTrigger("Unmask");
-                new AnimatorAwaitTask(sAnimator, "UnmaskedAnimation", callback).Invoke();
-            }).Invoke();
+        public static void Focus(MenuView view, CanvasGroup group, Action callback = null) {
+            if (!instance || !instance.menuCamera || IsTransitioning) return;
+            if (instance.currentView == view) {
+                instance.CompleteTransition(view);
+                callback?.Invoke();
+                return;
+            }
+            MenuView from = instance.currentView;
+            AnimationClip clip;
+            bool reverse = false;
+            if (from == MenuView.Main && view == MenuView.Selection) clip = instance.mainToSelection;
+            else if (from == MenuView.Selection && view == MenuView.Main) { clip = instance.mainToSelection; reverse = true; }
+            else if (from == MenuView.Selection && view == MenuView.Options) clip = instance.selectionToOptions;
+            else if (from == MenuView.Options && view == MenuView.Selection) { clip = instance.selectionToOptions; reverse = true; }
+            else if (from == MenuView.Options && view == MenuView.Main) clip = instance.optionsToMain;
+            else clip = instance.mainToOptions;
+            instance.StartCameraAction(clip, reverse, group, () => {
+                instance.currentView = view;
+                instance.CompleteTransition(view);
+                callback?.Invoke();
+            });
+        }
+
+        private void StartCameraAction(AnimationClip clip, bool reverse, CanvasGroup group, Action callback) {
+            if (!clip || !menuCamera) {
+                Debug.LogError("Main menu camera action is missing. Import the Blender camera actions before playing.", this);
+                return;
+            }
+            if (cameraTransition != null) return;
+            SetInput(panel, false);
+            OptionsHandler.SetInput(false);
+            SelectionHandler.SetInput(false);
+            cameraTransition = StartCoroutine(MoveCamera(clip, reverse, group, callback));
+        }
+
+        private IEnumerator MoveCamera(AnimationClip clip, bool reverse, CanvasGroup group, Action callback) {
+            if (group) { group.interactable = false; group.blocksRaycasts = false; }
+            for (float elapsed = 0; elapsed < clip.length; elapsed += Time.unscaledDeltaTime) {
+                clip.SampleAnimation(menuCamera.gameObject, reverse ? clip.length - elapsed : elapsed);
+                yield return null;
+            }
+            clip.SampleAnimation(menuCamera.gameObject, reverse ? 0 : clip.length);
+            cameraTransition = null;
+            callback?.Invoke();
+        }
+
+        public static void SetInput(CanvasGroup group, bool enabled) {
+            if (!group) return;
+            group.interactable = enabled;
+            group.blocksRaycasts = enabled;
+        }
+
+        private void CompleteTransition(MenuView view) {
+            SetVisible(panel, view != MenuView.Selection);
+            SetInput(panel, view == MenuView.Main);
+            OptionsHandler.OnCameraArrived(view);
+            SelectionHandler.OnCameraArrived(view);
+        }
+
+        public static void EnterWorld(Action callback = null) {
+            if (!instance || IsTransitioning) return;
+            instance.StartCameraAction(instance.enterWorld, false, null, () => {
+                SetVisible(instance.panel, false);
+                OptionsHandler.Release();
+                SelectionHandler.OnCameraArrived(MenuView.Main);
+                callback?.Invoke();
+            });
+        }
+
+        public static async void Activate(Action callback = null) {
+            if (!instance || IsTransitioning) return;
+            var owner = instance;
+            await OptionsHandler.PrepareDisplayAsync(preserveExisting: true);
+            if (!owner || owner != instance) return;
+            active = true;
+            SetVisible(owner.panel, true);
+            Focus(MenuView.Main, owner.panel, callback);
         }
 
         public static void Deactivate(Action callback = null) {
-            if (!active) return;
             active = false;
-
-            new AnimatorAwaitTask(sAnimator, "UnmaskedAnimation", () => {
-                sAnimator.SetTrigger("Mask");
-                new AnimatorAwaitTask(sAnimator, "MaskedAnimation", callback).Invoke();
-            }).Invoke();
+            if (instance) SetInput(instance.panel, false);
+            callback?.Invoke();
         }
 
-
         public void Quit() {
-            if (!active) return;
+            if (!active || IsTransitioning) return;
             Application.Quit();
         }
         public async void Play() {
-            if (!active) return;
+            if (!active || IsTransitioning) return;
             if (!await EnsureWorldReadyAsync() || !active) return;
             active = false;
             try {
                 _ = Core.Storage.World.SaveOptions();
-                SceneManager.LoadScene("GameScene");
+                EnterWorld(() => {
+                    try { SceneManager.LoadScene("GameScene"); }
+                    catch (Exception exception) {
+                        active = true;
+                        SetVisible(panel, true);
+                        Debug.LogException(exception);
+                    }
+                });
             } catch (Exception exception) {
                 active = true;
                 Debug.LogException(exception);
             }
         }
         public async void Select() {
-            if (!active) return;
+            if (!active || IsTransitioning) return;
             if (!await EnsureWorldReadyAsync() || !active) return;
             OptionsHandler.Deactivate();
             Deactivate(() => SelectionHandler.Activate());
         }
 
         public async void Options() {
-            if (!active) return;
+            if (!active || IsTransitioning) return;
             if (!await EnsureWorldReadyAsync() || !active) return;
-            OptionsHandler.TogglePanel();
+            Deactivate(() => OptionsHandler.Activate());
         }
 
     }

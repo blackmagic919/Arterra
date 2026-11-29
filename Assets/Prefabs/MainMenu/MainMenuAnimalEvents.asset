@@ -1,0 +1,983 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ea3e54c0a4bd44c3802acac241fcf1a, type: 3}
+  m_Name: MainMenuAnimalEvents
+  m_EditorClassIdentifier: Assembly-CSharp::Arterra.GamePlay.UI.MainMenuAnimalSettings
+  vertexColorMaterial: {fileID: 2100000, guid: ecb3facf66e604225a4d597dc04fc0fe, type: 2}
+  textureMaterial: {fileID: 2100000, guid: 49bbfdef88d3749d9ab769b0d0a4e5fa, type: 2}
+  sets:
+  - name: Horse
+    chancePerSecond: 0.02
+    actors:
+    - name: HoseControl
+      prefab: {fileID: 4395981907996118257, guid: 00ca1f9e7df7b47e8b8ae693b40de4f0, type: 3}
+      motion: {fileID: 7400000, guid: 525103eaf04e9484d8c050b6b839348e, type: 2}
+      cues:
+      - action: walk
+        state: Base Layer.Armature_walk
+        animation: {fileID: 7400000, guid: 2f95c28a9e4044b9db44837868061a95, type: 2}
+        time: 0
+        end: 5
+        cycle: 1.6666666
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 1
+        - name: IsAttacking
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsRunning
+          value: 0
+      - action: eat
+        state: Base Layer.Armature_eat
+        animation: {fileID: 7400000, guid: 21a5a41a0453c4b95aa770c9082083b4, type: 2}
+        time: 5
+        end: 6.6666665
+        cycle: 1.6666666
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsEating
+          value: 1
+        - name: IsRunning
+          value: 0
+      - action: walk
+        state: Base Layer.Armature_walk
+        animation: {fileID: 7400000, guid: 2f95c28a9e4044b9db44837868061a95, type: 2}
+        time: 6.7083335
+        end: 12.541667
+        cycle: 1.6666666
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 1
+        - name: IsAttacking
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsRunning
+          value: 0
+      alignment:
+        position: {x: -0.000000009711674, y: 0.000000059604645, z: 0.00000035762787}
+        rotation: {x: -0.00000014396876, y: 0.00000007020542, z: 0.000000036044536, w: 1}
+        scale: {x: 1, y: 1, z: 1}
+  - name: Rabbit
+    chancePerSecond: 0.02
+    actors:
+    - name: RabbitControl
+      prefab: {fileID: 2959545676224314254, guid: 1463d059da03d4eccafc62aeec7150a7, type: 3}
+      motion: {fileID: 7400000, guid: 827c342a191ff43e4887394e38198462, type: 2}
+      cues:
+      - action: rabbitAction
+        state: Base Layer.rabbit_Idle
+        animation: {fileID: 7400000, guid: 38406e1a2f6604bfb981cae9f0e3c664, type: 2}
+        time: 0
+        end: 0.041666668
+        cycle: 0.041666668
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsRunning
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: Hop
+        state: Base Layer.rabbit_Hop
+        animation: {fileID: 7400000, guid: 649dcff7a1a364dd6b2ca52956f526d2, type: 2}
+        time: 0.041666668
+        end: 7.625
+        cycle: 1.0833334
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 1
+        - name: IsRunning
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: scratch
+        state: Base Layer.rabbit_scratch
+        animation: {fileID: 7400000, guid: 3997bfbf4507e4f2b8d9b7554f0bdf12, type: 2}
+        time: 7.625
+        end: 9.291667
+        cycle: 1.6666666
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsRunning
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 1
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: run_start
+        state: Base Layer.Running.rabbit_run_start
+        animation: {fileID: 7400000, guid: 9efb8b2700d1548ef8b9b43e596f1e60, type: 2}
+        time: 9.291667
+        end: 10.125
+        cycle: 0.8333333
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsRunning
+          value: 1
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: run_stop
+        state: Base Layer.Running.rabbit_run_stop
+        animation: {fileID: 7400000, guid: 0eea606b9a8e740988d050d67a99a29f, type: 2}
+        time: 10.125
+        end: 10.625
+        cycle: 0.5
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsRunning
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: run_start
+        state: Base Layer.Running.rabbit_run_start
+        animation: {fileID: 7400000, guid: 9efb8b2700d1548ef8b9b43e596f1e60, type: 2}
+        time: 10.625
+        end: 11.458333
+        cycle: 0.8333333
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsRunning
+          value: 1
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: run_stop
+        state: Base Layer.Running.rabbit_run_stop
+        animation: {fileID: 7400000, guid: 0eea606b9a8e740988d050d67a99a29f, type: 2}
+        time: 11.458333
+        end: 11.958333
+        cycle: 0.5
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsRunning
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      alignment:
+        position: {x: 0.0000000024447218, y: 0.17321494, z: 0.046084672}
+        rotation: {x: -0.00000002887908, y: 0.00000001775683, z: -0.000000031089083, w: 1.0000001}
+        scale: {x: 0.2176726, y: 0.2176726, z: 0.2176726}
+  - name: Butterflies
+    chancePerSecond: 0.02
+    actors:
+    - name: BlueButterflyControl
+      prefab: {fileID: 8756024530695903605, guid: 9657e6a06ada943f59992a59c81edc9b, type: 3}
+      motion: {fileID: 7400000, guid: d331ddcb5501a4442bccdc35c6cdfe46, type: 2}
+      cues:
+      - action: flap
+        state: Base Layer.Flight.flap
+        animation: {fileID: 7400000, guid: 696a526f78d9b44ebad4237d2a91c46f, type: 2}
+        time: 0
+        end: 4.1666665
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+      - action: scratch
+        state: Base Layer.scratch
+        animation: {fileID: 7400000, guid: 05444bb6a37ee4a7f8038d1895b2c122, type: 2}
+        time: 4.1666665
+        end: 7.03125
+        cycle: 1.0416666
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsFlying
+          value: 0
+        - name: IsAscending
+          value: 0
+        - name: IsIdling
+          value: 1
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+      - action: flap
+        state: Base Layer.Flight.flap
+        animation: {fileID: 7400000, guid: 696a526f78d9b44ebad4237d2a91c46f, type: 2}
+        time: 7.03125
+        end: 12.447917
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+      alignment:
+        position: {x: -0.000000001523076, y: 0.00000006513402, z: -0.00000022133682}
+        rotation: {x: 0.5990385, y: 0.000000017362138, z: -0.000000030183568, w: -0.80072033}
+        scale: {x: 5.161153, y: 5.161153, z: 5.161153}
+    - name: MonarchButterflyControl
+      prefab: {fileID: 2213818148618205409, guid: da4bcb92b36344434bc943f301ec129f, type: 3}
+      motion: {fileID: 7400000, guid: e3f1b3f6ca12d46549c2adc4d1df60c0, type: 2}
+      cues:
+      - action: flap
+        state: Base Layer.Flight.flap
+        animation: {fileID: 7400000, guid: a34cf5ad0c2b74a5d92c672bb4a87737, type: 2}
+        time: 0
+        end: 4.1666665
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+      - action: scratch
+        state: Base Layer.scratch
+        animation: {fileID: 7400000, guid: b48dbc1853b844312b96669507e21a49, type: 2}
+        time: 4.1666665
+        end: 7.03125
+        cycle: 1.0416666
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsFlying
+          value: 0
+        - name: IsAscending
+          value: 0
+        - name: IsIdling
+          value: 1
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+      - action: flap
+        state: Base Layer.Flight.flap
+        animation: {fileID: 7400000, guid: a34cf5ad0c2b74a5d92c672bb4a87737, type: 2}
+        time: 7.03125
+        end: 12.447917
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+      alignment:
+        position: {x: -0.00000019326738, y: 2.6939116, z: 0.5062591}
+        rotation: {x: -0.5990385, y: -0.000000102096095, z: -0.000000059484815, w: 0.80072033}
+        scale: {x: 5.1611524, y: 5.1611524, z: 5.1611524}
+  - name: Snake
+    chancePerSecond: 0.02
+    actors:
+    - name: Snake
+      prefab: {fileID: 7574497592324802102, guid: 062687ca68ae742e48b140d02a93878a, type: 3}
+      motion: {fileID: 7400000, guid: 45f02af2c28ae49b390778cf7612b3ff, type: 2}
+      cues:
+      - action: slither
+        state: Base Layer.Armature_slither
+        animation: {fileID: 7400000, guid: 653876371a973485690fc0b5e5176888, type: 2}
+        time: 0
+        end: 13.125
+        cycle: 0.7291667
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 1
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsRunning
+          value: 0
+        - name: IsEating
+          value: 0
+      alignment:
+        position: {x: -2.797715e-13, y: 0, z: -0.0000009536743}
+        rotation: {x: -0.38320637, y: -2.7944859e-14, z: -3.566098e-14, w: 0.9236628}
+        scale: {x: 1.1457461, y: 1.1457461, z: 1.1457461}
+  - name: Spider
+    chancePerSecond: 0.02
+    actors:
+    - name: Spider
+      prefab: {fileID: 5869526235615368524, guid: 386e5ae30cb3749b082b7437e2558214, type: 3}
+      motion: {fileID: 7400000, guid: 1e23ec3e6921f4e0fad9b39ae384e19e, type: 2}
+      cues:
+      - action: walk
+        state: Base Layer.walk
+        animation: {fileID: 7400000, guid: 6e37ab1ae40f940b8a55041a45e8df83, type: 2}
+        time: 0
+        end: 12.5
+        cycle: 1.0416666
+        blendTime: 0
+        parameters:
+        - name: IsAttacking
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsWalking
+          value: 1
+        - name: IsRunning
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsEating
+          value: 0
+      alignment:
+        position: {x: 0.00014014659, y: 0.269135, z: 0.5252317}
+        rotation: {x: -0.59079844, y: -0.00000009682786, z: -0.00000011728864, w: 0.8068192}
+        scale: {x: 1.6258131, y: 1.6258131, z: 1.6258131}
+  - name: Beetle
+    chancePerSecond: 0.02
+    actors:
+    - name: Beetle
+      prefab: {fileID: 8827423900315909153, guid: 6bc1a2d4c70d9469993e233f0fa6d12c, type: 3}
+      motion: {fileID: 7400000, guid: 475cd45d31d894f888fb4ab6b526855b, type: 2}
+      cues:
+      - action: walk
+        state: Base Layer.walk
+        animation: {fileID: 7400000, guid: 776a860b12130482eaa72a3545ce7cb9, type: 2}
+        time: 0
+        end: 13.5
+        cycle: 1.125
+        blendTime: 0
+        parameters:
+        - name: IsDead
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 1
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsRunning
+          value: 0
+      alignment:
+        position: {x: -0.000000041474205, y: -0.00000023841858, z: 0.00000029802322}
+        rotation: {x: 0.0000000061501404, y: 0.00000005394865, z: 0.000000006351839, w: 1}
+        scale: {x: 1.0000001, y: 1.0000001, z: 1.0000001}
+  - name: Fox
+    chancePerSecond: 0.02
+    actors:
+    - name: Fox
+      prefab: {fileID: 5025472046583946829, guid: 419a2bdc199a94b1e86df75c0fc27a4d, type: 3}
+      motion: {fileID: 7400000, guid: 848ccae27a4da422bb542b9a87672805, type: 2}
+      cues:
+      - action: walk
+        state: Base Layer.regular_walk
+        animation: {fileID: 7400000, guid: 9df13f5d188e4480aace8bc3d6341622, type: 2}
+        time: 0
+        end: 2.6875
+        cycle: 1.25
+        blendTime: 0
+        parameters:
+        - name: IsRunning
+          value: 0
+        - name: IsWalking
+          value: 1
+        - name: IsIdling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: scratch
+        state: Base Layer.Idle.regular_scratch
+        animation: {fileID: 7400000, guid: 5bac013eb3dcd49e68d6349e7d6dc229, type: 2}
+        time: 2.6875
+        end: 4.3541665
+        cycle: 1.6666666
+        blendTime: 0.2
+        parameters:
+        - name: IsRunning
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsIdling
+          value: 1
+        - name: IsDead
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: walk
+        state: Base Layer.regular_walk
+        animation: {fileID: 7400000, guid: 9df13f5d188e4480aace8bc3d6341622, type: 2}
+        time: 4.375
+        end: 13.125
+        cycle: 1.25
+        blendTime: 0.2
+        parameters:
+        - name: IsRunning
+          value: 0
+        - name: IsWalking
+          value: 1
+        - name: IsIdling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsEating
+          value: 0
+      alignment:
+        position: {x: 0.0073713735, y: 0.7937215, z: -0.031276494}
+        rotation: {x: -0.00000004419329, y: 0.0000001125873, z: -0.000000027536272, w: 1}
+        scale: {x: 0.38727698, y: 0.38727698, z: 0.38727698}
+  - name: BarnOwl
+    chancePerSecond: 0.02
+    actors:
+    - name: Owl
+      prefab: {fileID: 4033495676258225806, guid: 21900797e24e54a86bb85ba6463eec97, type: 3}
+      motion: {fileID: 7400000, guid: 9b67d44a4eae043c0a6a53687cfdc205, type: 2}
+      cues:
+      - action: glide
+        state: Base Layer.Flying.snowy_owl_Glide
+        animation: {fileID: 7400000, guid: 55d2e7eb9580d4b8d95c9aa4c2588007, type: 2}
+        time: 0
+        end: 0.20833333
+        cycle: 0.20833333
+        blendTime: 0
+        parameters:
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: Flap
+        state: Base Layer.Flying.snowy_owl_Flap
+        animation: {fileID: 7400000, guid: 6392866db5f7c48179e3dffc1a753bf2, type: 2}
+        time: 1.9166666
+        end: 4.4166665
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: Land
+        state: Base Layer.Flying.snowy_owl_Land
+        animation: {fileID: 7400000, guid: 49f6fd406579540ec9e82708c29ff70c, type: 2}
+        time: 4.4166665
+        end: 5.25
+        cycle: 0.8333333
+        blendTime: 0
+        parameters:
+        - name: IsFlying
+          value: 0
+        - name: IsAscending
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: scratch
+        state: Base Layer.snowy_owl_scratch
+        animation: {fileID: 7400000, guid: f1b1106f03cea431591af12d0f98bd2f, type: 2}
+        time: 5.625
+        end: 6.6666665
+        cycle: 1.0416666
+        blendTime: 0
+        parameters:
+        - name: IsFlying
+          value: 0
+        - name: IsAscending
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 1
+        - name: IsWalking
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: Takeoff
+        state: Base Layer.Flying.snowy_owl_Takeoff
+        animation: {fileID: 7400000, guid: d378e85c41ff4416ea70d36b316cf9dd, type: 2}
+        time: 7.5
+        end: 8.75
+        cycle: 1.25
+        blendTime: 0
+        parameters:
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      - action: Flap
+        state: Base Layer.Flying.snowy_owl_Flap
+        animation: {fileID: 7400000, guid: 6392866db5f7c48179e3dffc1a753bf2, type: 2}
+        time: 8.875
+        end: 10.541667
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsCuddling
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsWalking
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      alignment:
+        position: {x: 0.0019419194, y: 0.07392585, z: 0.025269369}
+        rotation: {x: -0.00000009240848, y: 0.00000017760155, z: -0.000000102399504, w: 1.0000001}
+        scale: {x: 0.030356975, y: 0.030356975, z: 0.030356975}
+  - name: Sparrows
+    chancePerSecond: 0.02
+    actors:
+    - name: Sparrow.001
+      prefab: {fileID: 4790501496118844506, guid: f806b471f43bf41098b6a747b7a1ee66, type: 3}
+      motion: {fileID: 7400000, guid: fe7f0125c862a4683bec21228cfb318c, type: 2}
+      cues:
+      - action: flap
+        state: Base Layer.Flight.metarig_Flap
+        animation: {fileID: 7400000, guid: e15e84a2a7bcd4986abd86c9c5f694b8, type: 2}
+        time: 0
+        end: 12.5
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsDead
+          value: 0
+      alignment:
+        position: {x: 9.151059e-10, y: -0.019064851, z: 0.028244246}
+        rotation: {x: 0.000000054234842, y: 0.00000012300696, z: 0.000000006746774, w: 1}
+        scale: {x: 0.19014809, y: 0.19014809, z: 0.19014809}
+    - name: Sparrow.002
+      prefab: {fileID: 4790501496118844506, guid: f806b471f43bf41098b6a747b7a1ee66, type: 3}
+      motion: {fileID: 7400000, guid: e47c10b5967124e46be82e06284505fe, type: 2}
+      cues:
+      - action: Flap
+        state: Base Layer.Flight.metarig_Flap
+        animation: {fileID: 7400000, guid: e15e84a2a7bcd4986abd86c9c5f694b8, type: 2}
+        time: 0
+        end: 12.5
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsDead
+          value: 0
+      alignment:
+        position: {x: 9.151059e-10, y: -0.019064851, z: 0.028244246}
+        rotation: {x: 0.000000054234842, y: 0.00000012300696, z: 0.000000006746774, w: 1}
+        scale: {x: 0.19014809, y: 0.19014809, z: 0.19014809}
+    - name: Sparrow.003
+      prefab: {fileID: 4790501496118844506, guid: f806b471f43bf41098b6a747b7a1ee66, type: 3}
+      motion: {fileID: 7400000, guid: 7828bcfbc098749f89404b30079d2e0a, type: 2}
+      cues:
+      - action: Flap
+        state: Base Layer.Flight.metarig_Flap
+        animation: {fileID: 7400000, guid: e15e84a2a7bcd4986abd86c9c5f694b8, type: 2}
+        time: 0
+        end: 12.5
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsDead
+          value: 0
+      alignment:
+        position: {x: 9.151059e-10, y: -0.019064851, z: 0.028244246}
+        rotation: {x: 0.000000054234842, y: 0.00000012300696, z: 0.000000006746774, w: 1}
+        scale: {x: 0.19014809, y: 0.19014809, z: 0.19014809}
+    - name: Sparrow.004
+      prefab: {fileID: 4790501496118844506, guid: f806b471f43bf41098b6a747b7a1ee66, type: 3}
+      motion: {fileID: 7400000, guid: 5336dc9036ba3410f91985119e25a3cd, type: 2}
+      cues:
+      - action: Flap
+        state: Base Layer.Flight.metarig_Flap
+        animation: {fileID: 7400000, guid: e15e84a2a7bcd4986abd86c9c5f694b8, type: 2}
+        time: 0
+        end: 12.5
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsDead
+          value: 0
+      alignment:
+        position: {x: 9.151059e-10, y: -0.019064851, z: 0.028244246}
+        rotation: {x: 0.000000054234842, y: 0.00000012300696, z: 0.000000006746774, w: 1}
+        scale: {x: 0.19014809, y: 0.19014809, z: 0.19014809}
+    - name: Sparrow.005
+      prefab: {fileID: 4790501496118844506, guid: f806b471f43bf41098b6a747b7a1ee66, type: 3}
+      motion: {fileID: 7400000, guid: b05d56a1e53d74810b883e345b0b4c59, type: 2}
+      cues:
+      - action: Flap
+        state: Base Layer.Flight.metarig_Flap
+        animation: {fileID: 7400000, guid: e15e84a2a7bcd4986abd86c9c5f694b8, type: 2}
+        time: 0
+        end: 12.5
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsDead
+          value: 0
+      alignment:
+        position: {x: 9.151059e-10, y: -0.019064851, z: 0.028244246}
+        rotation: {x: 0.000000054234842, y: 0.00000012300696, z: 0.000000006746774, w: 1}
+        scale: {x: 0.19014809, y: 0.19014809, z: 0.19014809}
+    - name: Sparrow.006
+      prefab: {fileID: 4790501496118844506, guid: f806b471f43bf41098b6a747b7a1ee66, type: 3}
+      motion: {fileID: 7400000, guid: d96debdd601924e6dace0065fe7fb6b4, type: 2}
+      cues:
+      - action: Flap
+        state: Base Layer.Flight.metarig_Flap
+        animation: {fileID: 7400000, guid: e15e84a2a7bcd4986abd86c9c5f694b8, type: 2}
+        time: 0
+        end: 12.5
+        cycle: 0.41666666
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsEating
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsIdling
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsDead
+          value: 0
+      alignment:
+        position: {x: 9.151059e-10, y: -0.019064851, z: 0.028244246}
+        rotation: {x: 0.000000054234842, y: 0.00000012300696, z: 0.000000006746774, w: 1}
+        scale: {x: 0.19014809, y: 0.19014809, z: 0.19014809}
+  - name: Hawk
+    chancePerSecond: 0.02
+    actors:
+    - name: Hawk
+      prefab: {fileID: 168991073919609735, guid: f2f74ce56e41a4504b5319d9673564fc, type: 3}
+      motion: {fileID: 7400000, guid: 30f9b1c76ace843258a68e70232143b8, type: 2}
+      cues:
+      - action: Flap
+        state: Base Layer.Flight.metarig_Flap
+        animation: {fileID: 7400000, guid: 6fee40416f15a4ae8867fccfd4a13a03, type: 2}
+        time: 0
+        end: 12.5
+        cycle: 0.625
+        blendTime: 0
+        parameters:
+        - name: IsWalking
+          value: 0
+        - name: IsAttacking
+          value: 0
+        - name: IsCuddling
+          value: 0
+        - name: IsFlying
+          value: 1
+        - name: IsAscending
+          value: 1
+        - name: IsIdling
+          value: 0
+        - name: IsDead
+          value: 0
+        - name: IsEating
+          value: 0
+      alignment:
+        position: {x: 0.0027200175, y: 0.14367701, z: 0.049111728}
+        rotation: {x: -0.00000006407067, y: 0.00000010476889, z: -0.0000000020268738, w: 1.0000001}
+        scale: {x: 0.05899966, y: 0.05899966, z: 0.05899966}

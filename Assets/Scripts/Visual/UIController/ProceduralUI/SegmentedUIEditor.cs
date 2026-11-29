@@ -195,7 +195,7 @@ public static class SegmentedUIEditor
         layout.childControlHeight = false;
         layout.childControlWidth = false;
         layout.padding.left = 25;
-        layout.padding.top = 50;
+        layout.padding.top = 80;
         layout.childAlignment = TextAnchor.UpperLeft;
         filter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
         filter.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;

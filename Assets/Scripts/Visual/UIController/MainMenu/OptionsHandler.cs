@@ -38,59 +38,112 @@ namespace Arterra.Data.Intrinsic {
 
 namespace Arterra.GamePlay.UI {
     public class OptionsHandler : MonoBehaviour {
-        private static Animator sAnimator;
+        [SerializeField] private CanvasGroup panel;
+        [SerializeField] private ScrollRect settingsScroll;
+        [SerializeField] private TMP_InputField worldNameField;
+        private static OptionsHandler instance;
         private static GameObject infoContent;
         private static TMP_InputField WorldName;
         private static SingleChunkDisplay spinChunk;
         private static bool active = false;
+        private static WorldMeta displayedWorld;
+        private bool prepareHome;
+        private int lifecycleVersion;
+        private void Reset() => ResolveReferences();
+        private void OnValidate() => ResolveReferences();
+
+        private void ResolveReferences() {
+            if (!panel) panel = GetComponent<CanvasGroup>();
+            if (!settingsScroll) settingsScroll = GetComponentInChildren<ScrollRect>(true);
+            if (!worldNameField) worldNameField = GetComponentInChildren<TMP_InputField>(true);
+        }
+
         private void OnEnable() {
+            ResolveReferences();
+            if (!panel) panel = gameObject.AddComponent<CanvasGroup>();
+            if (!settingsScroll || !settingsScroll.content || !worldNameField) {
+                Debug.LogError("OptionsHandler requires a ScrollRect with content and a world name input.", this);
+                enabled = false;
+                return;
+            }
             SystemProtocol.Reset();
-            sAnimator = this.gameObject.GetComponent<Animator>();
-            infoContent = transform.GetChild(0).Find("Settings").GetComponent<ScrollRect>().content.gameObject;
-            WorldName = transform.GetChild(0).Find("WorldName").GetComponent<TMP_InputField>();
+            lifecycleVersion++;
+            prepareHome = true;
+            instance = this;
+            infoContent = settingsScroll.content.gameObject;
+            WorldName = worldNameField;
+            MenuHandler.SetVisible(panel, false);
             spinChunk = new SingleChunkDisplay();
             active = false;
+            displayedWorld = null;
+        }
+
+        private async void PrepareHomeDisplay() {
+            if (await PrepareDisplayAsync() && !MenuHandler.IsTransitioning)
+                OnCameraArrived(MenuHandler.CurrentView);
         }
 
         private void OnDisable() {
+            lifecycleVersion++;
+            prepareHome = false;
             active = false;
             spinChunk?.Dispose();
+            displayedWorld = null;
+            if (instance == this) instance = null;
+        }
+
+        public static async Task<bool> PrepareDisplayAsync(bool preserveExisting = false) {
+            var owner = instance;
+            if (!owner) return false;
+            int version = owner.lifecycleVersion;
+            try { await EnsureInitializedAsync(); }
+            catch (Exception exception) { Debug.LogException(exception); return false; }
+            if (!owner || owner != instance || !owner.isActiveAndEnabled || version != owner.lifecycleVersion || WORLD_SELECTION.First == null) return false;
+            if (!preserveExisting || displayedWorld == null) InitializeDisplay();
+            MenuHandler.SetVisible(owner.panel, true);
+            SetInput(false);
+            return true;
         }
 
         public static async void Activate(Action callback = null) {
-            if (active) return;
-            active = true;
-            var animator = sAnimator;
-            try { await EnsureInitializedAsync(); }
-            catch (Exception exception) { active = false; Debug.LogException(exception); return; }
-            if (!active || !animator || animator != sAnimator) return;
-
-            sAnimator.SetTrigger("Unmask");
-            new AnimatorAwaitTask(sAnimator, "MaskRockBreak", InitializeDisplay).Invoke();
-            new AnimatorAwaitTask(sAnimator, "UnmaskedAnimation", () => {
-                sAnimator.ResetTrigger("Unmask");
-                callback?.Invoke();
-            }).Invoke();
-        }
-        public static void Deactivate(Action callback = null) {
-            if (!active) return;
+            if (MenuHandler.IsTransitioning) return;
             active = false;
-
-            _ = SaveOptions();
-            sAnimator.SetTrigger("Mask");
-            new AnimatorAwaitTask(sAnimator, "MaskedAnimation", () => {
-                sAnimator.ResetTrigger("Mask");
-                ReleaseDisplay(infoContent);
-                spinChunk?.CancelLoad();
-                callback?.Invoke();
-            }).Invoke();
+            SetInput(false);
+            if (!await PrepareDisplayAsync()) { MenuHandler.Activate(); return; }
+            active = true;
+            MenuHandler.Focus(MenuHandler.MenuView.Options, instance.panel, callback);
         }
 
-        public static void TogglePanel() {
-            if (active) Deactivate();
-            else Activate();
+        public static void SetInput(bool enabled) {
+            if (instance) MenuHandler.SetInput(instance.panel, enabled);
         }
 
+        public static void OnCameraArrived(MenuHandler.MenuView view) {
+            if (view == MenuHandler.MenuView.Selection) { Release(); return; }
+            active = instance && displayedWorld != null;
+            if (!active) return;
+            MenuHandler.SetVisible(instance.panel, true);
+        }
+
+        public static void Release() {
+            active = false;
+            if (instance) MenuHandler.SetVisible(instance.panel, false);
+            if (infoContent) ReleaseDisplay(infoContent);
+            spinChunk?.Dispose();
+            displayedWorld = null;
+        }
+
+        public static void Deactivate(Action callback = null) {
+            if (active) _ = SaveOptions();
+            active = false;
+            SetInput(false);
+            callback?.Invoke();
+        }
+
+        public void Return() {
+            if (!active || MenuHandler.IsTransitioning) return;
+            Deactivate(() => MenuHandler.Activate());
+        }
 
         public static void EditName() {
             WORLD_SELECTION.First.Value.Name = WorldName.text;
@@ -98,20 +151,20 @@ namespace Arterra.GamePlay.UI {
         }
 
         public static void Delete() {
-            if (!active) return;
+            if (!active || MenuHandler.IsTransitioning) return;
             SelectionHandler.DeleteSelected();
-            //Don't call deactivate because it will save the options
-            //Which Delete already does
-            sAnimator.SetTrigger("Mask");
-            new AnimatorAwaitTask(sAnimator, "MaskedAnimation", () => {
-                ReleaseDisplay(infoContent);
-                MenuHandler.Activate();
-            }).Invoke();
             active = false;
+            SetInput(false);
+            // Keep the old display intact until the return trip has finished.
+            MenuHandler.Activate(() => {
+                if (WORLD_SELECTION.First != null) InitializeDisplay();
+                else Release();
+            });
         }
 
         public static void InitializeDisplay() {
             WorldMeta cWorld = WORLD_SELECTION.First.Value;
+            if (ReferenceEquals(displayedWorld, cWorld)) return;
             WorldName.text = cWorld.Name;
             WorldName.onEndEdit.RemoveAllListeners();
             WorldName.onEndEdit.AddListener((string value) => {
@@ -130,9 +183,16 @@ namespace Arterra.GamePlay.UI {
                 cb.Invoke(ref wo);
             }, displayFlags: displayFlags);
             infoContent.GetComponent<VerticalLayoutGroup>().padding.left = 0;
+            displayedWorld = cWorld;
         }
 
-        public void LateUpdate() => spinChunk.Render(this);
+        public void LateUpdate() {
+            if (prepareHome) {
+                prepareHome = false;
+                PrepareHomeDisplay();
+            }
+            if (displayedWorld != null) spinChunk?.Render(this);
+        }
 
         // Called after host chunk storage initializes, even when no preview UI is open.
         public static MapData[] GetDisplayMap() => SingleChunkDisplay.DisplayMap;
@@ -165,6 +225,7 @@ namespace Arterra.GamePlay.UI {
             private WorldMeta shownWorld;
             private GameObject ChunkDisplay;
             private GameObject CameraController;
+            private Camera previewCamera;
             private ModelManager ChunkModel;
             private GridManager ChunkGrid;
             private bool active = false;
@@ -172,6 +233,13 @@ namespace Arterra.GamePlay.UI {
             public SingleChunkDisplay() {
                 ChunkDisplay = GameObject.Find("ChunkDisplay");
                 CameraController = ChunkDisplay.transform.Find("Controller").gameObject;
+                previewCamera = CameraController.GetComponentInChildren<Camera>();
+                int previewLayer = LayerMask.NameToLayer("MenuPreview");
+                int previewMask = 1 << previewLayer;
+                foreach (Transform child in ChunkDisplay.GetComponentsInChildren<Transform>(true))
+                    child.gameObject.layer = previewLayer;
+                previewCamera.cullingMask = previewMask;
+                if (Camera.main) Camera.main.cullingMask &= ~previewMask;
                 shownWorld = null;
                 updatedIcon = false;
                 active = false;
@@ -275,7 +343,7 @@ namespace Arterra.GamePlay.UI {
                 ChunkGrid = new GridManager(gridSize, grid.transform, gpuContext.Work.Scratch, 0);
                 ChunkGrid.GridMaterial.SetFloat("_WireframeWidth", ChunkGrid.GridMaterial.GetFloat("_WireframeWidth") * wSettings.GridThickness);
                 ChunkGrid.GridMaterial.SetFloat("_VertexSize", ChunkGrid.GridMaterial.GetFloat("_VertexSize") * wSettings.GridThickness);
-                ChunkGrid.GenerateModel();
+                ChunkGrid.GenerateModel(previewCamera);
 
                 if (chunk == null) return;
                 chunk = CustomUtility.RescaleLinearMap(chunk, rSettings.mapChunkSize, 2, 1);
@@ -290,7 +358,7 @@ namespace Arterra.GamePlay.UI {
                 );
 
                 ChunkModel.SetModelData(null, chunk);
-                ChunkModel.GenerateModel();
+                ChunkModel.GenerateModel(previewCamera);
             }
 
         }

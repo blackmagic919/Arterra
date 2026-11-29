@@ -4,7 +4,7 @@
 #include "Assets/Resources/Compute/MapData/WSLightSampler.hlsl"
 #include "Assets/Resources/Compute/Atmosphere/FrustumLightSpace.hlsl"
 
-static const float MinBrightness = 0.25f;
+static const float MinBrightness = 0.2f;
 float3 _LightDirection; //Global Variable
 
 #ifdef ATMOSPHERE_DEFERRED
@@ -43,10 +43,9 @@ float4 LambertShadeInternal(float3 baseAlbedo, float3 positionWS, uint light, fl
     ObjectLight *= baseAlbedo.rgb;
 
     float3 MinShadow = baseAlbedo * MinBrightness;
-    float3 DynamicLight = BaseIllumination * shadow + MinShadow * (1-shadow);
+    float3 DynamicLight = MinShadow + shadow * max(BaseIllumination - MinShadow, 0.0f);
 
-    
-    return float4(max(DynamicLight, ObjectLight), 1);
+return float4(max(DynamicLight, ObjectLight), 1.0f);
 }
 
 float4 LambertShade(float3 baseAlbedo, float3 normal, float3 positionWS){

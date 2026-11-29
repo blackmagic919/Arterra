@@ -14,7 +14,10 @@ using System.Threading.Tasks;
 
 public class SelectionHandler : MonoBehaviour
 {
-    private static Animator sAnimator;
+    [SerializeField] private CanvasGroup panel;
+    [SerializeField] private ScrollRect selectionsScroll;
+    [SerializeField] private TextMeshProUGUI title;
+    private static SelectionHandler instance;
     private static RectTransform infoContent;
     private static Sprite DefaultChunkIcon;
     private static TextMeshProUGUI TitleButton;
@@ -29,11 +32,28 @@ public class SelectionHandler : MonoBehaviour
         {GalaxyType.DedicatedServer, "Nexus Realms"},
     };
 
-    private void OnEnable() { 
+    private void Reset() => ResolveReferences();
+    private void OnValidate() => ResolveReferences();
+
+    private void ResolveReferences() {
+        if (!panel) panel = GetComponent<CanvasGroup>();
+        if (!selectionsScroll) selectionsScroll = GetComponentInChildren<ScrollRect>(true);
+        if (!title) title = transform.Find("Title")?.GetComponent<TextMeshProUGUI>();
+    }
+
+    private void OnEnable() {
+        ResolveReferences();
+        if (!panel) panel = gameObject.AddComponent<CanvasGroup>();
+        if (!selectionsScroll || !selectionsScroll.content || !title) {
+            Debug.LogError("SelectionHandler requires a ScrollRect with content and a Title text.", this);
+            enabled = false;
+            return;
+        }
         HaltPendingTasks();
-        sAnimator = this.gameObject.GetComponent<Animator>(); 
-        infoContent = this.gameObject.transform.GetChild(0).GetChild(0).GetComponent<ScrollRect>().content.GetComponent<RectTransform>();
-        TitleButton = this.gameObject.transform.Find("Title").GetComponent<TextMeshProUGUI>();
+        instance = this;
+        infoContent = selectionsScroll.content;
+        TitleButton = title;
+        MenuHandler.SetVisible(panel, false);
         DefaultChunkIcon = Resources.Load<Sprite>("Prefabs/SelectScreen/DefaultChunk");
         active = false;
     }
@@ -43,6 +63,7 @@ public class SelectionHandler : MonoBehaviour
         ReleaseSelectionInfo();
         active = false;
         HaltPendingTasks();
+        if (instance == this) instance = null;
     }
 
     private static void CreateSelections(){
@@ -53,38 +74,37 @@ public class SelectionHandler : MonoBehaviour
     }
 
     public static async void Activate(Action callback = null){
-        if(active) return;
+        if(active || MenuHandler.IsTransitioning) return;
         active = true;
-        var animator = sAnimator;
+        var owner = instance;
         try { await World.EnsureInitializedAsync(); }
-        catch (Exception exception) { active = false; Debug.LogException(exception); return; }
-        if (!active || !animator || animator != sAnimator) return;
+        catch (Exception exception) { active = false; Debug.LogException(exception); MenuHandler.Activate(); return; }
+        if (!active || !owner || owner != instance) return;
         TitleButton.text = GalaxyTitles[GALAXY_TYPE];
-
-        sAnimator.SetTrigger("Unmask");
-        new AnimatorAwaitTask(sAnimator, "MaskRockBreak", CreateSelections).Invoke();
-        new AnimatorAwaitTask(sAnimator, "UnmaskedAnimation", () => {
-            sAnimator.ResetTrigger("Unmask");
-            callback?.Invoke();
-        }).Invoke(); 
+        CreateSelections();
+        MenuHandler.SetVisible(owner.panel, true);
+        MenuHandler.Focus(MenuHandler.MenuView.Selection, owner.panel, callback);
     }
-    public static void Deactivate(Action callback = null){
-        CancelPreviewLoads();
-        HaltPendingTasks();
-        if(!active) return;
-        active = false;
+    public static void SetInput(bool enabled) {
+        if (instance) MenuHandler.SetInput(instance.panel, enabled);
+    }
 
-        sAnimator.SetTrigger("Mask");
-        new AnimatorAwaitTask(sAnimator,
-            "MaskedAnimation", () => {
-            sAnimator.ResetTrigger("Mask");
-            ReleaseSelectionInfo();
-            callback?.Invoke();
-        }).Invoke();
+    public static void OnCameraArrived(MenuHandler.MenuView view) {
+        if (view == MenuHandler.MenuView.Selection) { SetInput(true); return; }
+        active = false;
+        if (instance) MenuHandler.SetVisible(instance.panel, false);
+        ReleaseSelectionInfo();
+    }
+
+    public static void Deactivate(Action callback = null){
+        HaltPendingTasks();
+        active = false;
+        SetInput(false);
+        callback?.Invoke();
     }
 
     public static async void Return() { 
-        if(!active) return;
+        if(!active || MenuHandler.IsTransitioning) return;
 
         cancel = new CancellationTokenSource();
         if (WORLD_SELECTION.Count == 0) 
@@ -96,7 +116,7 @@ public class SelectionHandler : MonoBehaviour
 
     // Unity UI event entry point; await resumes on Unity's main thread.
     public static async void SwitchGalaxy() {
-        if (!active) return;
+        if (!active || MenuHandler.IsTransitioning) return;
         HaltPendingTasks();
         var request = new CancellationTokenSource();
         cancel = request;
@@ -131,7 +151,7 @@ public class SelectionHandler : MonoBehaviour
     }
 
     public static void AddWorld(){
-        if (!active) return;
+        if (!active || MenuHandler.IsTransitioning) return;
         CreateWorld();
         CreateSelections();
     }
@@ -164,7 +184,7 @@ public class SelectionHandler : MonoBehaviour
             _ = LoadPreviewImageAsync(meta.Remote.PreviewInfoUrl, image, previewLoads.Token);
 
         newSelection.GetComponent<Button>().onClick.AddListener(async () => {
-            if (!active) return;
+            if (!active || MenuHandler.IsTransitioning) return;
             HaltPendingTasks();
             var request = new CancellationTokenSource();
             cancel = request;
@@ -174,7 +194,6 @@ public class SelectionHandler : MonoBehaviour
                 if (!active || cancel != request) return;
                 Deactivate(() => {
                     OptionsHandler.Activate();
-                    MenuHandler.Activate();
                 });
             } catch (OperationCanceledException) 
             when (request.IsCancellationRequested) {
