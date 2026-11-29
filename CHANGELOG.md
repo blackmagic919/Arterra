@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.2.13] - 2026-11-29
+
 ## Changed
 - Added 3D environment to main menu
 - Revamped main menu animations
