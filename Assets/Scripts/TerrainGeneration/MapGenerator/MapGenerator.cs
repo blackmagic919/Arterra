@@ -183,6 +183,23 @@ public class Creator
         gpuContext.Dispatch(mapCompressor, 0, numThreadsAxis, 1, 1);
     }
 
+    internal void PackRegion(ComputeBuffer destination, int destinationStart, int destinationSize,
+        int3 destinationOffset, int sourceSize, int3 copySize) {
+        var context = GetGraphicsContext();
+        int kernel = mapCompressor.FindKernel("PackRegion");
+        context.SetBuffer(mapCompressor, kernel, "rawData", context.Work.Scratch);
+        context.SetBuffer(mapCompressor, kernel, "regionData", destination);
+        context.SetInt(mapCompressor, "bSTART_raw", bufferOffsets.rawMapStart);
+        context.SetInt(mapCompressor, "regionStart", destinationStart);
+        context.SetInt(mapCompressor, "regionSize", destinationSize);
+        context.SetInt(mapCompressor, "numPointsPerAxis", sourceSize);
+        context.SetInts(mapCompressor, "regionOffset", destinationOffset.x, destinationOffset.y, destinationOffset.z);
+        context.SetInts(mapCompressor, "copySize", copySize.x, copySize.y, copySize.z);
+        mapCompressor.GetKernelThreadGroupSizes(kernel, out uint x, out uint y, out uint z);
+        context.Dispatch(mapCompressor, kernel, (copySize.x + (int)x - 1) / (int)x,
+            (copySize.y + (int)y - 1) / (int)y, (copySize.z + (int)z - 1) / (int)z);
+    }
+
     /// <summary> Responsible for segmenting a fixed sized <see cref="GenerationBuffer"> working memory </see> buffer
     /// into regions for different purposes within the map and mesh generation process. Only regions that can
     /// exist simultaneously need to occupy exclusive regions, otherwise the memory may be reused. See

@@ -20,7 +20,7 @@ namespace Arterra.Data.Entity.Behavior {
         [JsonIgnore]
         public static BehaviorEntity.AnimalSetting DefaultPlayerAnimalSetting => new() {
             profile = new EntitySetting.ProfileInfo {
-                bounds = new uint3(2, 3, 2),
+                bounds = new uint3(2, 4, 2),
             },
             collider = new Arterra.GamePlay.Interaction.TerrainCollider.Settings {
                 size = new float3(1f, 2f, 1f),

@@ -216,8 +216,6 @@ public static class EntityManager
         ArterraRuntime.MainFixedUpdateTasks.Enqueue(Executor);
         Indicators.Initialize();
 
-        EnsurePlayerEntity();
-
         Catalogue<Authoring> EntityDictionary = Config.CURRENT.Generation.Entities;
         for (int i = 0; i < EntityDictionary.Reg.Count; i++) {
             EntityDictionary.Retrieve(i).Setting.Preset((uint)i);
@@ -225,7 +223,7 @@ public static class EntityManager
     }
 
     //Ensure the entity dictionary has a properly created player. This is non-negotiable and must always be ensured
-    private static void EnsurePlayerEntity() {
+    internal static void EnsurePlayerEntity() {
         Catalogue<Authoring> EntityDictionary = Config.CURRENT.Generation.Entities;
 
         if (EntityDictionary.Contains("Player") && EntityDictionary.Retrieve("Player") is not BehaviorEntity)
@@ -239,33 +237,27 @@ public static class EntityManager
             gameplaySettings.PlayerSettings.IsDirty = true;
         }
 
-        Arterra.Configuration.Quality.Terrain rSettings = Config.CURRENT.Quality.Terrain.value;
+        var terrain = Config.CURRENT.Quality.Terrain.value;
         BehaviorEntity.AnimalSetting setting = gameplaySettings.PlayerSettings.value;
-
-        uint size = setting.profile.bounds.x * setting.profile.bounds.y * setting.profile.bounds.z;
-        playerAuthoring.Profile.value = new List<ProfileE>(new ProfileE[size]);
-        List<ProfileE> playerProfile = playerAuthoring.Profile.value;
+        // One support layer below the feet, then every sample bounding the collider.
+        int3 bounds = (int3)math.ceil(setting.collider.size) + new int3(1, 2, 1);
+        setting.profile.bounds = (uint3)bounds;
         playerAuthoring._Setting.value = setting;
-        for(int x = 0; x < setting.profile.bounds.x; x++) {
-        for(int y = 0; y < setting.profile.bounds.y; y++) {
-        for(int z = 0; z < setting.profile.bounds.z; z++) {
-            int3 profileMCoord = new (x, y, z);
-            ProfileE profile = default;
-            StructureData.CheckInfo check = default;
-            if (math.any(profileMCoord == 0)) {
-                check.MinLiquid = 0; check.MaxLiquid = (uint)MapData.MaxDensity;
-                check.MinSolid = (uint)(MapData.MaxDensity * rSettings.IsoLevel);
-                check.MaxSolid = (uint)MapData.MaxDensity;
-                profile.flags = ProfileE.OR;
-            } else {
-                check.MinLiquid = 0; check.MinSolid = 0;
-                check.MaxLiquid = (uint)MapData.MaxDensity;
-                check.MaxSolid = (uint)(MapData.MaxDensity * rSettings.IsoLevel);
-                profile.flags = ProfileE.AND;
-            } profile.bounds = check;
-            int index = CustomUtility.irregularIndexFromCoord(profileMCoord, new int2(y, z));
-            playerProfile[index] = profile;
-        }}} //Construct profile from size
+
+        uint iso = (uint)math.clamp((int)Math.Round(MapData.MaxDensity * terrain.IsoLevel), 1, MapData.MaxDensity);
+        var playerProfile = new List<ProfileE>(checked(bounds.x * bounds.y * bounds.z));
+        for (int x = 0; x < bounds.x; x++)
+        for (int y = 0; y < bounds.y; y++)
+        for (int z = 0; z < bounds.z; z++) {
+            playerProfile.Add(new ProfileE {
+                flags = ProfileE.AND,
+                bounds = new StructureData.CheckInfo {
+                    MinSolid = y == 0 ? iso : 0u,
+                    MaxSolid = y == 0 ? (uint)MapData.MaxDensity : iso - 1u
+                }
+            });
+        }
+        playerAuthoring.Profile.value = playerProfile;
 
         static BehaviorEntity CreateBehaviorPlayerAuthoring() {
             BehaviorEntity behaviorAuthoring = ScriptableObject.CreateInstance<BehaviorEntity>();

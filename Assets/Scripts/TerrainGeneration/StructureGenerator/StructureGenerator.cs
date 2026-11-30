@@ -52,29 +52,29 @@ public class Creator
     /// will be generated in the same location in the same world regardless of any other factors. </remarks>
     /// <param name="readback" >The <see cref="AsyncGenInfoReadback"/> task responsible for batching intermediate generation
     /// information to be readback to the CPU.</param>
-    /// <param name="CCoord">The coordinate, in <see cref="TerrainChunk.CCoord"/>Chunk Space, of the chunk whose structures
-    /// are planned. If the chunk spans multiple <paramref name="CCoord">ChunkCoords</paramref>, this is the coordinate of the origin of
-    /// the region. </param>
-    /// <param name="offset">The offset in grid space of the origin of the chunk. This should be
-    /// equvalent to (<paramref name="CCoord"/> * <paramref name="chunkSize"/>)</param>
+    /// <param name="offset">The grid-space origin of the Jigsaw planning tile.</param>
     /// <param name="chunkSize">The size of the chunk a <see cref="TerrainChunk.RealChunk">real chunk</see> in grid space. The atomic
     /// unit for guaranteed determinstic sampling of chunk structures. </param>
     /// <param name="IsoLevel">The density of the surface of the terrain. See <see cref="Configuration.Quality.Terrain.IsoLevel"/> for more info. </param>
     /// <param name="depth"> The distance of the chunk from a leaf node within the <see cref="OctreeTerrain.octree">chunk octree</see>. Identifies
     /// the size of the chunk relative to a <see cref="TerrainChunk.RealChunk"> real chunk </see>. See <see cref="TerrainChunk.depth"/> for more info. </param>
-    public void PlanStructuresGPU(AsyncGenInfoReadback readback, int3 CCoord, float3 offset, int chunkSize, float IsoLevel, int depth=0)
+    public void PlanStructuresGPU(AsyncGenInfoReadback readback, int3 offset, int chunkSize, float IsoLevel, int depth=0, int3? regionMin = null, int3? regionMax = null)
     {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
         ReleaseStructure();
         //Sample system structures
-        if(Jigsaw.Generator.PlanStructureSystems(chunkSize, depth, CCoord))
+        int skip = 1 << depth;
+        if(Jigsaw.Generator.PlanStructureSystems(offset, checked(chunkSize * skip), depth))
             gpuContext.Work.ClearRange(
                 gpuContext.Work.Scratch, 6, 1);
         else gpuContext.Work.ClearRange(
             gpuContext.Work.Scratch, 7, 0);
 
-        SampleStructureLoD(Config.CURRENT.Generation.Structures.value.maxLoD, chunkSize, depth, CCoord);
-        IdentifyStructures(offset, IsoLevel);
+        int3 sampleMin = regionMin ?? offset;
+        int3 sampleMax = regionMax ?? (offset + chunkSize * skip);
+        SampleStructureLoD(Config.CURRENT.Generation.Structures.value.maxLoD,
+            sampleMin - skip / 2, sampleMax + skip / 2, offset);
+        IdentifyStructures((float3)offset, IsoLevel);
 
         this.StructureDataIndex = gpuContext.Memory.AllocateMemory(
             gpuContext.Work.Scratch,
@@ -101,14 +101,14 @@ public class Creator
     /// <param name="wOffset">The offset within the chunk's map generated structures will be transcribed to. If the chunk's map
     /// extends beyond what it exclusively contains, this should be used to indicate the axis offest relative to the chunk map's first
     /// entry of the first entry exclusively contained by the chunk. </param>
-    public void GenerateStrucutresGPU(int chunkSize, int skipInc, int mapStart, float IsoLevel, float3 sampleOffset, int wChunkSize = -1, int wOffset = 0)
+    public void GenerateStrucutresGPU(int chunkSize, int skipInc, int mapStart, float IsoLevel, float3 sampleOffset, int wChunkSize = -1, int wOffset = 0, int3? clipStart = null, int3? clipEnd = null)
     {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
         if(wChunkSize == -1) wChunkSize = chunkSize;
         ComputeBuffer blockSource = gpuContext.Memory.GetBlockBuffer(StructureDataIndex);
         ComputeBuffer structCount = GetStructCount(blockSource, gpuContext.Memory.Address, (int)StructureDataIndex, STRUCTURE_STRIDE_WORD);
         ApplyStructures(blockSource, gpuContext.Memory.Address, structCount,
-                (int)StructureDataIndex, mapStart, chunkSize, skipInc, sampleOffset, wOffset, wChunkSize, IsoLevel);
+                (int)StructureDataIndex, mapStart, chunkSize, skipInc, sampleOffset, wOffset, wChunkSize, IsoLevel, clipStart ?? 0, clipEnd ?? new int3(chunkSize));
 
         return;
     }
@@ -144,34 +144,21 @@ public class Creator
         structureSizeCounter = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureSizeCounter");
     }
 
-    static int[] calculateLoDPoints(int maxLoD, int maxStructurePoints, float falloffFactor)
-    {
-        int[] points = new int[maxLoD + 2]; //suffix sum
-        for(int LoD = maxLoD; LoD >= 0; LoD--)
-        {
-            points[LoD] = Mathf.CeilToInt(maxStructurePoints * Mathf.Pow(falloffFactor, -LoD)) + points[LoD+1];
+    private const int StructureGridSize = Generation.StructureGridSize;
+    // Keep the serialized density in units of the original 64-cubed reference volume.
+    private const float SamplingCellsPerReferenceVolume = 64f;
+
+    private static int CalculateMaxStructurePoints(int maxLoD, int chunkSize, int depth,
+        float checksPerCell, float falloff) {
+        int total = 0;
+        int skip = 1 << depth;
+        for (int lod = 0; lod <= maxLoD; lod++) {
+            int span = checked(chunkSize * skip + 2 * (skip / 2) + (lod + 1) * StructureGridSize - 1);
+            int axis = (span + StructureGridSize - 1) / StructureGridSize + 1;
+            int points = Mathf.CeilToInt(checksPerCell * Mathf.Pow(falloff, -lod));
+            total = checked(total + axis * axis * axis * points);
         }
-        return points;
-    }
-
-    static int calculateMaxStructurePoints(int maxLoD, int maxDepthL, int maxStructurePoints, float falloffFactor)
-    {
-        int totalPoints = 0;
-        int processedChunks = 0;
-        int baseDist = (1<<maxDepthL) + 1;
-        int maxDist = maxLoD + baseDist;
-        int[] pointsPerLoD = calculateLoDPoints(maxLoD, maxStructurePoints, falloffFactor);
-
-        for (int dist = baseDist; dist <= maxDist; dist++)
-        {
-            int numChunks = dist * dist * dist - processedChunks;
-            int LoD = Mathf.Max(0, dist - baseDist);
-            int maxPointsPerChunk = pointsPerLoD[LoD];
-
-            totalPoints += maxPointsPerChunk * numChunks;
-            processedChunks += numChunks;
-        }
-        return totalPoints;
+        return total;
     }
 
     /// <summary>
@@ -184,11 +171,20 @@ public class Creator
         GraphicsResourceContext gpuContext = Graphics(graphicsContext);
         Generation structures = Config.CURRENT.Generation.Structures.value;
         Configuration.Quality.Terrain rSettings = Config.CURRENT.Quality.Terrain.value;
-        int maxStructurePoints = calculateMaxStructurePoints(structures.maxLoD, rSettings.MaxStructureDepth, structures.StructureChecksPerChunk, structures.LoDFalloff);
-        offsets = new StructureOffsets(maxStructurePoints, 0);
+        float checksPerCell = structures.StructureChecksPerChunk / SamplingCellsPerReferenceVolume;
+        int maxStructurePoints = CalculateMaxStructurePoints(structures.maxLoD,
+            rSettings.mapChunkSize, rSettings.MaxStructureDepth, checksPerCell, structures.LoDFalloff);
+        int systemCapacity = Jigsaw.Generator.MaxStructuresForDepth(rSettings.mapChunkSize, rSettings.MaxStructureDepth);
+        int maxChecks = 0;
+        foreach (var structure in structures.StructureDictionary.Reg)
+            maxChecks = math.max(maxChecks, structure.checks.value?.Count ?? 0);
+        offsets = new StructureOffsets(maxStructurePoints, systemCapacity, maxChecks, 0);
+        if (offsets.bufferEnd > gpuContext.Work.Scratch.count)
+            throw new System.InvalidOperationException("Structure planning exceeds generation scratch capacity.");
 
         gpuContext.SetInt(StructureLoDSampler, "maxLOD", structures.maxLoD);
-        gpuContext.SetInt(StructureLoDSampler, "numPoints0", structures.StructureChecksPerChunk);
+        gpuContext.SetInt(StructureLoDSampler, "structureGridSize", StructureGridSize);
+        gpuContext.SetFloat(StructureLoDSampler, "numPoints0", checksPerCell);
         gpuContext.SetFloat(StructureLoDSampler, "LoDFalloff", structures.LoDFalloff);
         gpuContext.SetBuffer(StructureLoDSampler, 0, "structures", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(StructureLoDSampler, 0, "counter", gpuContext.Work.Scratch);
@@ -261,35 +257,29 @@ public class Creator
         gpuContext.SetFloat(cs, "waterHeight", mesh.waterHeight);
     }
 
-    /// <summary> Samples the origins of all structures that intersect with the current chunk's boundaries. This is the <see href="https://blackmagic919.github.io/AboutMe/2024/06/08/Structure%20Planning/">
-    /// first step </see> of structure generation and is necessary to ensure that the chunk is aware of all structures that overlap
-    /// with its boundaries. </summary>
-    /// <param name="maxLoD">The maximum LoD of structures generated. The LoD dictates the maximum side length of a structure
-    /// that is guaranteed to be generated properly. See <see cref="Configuration.Generation.Structure.Generation.maxLoD"/> for more info.</param>
-    /// <param name="chunkSize">The size of a <see cref="TerrainChunk.RealChunk"/> in grid space. </param>
-    /// <param name="depth">The distance of the chunk from a leaf node within the <see cref="OctreeTerrain.octree">chunk octree</see>. Identifies
-    /// the size of the chunk relative to a <see cref="TerrainChunk.RealChunk"> real chunk </see>. See <see cref="TerrainChunk.depth"/> for more info. </param>
-    /// <param name="CCoord">The coordinate, in <see cref="TerrainChunk.CCoord">Chunk Space</see>, of the chunk whose structures
-    /// are planned. If the chunk spans multiple <paramref name="CCoord">ChunkCoords</paramref>, this is the coordinate of the origin of
-    /// the region. </param>
-    public void SampleStructureLoD(int maxLoD, int chunkSize, int depth, int3 CCoord)
-    {
+    /// <summary>Samples the fixed structure grid over inclusive grid-space bounds.</summary>
+    public void SampleStructureLoD(int maxLoD, int3 gridMin, int3 gridMax, int3 planOrigin) {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
-        //base depthL is the base chunk axis size to sample maximum detail
-        int numChunksPerAxis = maxLoD + (1<<depth) + 1;
-        int numChunksMax = numChunksPerAxis * numChunksPerAxis * numChunksPerAxis;
+        int reach = (maxLoD + 1) * StructureGridSize - 1;
+        int3 size = GridCell(gridMax) - GridCell(gridMin - reach) + 1;
+        int numCells = checked(size.x * size.y * size.z);
 
-        gpuContext.SetInts(StructureLoDSampler, ShaderIDProps.OriginCCoord, new int[] { CCoord.x, CCoord.y, CCoord.z });
-        gpuContext.SetInt(StructureLoDSampler, ShaderIDProps.MapChunkSize, chunkSize);
-        gpuContext.SetInt(StructureLoDSampler, ShaderIDProps.BaseDepthLoD, depth);
+        gpuContext.SetInts(StructureLoDSampler, "gridMin", gridMin.x, gridMin.y, gridMin.z);
+        gpuContext.SetInts(StructureLoDSampler, "gridMax", gridMax.x, gridMax.y, gridMax.z);
+        gpuContext.SetInts(StructureLoDSampler, "planOrigin", planOrigin.x, planOrigin.y, planOrigin.z);
 
         StructureLoDSampler.GetKernelThreadGroupSizes(0, out uint threadChunkSize, out uint threadLoDSize, out _);
-        int numThreadsChunk = Mathf.CeilToInt(numChunksMax / (float)threadChunkSize);
-        int numThreadsLoD = Mathf.CeilToInt(maxLoD / (float)threadLoDSize);
+        int numThreadsChunk = Mathf.CeilToInt(numCells / (float)threadChunkSize);
+        int numThreadsLoD = Mathf.CeilToInt((maxLoD + 1) / (float)threadLoDSize);
         gpuContext.Dispatch(StructureLoDSampler, 0, numThreadsChunk, numThreadsLoD, 1);
     }
 
-    /// <summary> Assigns structures to each position given by <see cref="SampleStructureLoD(int, int, int, int3)"/> based on
+    private static int3 GridCell(int3 position) {
+        int3 remainder = ((position % StructureGridSize) + StructureGridSize) % StructureGridSize;
+        return (position - remainder) / StructureGridSize;
+    }
+
+    /// <summary> Assigns structures to each position given by <see cref="SampleStructureLoD(int, int3, int3, int3)"/> based on
     /// the biome and removes any invalid or trivial structures. This is the <see href="https://blackmagic919.github.io/AboutMe/2024/06/16/Structure-Pruning/">
     /// second step </see> of structure generation and allows for varied and localized structure generation. </summary>
     /// <param name="offset">The offset in grid space of the origin of the chunk</param>
@@ -385,7 +375,7 @@ public class Creator
     /// entry of the first entry exclusively contained by the chunk.</param>
     /// <param name="wChunkSize">The axis size of the chunk's terrain map as it currently is in <see cref="GenerationBuffer"> working memory </see>.</param>
     /// <param name="IsoLevel">The density of the surface of the terrain. See <see cref="Configuration.Quality.Terrain.IsoLevel"/> for more info.</param>
-    public void ApplyStructures(ComputeBuffer memory, GraphicsBuffer addresses, ComputeBuffer count, int addressIndex, int mapStart, int chunkSize, int skipInc, float3 sampleOffset, int wOffset, int wChunkSize, float IsoLevel)
+    public void ApplyStructures(ComputeBuffer memory, GraphicsBuffer addresses, ComputeBuffer count, int addressIndex, int mapStart, int chunkSize, int skipInc, float3 sampleOffset, int wOffset, int wChunkSize, float IsoLevel, int3 clipStart, int3 clipEnd)
     {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
         ComputeBuffer args = gpuContext.Args.CountToArgs(structureChunkGenerator, count);
@@ -403,6 +393,8 @@ public class Creator
         gpuContext.SetFloat(structureChunkGenerator, ShaderIDProps.IsoLevel, IsoLevel);
 
         gpuContext.SetInt(structureChunkGenerator, ShaderIDProps.WriteOffset, wOffset);
+        gpuContext.SetInts(structureChunkGenerator, "clipStart", clipStart.x, clipStart.y, clipStart.z);
+        gpuContext.SetInts(structureChunkGenerator, "clipEnd", clipEnd.x, clipEnd.y, clipEnd.z);
         gpuContext.SetInt(structureChunkGenerator, ShaderIDProps.NumPointsPerAxis, wChunkSize);
 
         gpuContext.DispatchIndirect(structureChunkGenerator, 0, args);
@@ -417,7 +409,7 @@ public class Creator
     public struct StructureOffsets : BufferOffsets{
         /// <summary> The location storing the amount of concrete structures after pruning non-intersecting structures, provided by <see cref="IdentifyStructures(Vector3, float)"/>. </summary>
         public int structureCounter;
-        /// <summary> The location storing the amount of raw structure origins generated by <see cref="SampleStructureLoD(int, int, int, int3)"/>. </summary>
+        /// <summary> The location storing the amount of raw structure origins generated by <see cref="SampleStructureLoD(int, int3, int3, int3)"/>. </summary>
         public int sampleCounter;
         /// <summary> The location storing the total amount of checks of all structures within the chunk, used in <see cref="IdentifyStructures(Vector3, float)"/>.
         /// See <see cref="Configuration.Generation.Structure.StructureData.CheckPoint"/> for more info. </summary>
@@ -432,7 +424,7 @@ public class Creator
         public int tempCounter;
         /// <summary> The location of the pruned structures, the structures that will actually be generated, provided by <see cref="IdentifyStructures(Vector3, float)"/>.</summary>
         public int prunedStart;
-        /// <summary> The location of the raw structure origins provided by <see cref="SampleStructureLoD(int, int, int, int3)"/>. </summary>
+        /// <summary> The location of the raw structure origins provided by <see cref="SampleStructureLoD(int, int3, int3, int3)"/>. </summary>
         public int sampleStart;
         /// <summary> The location of the structure generation information provided by <see cref="IdentifyStructures(Vector3, float)"/>. </summary>
         public int structureStart;
@@ -451,12 +443,13 @@ public class Creator
         /// memory allocated for the structure generator. The caller should make sure this does not
         /// exceed the capacity of the buffer. </summary>
         /// <param name="maxStructurePoints">The maximum amount of structures that a single chunk may reference at the same time.
-        /// This is the maximum possible structures that can be provided by <see cref="SampleStructureLoD(int, int, int, int3)"/> for
+        /// This is the maximum possible structures that can be provided by <see cref="SampleStructureLoD(int, int3, int3, int3)"/> for
         /// the <see cref="Configuration.Quality.Terrain.MaxStructureDepth">largest possible chunk requiring structures</see> under the given
         /// world's configuration. A larger chunk will require more structure points as it encompasses a larger region. </param>
         /// <param name="bufferStart">The start of the region within working memory the structure generator may utilize. See
         /// <see cref="BufferOffsets.bufferStart"/> for more info. </param>
-        public StructureOffsets(int maxStructurePoints, int bufferStart){
+        public StructureOffsets(int maxStructurePoints, int systemCapacity, int maxChecks, int bufferStart){
+            int structureCapacity = checked(maxStructurePoints + systemCapacity);
             this.offsetStart = bufferStart;
             structureCounter = bufferStart; sampleCounter = bufferStart + 1;
             checkCounter = bufferStart + 2; prunedCounter = bufferStart + 3;
@@ -464,17 +457,17 @@ public class Creator
             tempCounter = bufferStart + 6;
 
             structureStart = Mathf.CeilToInt((float)(bufferStart + 7)/ STRUCTURE_STRIDE_WORD);
-            int StructureEndInd_W = structureStart * STRUCTURE_STRIDE_WORD + maxStructurePoints * STRUCTURE_STRIDE_WORD;
+            int StructureEndInd_W = checked((structureStart + structureCapacity) * STRUCTURE_STRIDE_WORD);
 
             prunedStart = Mathf.CeilToInt((float)StructureEndInd_W / STRUCTURE_STRIDE_WORD);
-            int PrunedEndInd_W = prunedStart * STRUCTURE_STRIDE_WORD + maxStructurePoints * STRUCTURE_STRIDE_WORD;
+            int PrunedEndInd_W = checked((prunedStart + structureCapacity) * STRUCTURE_STRIDE_WORD);
 
             sampleStart = Mathf.CeilToInt((float)StructureEndInd_W / SAMPLE_STRIDE_WORD); //U for unit, W for word
             int SampleEndInd_W = sampleStart * SAMPLE_STRIDE_WORD + maxStructurePoints * SAMPLE_STRIDE_WORD;
 
             //These two regions can be reused
             checkStart = Mathf.CeilToInt((float)math.max(PrunedEndInd_W, SampleEndInd_W) / CHECK_STRIDE_WORD);
-            int CheckEndInd_W = checkStart * CHECK_STRIDE_WORD + maxStructurePoints * CHECK_STRIDE_WORD;
+            int CheckEndInd_W = checked((checkStart + maxStructurePoints * maxChecks) * CHECK_STRIDE_WORD);
             this.offsetEnd = math.max(CheckEndInd_W, SampleEndInd_W);
         }
     }

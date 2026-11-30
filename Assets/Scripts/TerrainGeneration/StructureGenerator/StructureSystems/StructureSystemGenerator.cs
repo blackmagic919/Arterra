@@ -71,16 +71,31 @@ public static class Generator {
         StructurePostProcess = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureSystem/StructurePostProcess");
     }
 
+    private const int AVG_STRUCTS_PER_PATH = 3;
+
+    private static int AnchorGridOffset => -2 * jigsaw.MaxConnectionDist;
+
+    private static int PaddedSpan(int span) => checked(span - 2 * AnchorGridOffset);
+
+    // Allow one more cell when a planning origin can land inside an anchor cell.
+    private static int AnchorAxisCapacity(int span, int tileSize) =>
+        Mathf.CeilToInt((float)PaddedSpan(span) / jigsaw.CellSize) + (tileSize % jigsaw.CellSize == 0 ? 0 : 1);
+
+    internal static int MaxStructuresForDepth(int chunkSize, int depth) {
+        int planAxis = checked(chunkSize * (1 << Mathf.Min(depth, jigsaw.MaxSystemLoD)));
+        int cells = AnchorAxisCapacity(planAxis, chunkSize);
+        return checked(cells * cells * cells * 6 * AVG_STRUCTS_PER_PATH);
+    }
+
     public static void Initialize() {
         Structure.Creator structureCreator = new();
         GraphicsResourceContext gpuContext = structureCreator.GetGraphicsContext();
         offsets = new SSystemOffsets();
         Configuration.Quality.Terrain rSettings = Config.CURRENT.Quality.Terrain.value;
 
-        int originOffset = -(jigsaw.MaxConnectionDist * 2);
-        int cellsPerChunk = rSettings.mapChunkSize / jigsaw.CellSize;
+        int originOffset = AnchorGridOffset;
         int maxChunkSize = rSettings.mapChunkSize * (1 << jigsaw.MaxSystemLoD);
-        offsets = new SSystemOffsets(maxChunkSize, jigsaw.MaxConnectionDist, jigsaw.CellSize, jigsaw.StructureColoringBinSize, 0);
+        offsets = new SSystemOffsets(maxChunkSize, jigsaw.MaxConnectionDist, jigsaw.StructureColoringBinSize, 0, AnchorAxisCapacity(maxChunkSize, rSettings.mapChunkSize));
         int capSectionCapacity = offsets.maxCapsPerBatch * offsets.maxBatchesPerChunk;
 
         int kernel = AnchorSampler.FindKernel("SamplePoints");
@@ -88,9 +103,8 @@ public static class Generator {
         gpuContext.SetInt(AnchorSampler, "coarseSSystemNoise", jigsaw.CoarseSSystemNoise);
         gpuContext.SetInt(AnchorSampler, "fineSSystemNoise", jigsaw.FineSSystemNoise);
         gpuContext.SetInt(AnchorSampler, "cellSize", jigsaw.CellSize);
-        gpuContext.SetInt(AnchorSampler, "cellsPerChunk", cellsPerChunk);
         gpuContext.SetInt(AnchorSampler, "bSTART_anchors", offsets.anchorsStart);
-        gpuContext.SetInt(AnchorSampler, "oCellOffset", originOffset);
+        gpuContext.SetInt(AnchorSampler, "anchorGridOffset", originOffset);
         structureCreator.SetStructIDSettings(AnchorSampler);
 
         kernel = AnchorSampler.FindKernel("PoissonPrune");
@@ -104,8 +118,6 @@ public static class Generator {
         gpuContext.SetBuffer(GraphConnector, kernel, "counters", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(GraphConnector, kernel, "anchorDict", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(GraphConnector, kernel, "socketUsage", gpuContext.Work.Scratch);
-        gpuContext.SetInt(GraphConnector, "oCellOffset", originOffset);
-        gpuContext.SetInt(GraphConnector, "cellsPerChunk", cellsPerChunk);
         gpuContext.SetInt(GraphConnector, "bCOUNT_dict", offsets.anchorDictCounter);
         gpuContext.SetInt(GraphConnector, "bSTART_dict", offsets.anchorDictStart);
         gpuContext.SetInt(GraphConnector, "bSTART_sockets", offsets.socketUsageStart);
@@ -279,7 +291,6 @@ public static class Generator {
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_final", offsets.finalStructsCounter);
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_binList", offsets.binListCounter);
         gpuContext.SetInt(StructurePostProcess, "bSTART_binHeads", offsets.binHeadsStart);
-        gpuContext.SetInt(StructurePostProcess, "chunkSize", rSettings.mapChunkSize);
         gpuContext.SetInt(StructurePostProcess, "binSize", jigsaw.StructureColoringBinSize);
 
         kernel = StructurePostProcess.FindKernel("InitDepthTables");
@@ -339,7 +350,7 @@ public static class Generator {
         structureCreator.SetStructIDSettings(StructurePostProcess);
     }
 
-    public static bool PlanStructureSystems(int chunkSize, int depth, int3 CCoord) {
+    public static bool PlanStructureSystems(int3 planOrigin, int span, int depth) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
         if (depth > jigsaw.MaxSystemLoD) return false;
 
@@ -350,12 +361,18 @@ public static class Generator {
             counterEnd - counterStart,
             counterStart
         );
-        SampleSystemAnchors(chunkSize, depth, CCoord);
-        ConnectGraphAnchors(chunkSize, depth, CCoord);
-        SanitateComputeBatches(chunkSize, depth, CCoord);
-        PreparePathPlannerBatches(chunkSize, depth);
-        PopulatePathsWithStructures(chunkSize, depth, CCoord);
-        PruneIntersectionsAndEmitFinalStructures(chunkSize, depth, CCoord);
+        int paddedSpan = PaddedSpan(span);
+        int cellSize = jigsaw.CellSize;
+        int3 cellRemainder = ((planOrigin % cellSize) + cellSize) % cellSize;
+        int3 firstAnchorCell = (planOrigin - cellRemainder) / cellSize;
+        int3 firstAnchorGridPosition = firstAnchorCell * cellSize + AnchorGridOffset;
+        int numCellsPerAxis = Mathf.CeilToInt((float)(paddedSpan + math.cmax(cellRemainder)) / cellSize);
+        SampleSystemAnchors(planOrigin, firstAnchorCell, numCellsPerAxis);
+        ConnectGraphAnchors(firstAnchorGridPosition, numCellsPerAxis);
+        SanitateComputeBatches(planOrigin);
+        PreparePathPlannerBatches(paddedSpan);
+        PopulatePathsWithStructures(planOrigin, paddedSpan);
+        PruneIntersectionsAndEmitFinalStructures(planOrigin, paddedSpan, numCellsPerAxis);
 
         gpuContext.Work.CopyBufferRegion(
             Generator.offsets.finalStructsCounter,
@@ -367,17 +384,12 @@ public static class Generator {
         return true;
     }
 
-    public static void SampleSystemAnchors(int chunkSize, int depth, int3 CCoord) {
+    private static void SampleSystemAnchors(int3 planOrigin, int3 firstAnchorCell, int numCellsPerAxis) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
-        int worldChunkSize = chunkSize * (1 << depth);
-        int paddedChunkSize = worldChunkSize + jigsaw.MaxConnectionDist * 4;
-
-        int cellsPerChunk = chunkSize / jigsaw.CellSize;
-        int numCellsPerAxis = Mathf.CeilToInt((float)paddedChunkSize / jigsaw.CellSize);
-        gpuContext.SetInts(AnchorSampler, "oCCoord", new int[] {CCoord.x, CCoord.y, CCoord.z});
-        gpuContext.SetInt(AnchorSampler, "cellsPerChunk", cellsPerChunk);
+        gpuContext.SetInts(AnchorSampler, "planOrigin", planOrigin.x, planOrigin.y, planOrigin.z);
+        gpuContext.SetInts(AnchorSampler, "firstAnchorCell", firstAnchorCell.x, firstAnchorCell.y, firstAnchorCell.z);
         gpuContext.SetInt(AnchorSampler, "numPointsPerAxis", numCellsPerAxis);
-        gpuContext.Work.SetSampleData(AnchorSampler, (float3)(CCoord * chunkSize), 1);
+        gpuContext.Work.SetSampleData(AnchorSampler, (float3)planOrigin, 1);
 
         int kernel = AnchorSampler.FindKernel("SamplePoints");
         AnchorSampler.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out uint _, out _);
@@ -388,15 +400,10 @@ public static class Generator {
         gpuContext.Dispatch(AnchorSampler, kernel, numGroupsPerAxis, numGroupsPerAxis, numGroupsPerAxis);
     }
 
-    public static void ConnectGraphAnchors(int chunkSize, int depth, int3 CCoord) {
+    private static void ConnectGraphAnchors(int3 firstAnchorGridPosition, int numCellsPerAxis) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
-        int worldChunkSize = chunkSize * (1 << depth);
-        int paddedChunkSize = worldChunkSize + jigsaw.MaxConnectionDist * 4;
-
-        int cellsPerChunk = chunkSize / jigsaw.CellSize;
-        int numCellsPerAxis = Mathf.CeilToInt((float)paddedChunkSize / jigsaw.CellSize);
-        gpuContext.SetInts(GraphConnector, "oCCoord", new int[] {CCoord.x, CCoord.y, CCoord.z});
-        gpuContext.SetInt(GraphConnector, "cellsPerChunk", cellsPerChunk);
+        gpuContext.SetInts(GraphConnector, "firstAnchorGridPosition",
+            firstAnchorGridPosition.x, firstAnchorGridPosition.y, firstAnchorGridPosition.z);
         gpuContext.SetInt(GraphConnector, "numPointsPerAxis", numCellsPerAxis);
 
         int kernel = GraphConnector.FindKernel("ClearSockets");
@@ -412,9 +419,9 @@ public static class Generator {
         gpuContext.DispatchIndirect(GraphConnector, kernel, args);
     }
 
-    public static void SanitateComputeBatches(int chunkSize, int depth, int3 CCoord) {
+    private static void SanitateComputeBatches(int3 planOrigin) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
-        gpuContext.Work.SetSampleData(SanitateBatches, (float3)(CCoord * chunkSize), 1);
+        gpuContext.Work.SetSampleData(SanitateBatches, (float3)planOrigin, 1);
 
         int kernel = SanitateBatches.FindKernel("SelectAnchorPieces");
         ComputeBuffer args = gpuContext.Args.CountToArgs(SanitateBatches, gpuContext.Work.Scratch, offsets.anchorDictCounter, kernel);
@@ -425,10 +432,8 @@ public static class Generator {
         gpuContext.DispatchIndirect(SanitateBatches, kernel, args);
     }
 
-    private static void PreparePathPlannerBatches(int chunkSize, int depth) {
+    private static void PreparePathPlannerBatches(int worldChunkSize) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
-        int worldChunkSize = chunkSize * (1 << depth);
-        worldChunkSize += jigsaw.MaxConnectionDist * 4;
 
         gpuContext.SetInt(PathBatchPlanner, "maxVisitedNodesPerBatch", offsets.maxVisitedNodesPerBatch);
         gpuContext.SetInt(PathBatchPlanner, "maxPathsPerBatch", offsets.maxPathsPerBatch);
@@ -485,14 +490,12 @@ public static class Generator {
         );
     }
 
-    public static void PopulatePathsWithStructures(int chunkSize, int depth, int3 CCoord) {
+    private static void PopulatePathsWithStructures(int3 planOrigin, int worldChunkSize) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
-        int worldChunkSize = chunkSize * (1 << depth);
-        worldChunkSize += jigsaw.MaxConnectionDist * 4;
 
         int plannerBatchCount = math.min(offsets.maxBatchesPerChunk, jigsaw.MaxBatchExecute);
-        gpuContext.Work.SetSampleData(PathSetupRetriever, (float3)(CCoord * chunkSize), 1);
-        gpuContext.Work.SetSampleData(StructurePathfinder, (float3)(CCoord * chunkSize), 1);
+        gpuContext.Work.SetSampleData(PathSetupRetriever, (float3)planOrigin, 1);
+        gpuContext.Work.SetSampleData(StructurePathfinder, (float3)planOrigin, 1);
         gpuContext.SetInt(PathSetupRetriever, "numPointsPerAxis", worldChunkSize);
         gpuContext.SetInt(StructurePathfinder, "numPointsPerAxis", worldChunkSize);
         gpuContext.SetInt(PathSetupRetriever, "numVoxelsPerChunk", worldChunkSize);
@@ -516,7 +519,7 @@ public static class Generator {
             gpuContext.DispatchIndirect(PathSetupRetriever, kernel, gpuContext.Work.Scratch, backtrackArgsOffsetBytes);
         }
 
-        gpuContext.Work.SetSampleData(SanitateBatches, (float3)(CCoord * chunkSize), 1);
+        gpuContext.Work.SetSampleData(SanitateBatches, (float3)planOrigin, 1);
         gpuContext.SetInt(SanitateBatches, "numPointsPerAxis", 1);
         gpuContext.SetInt(SanitateBatches, "numVoxelsPerChunk", worldChunkSize);
 
@@ -535,23 +538,20 @@ public static class Generator {
         //LogAppendBufferRegionCounts("PopulatePathsWithStructures");
     }
 
-    private static void PruneIntersectionsAndEmitFinalStructures(int chunkSize, int depth, int3 CCoord) {
+    private static void PruneIntersectionsAndEmitFinalStructures(int3 planOrigin, int worldChunkSize, int maxCellsPerChunkAxis) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
-        int worldChunkSize = chunkSize * (1 << depth);
-        worldChunkSize += jigsaw.MaxConnectionDist * 4;
 
         int binSize = jigsaw.StructureColoringBinSize;
         int numBinsPerAxis = Mathf.CeilToInt(worldChunkSize / (float)binSize);
-        int maxCellsPerChunkAxis = Mathf.CeilToInt((float)worldChunkSize / jigsaw.CellSize);
         int maxCellsPerChunk = maxCellsPerChunkAxis * maxCellsPerChunkAxis * maxCellsPerChunkAxis;
         int maxPathsPerChunk = maxCellsPerChunk * 6;
         int binListCapacity = maxPathsPerChunk * 3;
 
-        gpuContext.Work.SetSampleData(StructurePostProcess, (float3)(CCoord * chunkSize), 1);
+        gpuContext.Work.SetSampleData(StructurePostProcess, (float3)planOrigin, 1);
         gpuContext.SetInt(StructurePostProcess, "numVoxelsPerChunk", worldChunkSize);
         gpuContext.SetInt(StructurePostProcess, "numBinsPerAxis", numBinsPerAxis);
         gpuContext.SetInt(StructurePostProcess, "binListCapacity", binListCapacity);
-        gpuContext.SetInts(StructurePostProcess, "oCCoord", new int[] { CCoord.x, CCoord.y, CCoord.z });
+        gpuContext.SetInts(StructurePostProcess, "planOrigin", planOrigin.x, planOrigin.y, planOrigin.z);
 
         int kernel = StructurePostProcess.FindKernel("InitStructurePruneState");
         StructurePostProcess.GetKernelThreadGroupSizes(kernel, out uint binThreads, out uint _, out _);
@@ -642,7 +642,6 @@ public static class Generator {
         const int INTERMEDIATE_STRUCT_WORD = GEN_STRUCT_WORD + GEN_STRUCT_INFO_WORD;
         const int DEPTH_TABLE_WORD = 1;
         const int DANGLING_DEPTH_TABLE_WORD = 2;
-        const int AVG_STRUCTS_PER_PATH = 3;
         const int MAX_VISITED_NODES_PER_BATCH = 224 * 224 * 224;
 
         private static void LogLargestBufferRegions(string[] regionNames, int[] regionWordCounts, int totalWords, int topCount)
@@ -681,9 +680,8 @@ public static class Generator {
         }
 
         //... this buffer is sectioned way too much lol
-        public SSystemOffsets(int maxChunkAxis, int maxPathLength, int cellSize, int binSize, int bufferStart) {
+        public SSystemOffsets(int maxChunkAxis, int maxPathLength, int binSize, int bufferStart, int maxCellsPerChunkAxis) {
             maxChunkAxis += maxPathLength * 4;
-            int maxCellsPerChunkAxis = Mathf.CeilToInt((float)maxChunkAxis / cellSize);
             int maxBinsPerAxis = Mathf.CeilToInt((float)maxChunkAxis / binSize);
 
             maxVisitedNodesPerBatch = MAX_VISITED_NODES_PER_BATCH;

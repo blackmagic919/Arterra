@@ -314,6 +314,15 @@ MonoBehaviour:
   _System:
     value:
       value:
+        StartupPlacement:
+          value:
+            SearchRadius: 2000
+            RegionCount: 16
+            RegionSize: 24
+            LocalRadius: 6
+            SolidMaterial: Stone
+            LiquidMaterial: Water
+            GasMaterial: Air
         Crafting:
           value: {fileID: 11400000, guid: b6eb14945e6ce4e35a36d2502ba1cf4f, type: 2}
         FurnaceFormulas:

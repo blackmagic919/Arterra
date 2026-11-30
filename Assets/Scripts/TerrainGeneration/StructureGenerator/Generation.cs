@@ -12,6 +12,7 @@ namespace Arterra.Data.Structure{
 [CreateAssetMenu(menuName = "Generation/Structure/Structure Settings")]
 public class Generation : ScriptableObject
 {
+    public const int StructureGridSize = 16;
     /// <summary>
     /// A registry containing all structures that can be generated. 
     /// The number of structures that can be generated is limited by this registry.
@@ -25,18 +26,14 @@ public class Generation : ScriptableObject
     /// <summary> Settings controlling how structure systems are generated./ </summary>
     public Option<StructureSystem> StructureSystemSettings;
     /// <summary>
-    /// The amount of structures that attempt to be placed per <see cref="Terrain.TerrainChunk.RealChunk"> Real Chunk </see>
-    /// sampled. The higher this value, the more structures that will attempt to be placed per the same region of space resulting in 
-    /// a higher density of structures.
-    /// </summary> 
-    /// <remarks>The amount of checks is solely space dependent meaning a chunk spanning a larger region in space will perform
-    /// proportionately more checks. The amount of checks performed grows at a rate of <c> 8^depth * StructureChecksPerChunk</c>
-    /// where <see cref="Terrain.TerrainChunk.depth">depth</see> is the size of a chunk of that layer within the octree.</remarks>
+    /// Number of placement attempts per 64-cubed grid-unit reference volume.
+    /// Each fixed structure sampling cell receives a proportional share.
+    /// </summary>
     [UISetting(Message = "Describes How Dense & Large Structures Generate At the Cost of Performance")]
     public int StructureChecksPerChunk;
     /// <summary>
     /// How quickly the amount of structure checks falls off with the size of the structure. The size of a structure
-    /// is categorized by the <see cref="StructureData.Settings.minimumLOD"/> of the structure, which reflects the size in chunk space
+    /// is categorized by the <see cref="StructureData.Settings.minimumLOD"/> of the structure, which reflects the size in structure sampling cells
     /// of the largest side-length of the structure. See <see href="https://blackmagic919.github.io/AboutMe/2024/06/08/Structure%20Planning/"> 
     /// here </see> for more information.
     /// </summary>
@@ -44,8 +41,7 @@ public class Generation : ScriptableObject
     public float LoDFalloff;
     /// <summary>
     /// The maximum LoD that a structure can generate from. The LoD of a structure is determined by <see cref="StructureData.Settings.minimumLOD"/>.
-    /// Equivalently, describes the maximum side-length of a structure in chunk space that is supported. I.e. the maximum side-length any
-    /// structure can take is (maxLoD * <see cref="Quality.Terrain.mapChunkSize"/>) without risking corrupted generation.
+    /// The largest supported side length is ((maxLoD + 1) * StructureGridSize) - 1 grid units.
     /// </summary>
     public int maxLoD;
 }}

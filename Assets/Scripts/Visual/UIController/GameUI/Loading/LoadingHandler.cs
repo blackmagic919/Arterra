@@ -40,18 +40,22 @@ namespace Arterra.GamePlay.UI {
         }
 
         public static void Activate() {
+            PlayerHandler.WaitForLocalTerrain();
             if (eventTask != null && eventTask.Active)
                 eventTask.Active = false;
             
             Register(new () {
                 id = (int)Utils.priorities.propogation,
+                processToken = () => !PlayerHandler.LocalSpawnPending,
                 task = () => RegisterFence(new () {
-                    OnReached = OnStartupTasksFinished,
+                    OnReached = () => {
+                        OnStartupTasksFinished?.Invoke();
+                        OnComplete();
+                    },
                     IsBlocking = false
                 })
             });
 
-            OnStartupTasksFinished += OnComplete;
             eventTask = new IndirectUpdate(Update);
             MainLoopUpdateTasks.Enqueue(eventTask);
             LoadingScreen.SetActive(true);

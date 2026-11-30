@@ -23,7 +23,7 @@ MonoBehaviour:
         y: 13
         z: 13
       minimumLOD: 0
-      config: 9
+      config: 265
   Names:
     value:
     - M:Air

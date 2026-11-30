@@ -69,16 +69,15 @@ float interpolateDerivative(float value, uint samplerIndex){
 
 // Returns (mapped value, dValue/dWorldX, dValue/dWorldZ).
 // Derivatives are with respect to base grid units, independent of skipInc.
-float3 GetNoise2DGradient(float2 id, uint samplerIndex){
+float3 GetNoise2DGradient(float2 gridPosition, uint samplerIndex){
     NoiseSetting settings = _NoiseSettings[samplerIndex];
-    float2 position = id * skipInc;
     float amplitude = 1;
     float frequency = 1;
     float maxHeight = 0;
     float3 result = 0;
     for(uint i = _NoiseIndexes[samplerIndex].x; i < _NoiseIndexes[samplerIndex + 1].x; i++){
         float scale = frequency / settings.noiseScale;
-        float2 sample = (position + _NoiseOffsets[i].xy + sOffset.xz) / settings.noiseScale * frequency;
+        float2 sample = (gridPosition + _NoiseOffsets[i].xy) / settings.noiseScale * frequency;
         float3 octave = snoise2D_grad(sample);
         result += float3(octave.x, octave.yz * scale) * amplitude;
         maxHeight += amplitude;
@@ -94,7 +93,7 @@ float3 GetNoise2DGradient(float2 id, uint samplerIndex){
 
 float GetRawNoise(float3 id, uint samplerIndex, float3 sOffset){
     NoiseSetting settings = _NoiseSettings[samplerIndex];
-    float3 sPos = id * skipInc;
+    precise float3 gridPosition = id * skipInc + sOffset;
 
     float amplitude = 1;
     float frequency = 1;
@@ -103,7 +102,7 @@ float GetRawNoise(float3 id, uint samplerIndex, float3 sOffset){
                     
     for(uint i = _NoiseIndexes[samplerIndex].x; i < _NoiseIndexes[samplerIndex + 1].x; i++)
     {
-        float3 sample = (sPos + _NoiseOffsets[i] + sOffset) / settings.noiseScale * frequency;
+        float3 sample = (gridPosition + _NoiseOffsets[i]) / settings.noiseScale * frequency;
         float perlinValue = snoise(sample); //Default range -1 to 1
         noiseHeight += perlinValue * amplitude;
         maxHeight += amplitude;
@@ -118,7 +117,7 @@ float GetRawNoise(float3 id, uint samplerIndex, float3 sOffset){
 
 float GetRawNoise2D(float2 id, uint samplerIndex, float2 sOffset){
     NoiseSetting settings = _NoiseSettings[samplerIndex];
-    float2 sPos = id * skipInc;
+    precise float2 gridPosition = id * skipInc + sOffset;
 
     float amplitude = 1;
     float frequency = 1;
@@ -127,7 +126,7 @@ float GetRawNoise2D(float2 id, uint samplerIndex, float2 sOffset){
     
     for(uint i = _NoiseIndexes[samplerIndex].x; i < _NoiseIndexes[samplerIndex + 1].x; i++)
     {
-        float2 sample = (sPos + _NoiseOffsets[i].xy + sOffset) / settings.noiseScale * frequency;
+        float2 sample = (gridPosition + _NoiseOffsets[i].xy) / settings.noiseScale * frequency;
         float perlinValue = snoise2D(sample);
         noiseHeight += perlinValue * amplitude;
         maxHeight += amplitude;
@@ -162,14 +161,14 @@ float4 SampleDerivNoise3D(float3 position){
 
 // Jacobian rows are gradients of warp.x and warp.y in base grid units.
 float2 GetDomainWarpOffset2D(float2 id, uint majorWarp, uint minorWarp, out float2x2 warpJacobian){
-    float2 position = id * skipInc;
-    float3 majorX = GetNoise2DGradient(id, majorWarp) * 4.0;
-    float3 majorY = GetNoise2DGradient((position + float2(5.2, 1.3)) / skipInc, majorWarp) * 4.0;
+    precise float2 position = id * skipInc + sOffset.xz;
+    float3 majorX = GetNoise2DGradient(position, majorWarp) * 4.0;
+    float3 majorY = GetNoise2DGradient(position + float2(5.2, 1.3), majorWarp) * 4.0;
     float2 q = float2(majorX.x, majorY.x);
     float2x2 innerJacobian = float2x2(1 + majorX.y, majorX.z,
                                      majorY.y, 1 + majorY.z);
-    float3 minorX = GetNoise2DGradient((position + q + float2(1.7, 9.2)) / skipInc, minorWarp);
-    float3 minorY = GetNoise2DGradient((position + q + float2(8.3, 2.8)) / skipInc, minorWarp);
+    float3 minorX = GetNoise2DGradient(position + q + float2(1.7, 9.2), minorWarp);
+    float3 minorY = GetNoise2DGradient(position + q + float2(8.3, 2.8), minorWarp);
     float2 dx = mul(minorX.yz, innerJacobian);
     float2 dy = mul(minorY.yz, innerJacobian);
     warpJacobian = float2x2(dx.x, dx.y, dy.x, dy.y);
@@ -186,7 +185,7 @@ float SlopeToSteepness(float slope) {
 // Treats the spatially varying erosion weights as constant when differentiating.
 float2 GetErodedNoise2D(float2 id, float erosion, float2 warpOffset, float2x2 warpJacobian, uint samplerIndex){
     NoiseSetting settings = _NoiseSettings[samplerIndex];
-    float2 sPos = id * skipInc;
+    precise float2 gridPosition = id * skipInc + sOffset.xz;
 
     float amplitude = 1;
     float frequency = 1;
@@ -194,7 +193,7 @@ float2 GetErodedNoise2D(float2 id, float erosion, float2 warpOffset, float2x2 wa
     float3 noiseHeight = 0;
     float2 heightGradient = 0;
     for(uint i = _NoiseIndexes[samplerIndex].x; i < _NoiseIndexes[samplerIndex + 1].x; i++) {
-        float2 sample = (sPos + _NoiseOffsets[i].xy + sOffset.xz) / settings.noiseScale * frequency + warpOffset;
+        float2 sample = (gridPosition + _NoiseOffsets[i].xy) / settings.noiseScale * frequency + warpOffset;
         float3 simplexValue = SampleDerivNoise2D(sample);
 
         // sample = position * scale + warp(position). Apply its Jacobian,
@@ -225,14 +224,14 @@ float2 GetErodedNoise2D(float2 id, float erosion, float2 warpOffset, float2x2 wa
 
 float GetErodedNoise3D(float3 id, float erosion, float3 warpOffset, uint samplerIndex){
     NoiseSetting settings = _NoiseSettings[samplerIndex];
-    float3 sPos = id * skipInc;
+    precise float3 gridPosition = id * skipInc + sOffset;
 
     float amplitude = 1;
     float frequency = 1;
     float maxHeight = 0;
     float4 noiseHeight = 0;
     for(uint i = _NoiseIndexes[samplerIndex].x; i < _NoiseIndexes[samplerIndex + 1].x; i++) {
-        float3 sample = (sPos + _NoiseOffsets[i] + sOffset) / settings.noiseScale * frequency + warpOffset;
+        float3 sample = (gridPosition + _NoiseOffsets[i]) / settings.noiseScale * frequency + warpOffset;
         float4 simplexValue = SampleDerivNoise3D(sample);
 
         float octaveAmplitude = amplitude / (1 + dot(noiseHeight.yzw, noiseHeight.yzw) * erosion);

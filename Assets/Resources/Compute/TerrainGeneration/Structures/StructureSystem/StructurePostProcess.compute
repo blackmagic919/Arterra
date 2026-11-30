@@ -48,8 +48,7 @@ int numBinsPerAxis;
 int binSize;
 int binListCapacity;
 int capCapacity;
-int3 oCCoord;
-int chunkSize;
+int3 planOrigin;
 
 inline void UnpackStctMetaLocal(uint meta, out uint index, out uint rotMeta) {
     index = meta >> 7u;
@@ -58,7 +57,7 @@ inline void UnpackStctMetaLocal(uint meta, out uint index, out uint rotMeta) {
 
 uint StructurePriority(structureData structure) {
     int3 basePos = int3(floor(structure.structurePos));
-    int3 worldPos = oCCoord * chunkSize + basePos;
+    int3 worldPos = planOrigin + basePos;
     uint seed = Random(worldPos) ^ Random((int)structure.meta);
     return Random(seed);
 }

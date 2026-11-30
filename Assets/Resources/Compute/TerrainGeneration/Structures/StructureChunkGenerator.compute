@@ -51,6 +51,8 @@ uint skipInc;
 float IsoLevel;
 
 uint wOffset; //1 for visual chunks
+uint3 clipStart;
+uint3 clipEnd;
 uint mapChunkSize; //same as numPointsPerAxis for real chunks
 
 [numthreads(numThreads,1,1)]
@@ -94,7 +96,9 @@ void CSMain (uint3 id : SV_DispatchThreadID)
 
     //Evaluate chunk coord with LoD
     uint3 chunkOriginLoD = uint3(min(mapChunkSize, round(chunkOrigin / (float)skipInc)));
-    uint3 chunkEndLoD = uint3(min(mapChunkSize, round(chunkEnd / (float)skipInc)));
+    uint3 chunkEndLoD = uint3(clamp(round(chunkEnd / (float)skipInc), 0, mapChunkSize));
+    chunkOriginLoD = clamp(chunkOriginLoD, clipStart, clipEnd);
+    chunkEndLoD = clamp(chunkEndLoD, clipStart, clipEnd);
     chunkOriginLoD = min(chunkOriginLoD, chunkEndLoD);
 
     uint3 originDist = chunkOriginLoD*skipInc - origin;
@@ -120,7 +124,7 @@ void CSMain (uint3 id : SV_DispatchThreadID)
         uint3 real = uint3(x, y, z) * skipInc;
         uint3 structCoord = structOrigin + xAxis * real.x + yAxis * real.y + zAxis * real.z;
         structCoord = clamp(structCoord, 0, sizes-1);
-        uint3 chunkCoord = chunkOriginLoD + uint3(x,y,z) + wOffset;
+        uint3 chunkCoord = chunkOriginLoD + uint3(x,y,z) - clipStart + wOffset;
 
         //structCoord = min(structCoord, sizes - 1);
         uint chunkIndex = indexFromCoord(chunkCoord) + bSTART_map;

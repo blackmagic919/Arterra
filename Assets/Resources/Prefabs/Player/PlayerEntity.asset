@@ -21,47 +21,59 @@ MonoBehaviour:
   Profile:
     value:
     - bounds:
-        data: 4286578432
-      flags: 2
-    - bounds:
-        data: 4286578432
-      flags: 2
-    - bounds:
-        data: 4286578432
-      flags: 2
-    - bounds:
-        data: 2130771712
+        data: 4286578688
       flags: 1
     - bounds:
-        data: 0
-      flags: 0
-    - bounds:
-        data: 2130771712
+        data: 4286578688
       flags: 1
     - bounds:
-        data: 0
-      flags: 0
+        data: 2130706432
+      flags: 1
     - bounds:
-        data: 0
-      flags: 0
+        data: 2130706432
+      flags: 1
     - bounds:
-        data: 0
-      flags: 0
+        data: 2130706432
+      flags: 1
     - bounds:
-        data: 0
-      flags: 0
+        data: 2130706432
+      flags: 1
     - bounds:
-        data: 0
-      flags: 0
+        data: 2130706432
+      flags: 1
     - bounds:
-        data: 0
-      flags: 0
+        data: 2130706432
+      flags: 1
+    - bounds:
+        data: 4286578688
+      flags: 1
+    - bounds:
+        data: 4286578688
+      flags: 1
+    - bounds:
+        data: 2130706432
+      flags: 1
+    - bounds:
+        data: 2130706432
+      flags: 1
+    - bounds:
+        data: 2130706432
+      flags: 1
+    - bounds:
+        data: 2130706432
+      flags: 1
+    - bounds:
+        data: 2130706432
+      flags: 1
+    - bounds:
+        data: 2130706432
+      flags: 1
   _Setting:
     value:
       profile:
         bounds:
           x: 2
-          y: 3
+          y: 4
           z: 2
       collider:
         size:

@@ -11,7 +11,7 @@ const static int numThreads = 128;
 struct anchor {
     int3 pos;
     int system;
-    int stctInd;
+    int kept;
 };
 
 struct sysInfo {
@@ -33,9 +33,7 @@ RWStructuredBuffer<uint3> anchorPaths;
 int cellSize;
 int connectRadius;
 
-uint cellsPerChunk;
-int oCellOffset;
-int3 oCCoord;
+int3 firstAnchorGridPosition;
 
 uint bSTART_anchors;
 uint bSTART_dict;
@@ -62,7 +60,6 @@ void SetSocketConnections (uint3 id : SV_DispatchThreadID){
     if (id.x >= counters[bCOUNT_dict]) return;
     
     int searchRad = ceil((float)connectRadius / cellSize);
-    int3 base = oCCoord * cellsPerChunk * cellSize + oCellOffset;
     
     int3 rtCoord;
     int rtInd = anchorDict[id.x + bSTART_dict];
@@ -83,7 +80,7 @@ void SetSocketConnections (uint3 id : SV_DispatchThreadID){
 
         int index = indexFromCoord(coord);
         anchor neighbor = anchors[index + bSTART_anchors];
-        if (neighbor.system != self.system) continue;
+        if (neighbor.kept == 0 || neighbor.system != self.system) continue;
 
         //To avoid duplicate edges, nodes only consider edges in the positive direction
         int3 diff = neighbor.pos - self.pos;
@@ -94,8 +91,8 @@ void SetSocketConnections (uint3 id : SV_DispatchThreadID){
                 continue;
         }
 
-        int3 wCoordSelf = rtCoord * cellSize + base;
-        int3 wCoordNeighbor = coord * cellSize + base;
+        int3 wCoordSelf = rtCoord * cellSize + firstAnchorGridPosition;
+        int3 wCoordNeighbor = coord * cellSize + firstAnchorGridPosition;
         uint seed = Random(wCoordNeighbor) ^ Random(wCoordSelf);
         if (RandomFloat(seed) > system.edgeFrequency) continue;
         TrySetSocketConnection(rtInd, index, self.pos, neighbor.pos);
@@ -107,7 +104,6 @@ void ConnectGraph (uint3 id : SV_DispatchThreadID){
     if (id.x >= counters[bCOUNT_dict]) return;
     
     int searchRad = ceil((float)connectRadius / cellSize);
-    int3 base = oCCoord * cellsPerChunk * cellSize + oCellOffset;
     
     int3 rtCoord;
     int rtInd = anchorDict[id.x + bSTART_dict];
@@ -128,7 +124,7 @@ void ConnectGraph (uint3 id : SV_DispatchThreadID){
 
         int index = indexFromCoord(coord);
         anchor neighbor = anchors[index + bSTART_anchors];
-        if (neighbor.system != self.system) continue;
+        if (neighbor.kept == 0 || neighbor.system != self.system) continue;
 
         //To avoid duplicate edges, nodes only consider edges in the positive direction
         int3 diff = neighbor.pos - self.pos;
@@ -139,8 +135,8 @@ void ConnectGraph (uint3 id : SV_DispatchThreadID){
                 continue;
         }
 
-        int3 wCoordSelf = rtCoord * cellSize + base;
-        int3 wCoordNeighbor = coord * cellSize + base;
+        int3 wCoordSelf = rtCoord * cellSize + firstAnchorGridPosition;
+        int3 wCoordNeighbor = coord * cellSize + firstAnchorGridPosition;
         uint seed = Random(wCoordNeighbor) ^ Random(wCoordSelf);
         if (RandomFloat(seed) > system.edgeFrequency) continue;
         uint connection = TryGetSocketConnection(rtInd, index, self.pos, neighbor.pos);

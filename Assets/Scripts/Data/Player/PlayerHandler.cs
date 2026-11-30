@@ -14,6 +14,7 @@ using Arterra.Utils;
 using Arterra.Data.Entity;
 using Arterra.Core;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Concurrent;
 using LiteNetLib;
@@ -87,8 +88,14 @@ namespace Arterra.GamePlay{
         public static Transform Camera;
         /// <summary> Whether or not the player is active; whether or not
         /// the user has control of the player instance  </summary>
-        public static bool active = false;
+        public static bool active => localTerrainReady && !LocalSpawnPending;
+        internal static bool LocalSpawnPending { get; private set; }
+        private static readonly HashSet<BehaviorEntity.Animal> pendingPlacement = new();
+        private static bool sessionReady;
+        private static bool localTerrainReady;
         private static bool respawning;
+
+        internal static void WaitForLocalTerrain() => localTerrainReady = false;
 
         /// <summary>
         /// Initializes the player and retrieves or creates a behavior-model runtime entity.
@@ -97,7 +104,10 @@ namespace Arterra.GamePlay{
             Viewer = GameObject.Find("Viewer").transform;
             Camera = Viewer.Find("CameraHandler");
 
-            active = false;
+            sessionReady = false;
+            localTerrainReady = false;
+            LocalSpawnPending = false;
+            pendingPlacement.Clear();
             respawning = false;
             Players.Clear();
             playerIds.Clear();
@@ -106,7 +116,7 @@ namespace Arterra.GamePlay{
             else PlayerStorage.Release();
             if (NetworkManager.IsActingServer) {
                 if (!TryLoadExistingPlayer(FinishInitialize))
-                CreatePlayer(FinishInitialize);
+                CreateLocalPlayer(FinishInitialize, initializing: true);
             } else {
                 data = PlayerConnection.TakeInitialPlayer();
                 playerIds.Add(data.info.rtEntityId);
@@ -127,36 +137,40 @@ namespace Arterra.GamePlay{
         private static void OnStartupReady() {
             if (data == null || !data.active) return;
             if (!NetworkManager.IsActingServer) PlayerConnection.AcknowledgeReady(data.info.rtEntityId);
-            active = true;
+            sessionReady = true;
+            localTerrainReady = true;
         }
 
         private static void Update(MonoBehaviour mono) {
-            if (!active) return;
+            if (!sessionReady) return;
 
-            data?.UpdateSynchronous();
+            if (active) data?.UpdateSynchronous();
             foreach (var pair in Players) {
-                if (ReferenceEquals(pair.Value, data)) continue;
+                if (ReferenceEquals(pair.Value, data) || pendingPlacement.Contains(pair.Value)) continue;
                 pair.Value.UpdateSynchronous();
             }
         }
 
         private static void FixedUpdate(MonoBehaviour mono) {
-            if (!active) return;
+            if (!sessionReady) return;
 
-            data?.Update(BehaviorEntity.UpdateContext.Simulation);
+            if (active) data?.Update(BehaviorEntity.UpdateContext.Simulation);
             foreach (var pair in Players) {
-                if (ReferenceEquals(pair.Value, data)) continue;
+                if (ReferenceEquals(pair.Value, data) || pendingPlacement.Contains(pair.Value)) continue;
                 pair.Value.Update(BehaviorEntity.UpdateContext.Simulation);
             }
         }
 
         /// <summary>Releases the player handler and all resources tied to handling the player. </summary>
         public static void Release(){
-            active = false;
+            sessionReady = false;
+            localTerrainReady = false;
+            LocalSpawnPending = false;
             LoadingHandler.OnStartupTasksFinished -= OnStartupReady;
             InputPoller.SetCursorLock(false); //Release Cursor Lock
             data?.DisposeVisual();
             SaveAll();
+            pendingPlacement.Clear();
             Players.Clear();
             playerIds.Clear();
             PlayerStorage.Release();
@@ -167,9 +181,9 @@ namespace Arterra.GamePlay{
         /// <summary>Save registered players and the local player. Invoke on the main thread.</summary>
         public static void SaveAll() {
             if (!PlayerStorage.IsInitialized) return;
-            PlayerStorage.Capture(localAccount, data);
+            if (!pendingPlacement.Contains(data)) PlayerStorage.Capture(localAccount, data);
             foreach (var pair in Players) {
-                if (PlayerConnection.TryGetAccount(pair.Key, out var account)) 
+                if (!pendingPlacement.Contains(pair.Value) && PlayerConnection.TryGetAccount(pair.Key, out var account))
                     PlayerStorage.Capture(account, pair.Value);
             }
             PlayerStorage.Save();
@@ -192,15 +206,15 @@ namespace Arterra.GamePlay{
                 await EntityManager.DeserializeEntityAsync(player);
                 return player;
             }
+            var token = StartupPlacer.Token;
+            var account = RequireAccount(peer);
+            int3 anchor = await StartupPlacer.GetAnchorAsync();
+            token.ThrowIfCancellationRequested();
+            if (!RequireAccount(peer).Equals(account)) throw new OperationCanceledException();
             uint index = (uint)Config.CURRENT.Generation.Entities.RetrieveIndex("Player");
             player = (BehaviorEntity.Animal)Config.CURRENT.Generation.Entities.Reg[(int)index].Entity;
             RegisterPlayer(peer, player);
-            var spawned = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            EntityManager.CreateEntity(StartupPlacer.FindClearingAround(float3.zero), index, player, () => {
-                playerIds.Add(player.info.rtEntityId);
-                spawned.TrySetResult(true);
-            }, error => spawned.TrySetException(error));
-            await spawned.Task;
+            await PlacePeerAsync(peer, player, index, anchor, previous: null, token);
             return player;
         }
 
@@ -217,7 +231,7 @@ namespace Arterra.GamePlay{
 
         public static void SavePlayer(NetPeer peer) {
             var account = RequireAccount(peer);
-            if (!Players.TryGetValue(peer, out var player)) return;
+            if (!Players.TryGetValue(peer, out var player) || pendingPlacement.Contains(player)) return;
             PlayerStorage.Capture(account, player);
             PlayerStorage.Save();
         }
@@ -233,7 +247,8 @@ namespace Arterra.GamePlay{
         internal static void RemovePeer(NetPeer peer, AccountId account) {
             if (!Players.TryGetValue(peer, out var player)) return;
             try {
-                if (PlayerStorage.IsInitialized && EntityManager.ESTree.Contains(player.info.rtEntityId)) {
+                if (PlayerStorage.IsInitialized && !pendingPlacement.Contains(player)
+                    && EntityManager.ESTree.Contains(player.info.rtEntityId)) {
                     PlayerStorage.Capture(account, player);
                     PlayerStorage.Save();
                 }
@@ -266,33 +281,101 @@ namespace Arterra.GamePlay{
                 RespawnRemote(cb);
                 return;
             }
-            float3 SpawnPoint = StartupPlacer.FindClearingAround(float3.zero);
-            uint entityIndex = (uint)Config.CURRENT.Generation.Entities.RetrieveIndex("Player");
-            BehaviorEntity.Animal nPlayer = Config.CURRENT.Generation.Entities.Reg[(int)entityIndex].Entity as BehaviorEntity.Animal;
-
-            var previous = SetLocalPlayer(nPlayer);
-            EntityManager.CreateEntity(SpawnPoint, entityIndex, nPlayer, () => FinishLocalPlayer(cb, previous));
+            CreateLocalPlayer(cb, initializing: false);
         }
 
-        internal static Task<BehaviorEntity.Animal> RespawnPlayerAsync(NetPeer peer, Action<BehaviorEntity.Animal> capture) {
+        private static async void CreateLocalPlayer(Action completed, bool initializing) {
+            if (respawning) return;
+            respawning = true;
+            LocalSpawnPending = true;
+            var token = StartupPlacer.Token;
+            var previous = data;
+            BehaviorEntity.Animal replacement = null;
+            try {
+                int3 anchor = await StartupPlacer.GetAnchorAsync();
+                token.ThrowIfCancellationRequested();
+                uint index = (uint)Config.CURRENT.Generation.Entities.RetrieveIndex("Player");
+                replacement = (BehaviorEntity.Animal)Config.CURRENT.Generation.Entities.Reg[(int)index].Entity;
+                SetLocalPlayer(replacement);
+                await CreatePendingPlayerAsync(replacement, index, anchor, token);
+
+                // A first player starts the streaming driver before its placement can finish.
+                if (initializing) completed?.Invoke();
+                await StartupPlacer.ResolveAsync(anchor, replacement, () => ReferenceEquals(data, replacement), token,
+                    () => FinishLocalPlayer(initializing ? null : completed, previous));
+            } catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Exception exception) {
+                Debug.LogException(exception);
+                if (replacement != null && ReferenceEquals(data, replacement))
+                    SetLocalPlayer(previous);
+                ReleasePendingPlayer(replacement);
+                if (initializing) PauseHandler.Exit();
+                else GameOverHandler.Activate();
+            } finally {
+                if (!token.IsCancellationRequested) {
+                    if (replacement != null) pendingPlacement.Remove(replacement);
+                    LocalSpawnPending = false;
+                    respawning = false;
+                }
+            }
+        }
+
+        internal static async Task<BehaviorEntity.Animal> RespawnPlayerAsync(NetPeer peer, Action<BehaviorEntity.Animal> capture) {
             var previous = Players[peer];
+            var token = StartupPlacer.Token;
+            int3 anchor = await StartupPlacer.GetAnchorAsync();
+            token.ThrowIfCancellationRequested();
+            if (!Players.TryGetValue(peer, out var current) || !ReferenceEquals(current, previous))
+                throw new OperationCanceledException();
             uint index = (uint)Config.CURRENT.Generation.Entities.RetrieveIndex("Player");
             var replacement = (BehaviorEntity.Animal)Config.CURRENT.Generation.Entities.Reg[(int)index].Entity;
             RegisterPlayer(peer, replacement);
-            var completion = new TaskCompletionSource<BehaviorEntity.Animal>(TaskCreationOptions.RunContinuationsAsynchronously);
-            EntityManager.CreateEntity(StartupPlacer.FindClearingAround(float3.zero), index, replacement, () => {
-                if (!Players.TryGetValue(peer, out var current) || !ReferenceEquals(current, replacement)) {
-                    EntityManager.ReleaseEntity(replacement.info.rtEntityId);
-                    completion.TrySetCanceled();
-                    return;
-                }
-                playerIds.Add(replacement.info.rtEntityId);
+            await PlacePeerAsync(peer, replacement, index, anchor, previous, token, () => {
                 previous.eventCtrl.RaiseEvent(GameEvent.Entity_Respawn, previous.info.rtEntityId,
                     replacement.info.rtEntityId, null, local: true);
                 capture(replacement);
-                completion.TrySetResult(replacement);
-            }, error => completion.TrySetException(error));
-            return completion.Task;
+            });
+            return replacement;
+        }
+
+        private static async Task PlacePeerAsync(NetPeer peer, BehaviorEntity.Animal player, uint index, int3 anchor,
+            BehaviorEntity.Animal previous, CancellationToken token, Action placed = null) {
+            try {
+                await CreatePendingPlayerAsync(player, index, anchor, token);
+                await StartupPlacer.ResolveAsync(anchor, player, IsCurrent, token, placed);
+            } catch {
+                if (!token.IsCancellationRequested) {
+                    if (IsCurrent()) {
+                        if (previous == null) Players.TryRemove(peer, out _);
+                        else RegisterPlayer(peer, previous);
+                    }
+                    ReleasePendingPlayer(player);
+                }
+                throw;
+            } finally {
+                if (!token.IsCancellationRequested) pendingPlacement.Remove(player);
+            }
+
+            bool IsCurrent() => Players.TryGetValue(peer, out var current) && ReferenceEquals(current, player);
+        }
+
+        private static async Task CreatePendingPlayerAsync(BehaviorEntity.Animal player, uint index, int3 anchor,
+            CancellationToken token) {
+            pendingPlacement.Add(player);
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var cancellation = token.Register(() => completion.TrySetCanceled());
+            EntityManager.CreateEntity(anchor, index, player, () => {
+                playerIds.Add(player.info.rtEntityId);
+                completion.TrySetResult(true);
+            }, error => completion.TrySetException(error), token);
+            await completion.Task;
+        }
+
+        private static void ReleasePendingPlayer(BehaviorEntity.Animal player) {
+            if (player == null || player.info.rtEntityId == Guid.Empty) return;
+            var id = player.info.rtEntityId;
+            EntityManager.ReleaseEntity(id);
+            EntityManager.AddHandlerEvent(() => playerIds.Remove(id));
         }
 
         private static async void RespawnRemote(Action completed) {
@@ -333,7 +416,8 @@ namespace Arterra.GamePlay{
 
             // Ownership must be visible before behavior initialization or rebinding.
             data = replacement;
-            if (replacement.info.rtEntityId != Guid.Empty) playerIds.Add(replacement.info.rtEntityId);
+            if (replacement != null && replacement.info.rtEntityId != Guid.Empty)
+                playerIds.Add(replacement.info.rtEntityId);
             SetPlayerBindings(previous, true);
             return previous;
         }

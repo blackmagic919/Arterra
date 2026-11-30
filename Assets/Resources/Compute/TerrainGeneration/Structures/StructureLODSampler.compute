@@ -21,49 +21,53 @@ uint bSTART;
 RWStructuredBuffer<uint> counter;
 uint bCOUNTER;
 
-int BaseDepthL;
 int maxLOD;
-int3 oCCoord;
-uint mapChunkSize;
+int3 gridMin;
+int3 gridMax;
+int3 planOrigin;
+int structureGridSize;
 
 
 //The average number of structures at minimum LoD(not collective LoD)
-uint numPoints0;
+float numPoints0;
 float LoDFalloff;
 
 
-//Rationale: Instead of every chunk managing multiple LoD's, we have a single LoD per chunk
-//This allows us to map multiple threads to low LoDs, which is better 
-//because low LoDs will generate more structures
+// Grid division rounds toward negative infinity, including left of the origin.
+int3 GridCell(int3 position)
+{
+    return position >> firstbithigh((uint)structureGridSize);
+}
 
-//          chunk offset    LoD
+uint3 CellCount(int3 lastCell, int lod)
+{
+    int reach = (lod + 1) * structureGridSize - 1;
+    return lastCell - GridCell(gridMin - reach) + 1;
+}
+
 [numthreads(numChunkThreads,numLoDThreads,1)]
 void CSMain (uint3 id : SV_DispatchThreadID)
 {
-    int LoD = id.y; //This means range from max->LoD 
-    uint bCLength = (1 << BaseDepthL) + 1;
-    uint numChunkAxis = LoD + bCLength;
-    uint numChunks = numChunkAxis * numChunkAxis * numChunkAxis;
-    uint numChunksMax = (maxLOD + bCLength) * (maxLOD + bCLength) * (maxLOD + bCLength); //This is the number of chunks in the max LoD
+    int lod = id.y;
+    if (lod > maxLOD) return;
 
-    if(LoD > maxLOD || id.x >= numChunksMax)
-        return;
-    
-    int3 offsetCoord;
-    offsetCoord.x = id.x % numChunkAxis;
-    offsetCoord.y = (id.x / numChunkAxis) % numChunkAxis;
-    offsetCoord.z = (id.x / (numChunkAxis * numChunkAxis)) % numChunkAxis;
-    offsetCoord -= (1 << BaseDepthL) - 1;
+    int3 lastCell = GridCell(gridMax);
+    uint3 maxSize = CellCount(lastCell, maxLOD);
+    uint maxCells = maxSize.x * maxSize.y * maxSize.z;
+    if (id.x >= maxCells) return;
 
-    int overlapOffset = id.x / numChunks;
-    int chunkOverlap = numChunksMax / numChunks + ((id.x % numChunks) < numChunksMax % numChunks ? 1 : 0); 
-    //ie numChunkMax = 3*3*3 = 27, numChunks = 2*2*2 = 8, offset = 3, overlap = 27 / 8 + 1 = 4 <-- it will be mapped to 4 times
+    uint3 size = CellCount(lastCell, lod);
+    uint cellCount = size.x * size.y * size.z;
+    uint cellIndex = id.x % cellCount;
+    uint overlapOffset = id.x / cellCount;
+    uint chunkOverlap = maxCells / cellCount + (cellIndex < maxCells % cellCount ? 1 : 0);
+    int3 firstCell = lastCell - (int3)size + 1;
+    int3 cell = firstCell + int3(cellIndex % size.x,
+        (cellIndex / size.x) % size.y, cellIndex / (size.x * size.y));
 
-    //Obtain random seed
-    int3 chunkCoord = oCCoord - offsetCoord;
-    uint seed = (Random(chunkCoord) ^ Random(LoD));
+    uint seed = Random(cell) ^ Random(lod);
     uint totalPoints = uint(
-        numPoints0 * pow(abs(LoDFalloff), -LoD)
+        numPoints0 * pow(abs(LoDFalloff), -lod)
         + RandomFloat(seed)
     );
     uint numPoints = totalPoints / chunkOverlap
@@ -73,11 +77,11 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     uint appendInd = 0;
     InterlockedAdd(counter[bCOUNTER], numPoints, appendInd);
     for(uint i = 0; i < numPoints; i++){
-        float3 position = (Random3(seed) * mapChunkSize) - offsetCoord * (int)mapChunkSize;
+        float3 position = Random3(seed) * structureGridSize + (cell * structureGridSize - planOrigin);
 
         structurePoint newStructure;
         newStructure.position = position;
-        newStructure.LoD = (uint)LoD;
+        newStructure.LoD = (uint)lod;
 
         structures[appendInd + bSTART + i] = newStructure;
         seed += chunkOverlap; 

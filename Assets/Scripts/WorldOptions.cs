@@ -54,6 +54,8 @@ namespace Arterra.Configuration {
         /// </summary>
         
         public int Seed;
+
+        public Arterra.Utils.StartupPlacer.SpawnCoordinate? WorldSpawn { get; set; }
         /// <exclude />
         [UISetting(Alias = "Quality")][UIConditional("RemoteClient:Disable")]
         public DirtyOption<QualitySettings> _Quality;
@@ -254,6 +256,8 @@ namespace Arterra.Configuration {
             public Option<Intrinsic.WorldApperance> WorldApperance;
             /// <summary> Controls the settings when enabling multiplayer.  </summary>
             public Option<NetworkSettings> Network;
+            /// <summary>Controls the world spawn search and fallback terrain materials.</summary>
+            public Option<Arterra.Utils.StartupPlacer.Settings> StartupPlacement;
 
             /// <summary> The settings for the readback system. See <see cref="Intrinsic.Readback"/> for more information. </summary>
             [UIHidden]

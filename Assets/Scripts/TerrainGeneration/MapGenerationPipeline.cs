@@ -39,6 +39,9 @@ namespace Arterra.Engine.Terrain
         private LinkedListNode<MapGenerationPipeline> registration;
         private uint mapAddress;
         private bool generateMap;
+        private readonly bool regional;
+        private int3 outputOffset;
+        private GenerationRegion region;
         private int nativeReadbacks;
 
         public enum Stage {
@@ -48,8 +51,8 @@ namespace Arterra.Engine.Terrain
         public bool Active => CurrentStage != Stage.Released;
         public bool HasRetainedMap => mapAddress != 0;
         public bool IsReady => CurrentStage == Stage.Ready;
-        public int3 CCoord => Origin / settings.mapChunkSize;
-        public int SampleSize => settings.mapChunkSize + (IncludeBorder ? BorderSamples : 0);
+        public int3 CCoord => ChunkCoordinate(Origin, settings.mapChunkSize);
+        public int SampleSize { get; }
         public int PointCount => checked(SampleSize * SampleSize * SampleSize);
         public int MapSkipInc => 1 << Depth;
         public int3 SampleOrigin => IncludeBorder ? Origin - MapSkipInc : Origin;
@@ -61,11 +64,13 @@ namespace Arterra.Engine.Terrain
         /// </summary>
         public Task Completion => completion.Task;
 
-        private MapGenerationPipeline(int3 origin, int depth, bool includeBorder) {
+        private MapGenerationPipeline(int3 origin, int depth, bool includeBorder, int mapChunkSize, bool regional) {
             settings = Config.CURRENT.Quality.Terrain.value;
             Origin = origin;
             Depth = depth;
             IncludeBorder = includeBorder;
+            SampleSize = checked(mapChunkSize + (includeBorder ? BorderSamples : 0));
+            this.regional = regional;
 
             MapCreator = new Map.Creator();
             StructCreator = new Structure.Creator();
@@ -81,27 +86,60 @@ namespace Arterra.Engine.Terrain
         private const int MaxDepth = 30;
 
         /// <summary>
-        /// Creates and registers an idle pipeline. Call Start to request generation.
-        /// Origin is in grid space and must be aligned
-        /// to the configured real-chunk size. Depth controls sample spacing, not sample count.
-        /// Use includeBorder for the padded layout currently consumed by visual chunks.
-        /// The caller owns this instance until Release, including after Completion succeeds.
+        /// Creates a pipeline for a cubic region in grid space. A size of zero uses the
+        /// configured real-chunk size. Depth controls sample spacing.
+        /// Alternate sizes and off-chunk origins produce map data using the world planning tiles.
+        /// Regional origins must lie on the sample lattice at their requested depth.
+        /// The caller owns the pipeline until Release.
         /// </summary>
-        public static MapGenerationPipeline Build(int3 origin, int depth = 0, bool includeBorder = false) {
+        public static MapGenerationPipeline Build(int3 origin, int depth = 0, bool includeBorder = false,
+            int mapChunkSize = 0) {
             if (depth < 0 || depth > MaxDepth)
                 throw new ArgumentOutOfRangeException(nameof(depth));
-            int chunkSize = Config.CURRENT.Quality.Terrain.value.mapChunkSize;
-            if (chunkSize <= 0 || math.any(origin % chunkSize != 0))
-                throw new ArgumentException("Origin must be aligned to the real-chunk size.", nameof(origin));
+            if (mapChunkSize < 0)
+                throw new ArgumentOutOfRangeException(nameof(mapChunkSize));
 
-            var pipeline = new MapGenerationPipeline(origin, depth, includeBorder);
+            int canonicalSize = Config.CURRENT.Quality.Terrain.value.mapChunkSize;
+            if (canonicalSize <= 0)
+                throw new InvalidOperationException("The configured terrain chunk size must be positive.");
+
+            int size = mapChunkSize == 0 ? canonicalSize : mapChunkSize;
+            bool regional = size != canonicalSize || math.any(origin % canonicalSize != 0);
+            int paddedSize = checked(size + (includeBorder ? BorderSamples : 0));
+            int points = checked(paddedSize * paddedSize * paddedSize);
+            _ = checked(points * MapBytes);
+
+            if (regional) {
+                int skip = 1 << depth;
+                if (math.any(origin % skip != 0))
+                    throw new ArgumentException("Regional origin must lie on the sample lattice.", nameof(origin));
+                ValidateRegionAxis(origin.x, paddedSize, skip, canonicalSize, includeBorder);
+                ValidateRegionAxis(origin.y, paddedSize, skip, canonicalSize, includeBorder);
+                ValidateRegionAxis(origin.z, paddedSize, skip, canonicalSize, includeBorder);
+            }
+
+            var pipeline = new MapGenerationPipeline(origin, depth, includeBorder, size, regional);
             pipeline.registration = instances.AddLast(pipeline);
             return pipeline;
+        }
+
+        private static void ValidateRegionAxis(int origin, int size, int skip, int canonicalSize, bool includeBorder) {
+            int first = checked(origin - (includeBorder ? skip : 0));
+            _ = checked((int)(first + (long)(size - 1) * skip));
+            int firstTile = ChunkCoordinate(new int3(first / skip), canonicalSize).x;
+            _ = checked(firstTile * canonicalSize * skip);
+        }
+
+        private static int3 ChunkCoordinate(int3 position, int axisSize) {
+            int3 quotient = position / axisSize;
+            return quotient - math.select(new int3(0), new int3(1), position % axisSize < 0);
         }
 
         /// <summary>Requests generation once. Repeated calls do not restart the pipeline.</summary>
         public Task Start(bool generateMap = true) {
             if (CurrentStage == Stage.Idle) {
+                if (regional && !generateMap)
+                    throw new InvalidOperationException("A regional pipeline requires map generation.");
                 this.generateMap = generateMap;
                 CurrentStage = Stage.Pending;
             }
@@ -118,7 +156,7 @@ namespace Arterra.Engine.Terrain
             }
         }
 
-        /// <summary>Queues all generation stages once; the runtime gates their dependencies.</summary>
+        /// <summary>Queues the next region through the shared generation stages.</summary>
         public void Update() {
             if (CurrentStage != Stage.Pending) return;
             Register(Stage.Surface, priorities.planning);
@@ -141,17 +179,30 @@ namespace Arterra.Engine.Terrain
             try {
                 switch (CurrentStage) {
                     case Stage.Surface:
-                        SurfCreator.SampleSurfaceMaps(SampleOrigin.xz, SampleSize, MapSkipInc);
+                        region = GetGenerationRegion();
+                        SurfCreator.SampleSurfaceMaps(region.SampleOrigin.xz, region.SampleSize, MapSkipInc);
                         CurrentStage = Stage.Structures;
                         break;
                     case Stage.Structures:
-                        if (Depth <= settings.MaxStructureDepth)
-                            StructCreator.PlanStructuresGPU(MetaReadback, CCoord, Origin,
-                                settings.mapChunkSize, settings.IsoLevel, Depth);
+                        if (Depth <= settings.MaxStructureDepth) {
+                            int3 lastSample = region.SampleOrigin + (region.Size - 1) * MapSkipInc;
+                            StructCreator.PlanStructuresGPU(MetaReadback, region.PlanOrigin,
+                                settings.mapChunkSize, settings.IsoLevel, Depth,
+                                regional ? region.SampleOrigin : (int3?)null, regional ? lastSample : (int3?)null);
+                        }
                         CurrentStage = Stage.Map;
                         break;
                     case Stage.Map:
                         if (generateMap) GenerateMap();
+                        if (regional) {
+                            MetaReadback.Release();
+                            StructCreator.ReleaseStructure();
+                            SurfCreator.ReleaseMap();
+                            if (AdvanceRegion()) {
+                                CurrentStage = Stage.Pending;
+                                break;
+                            }
+                        }
                         CurrentStage = Stage.Ready;
                         completion.TrySetResult(true);
                         break;
@@ -164,20 +215,68 @@ namespace Arterra.Engine.Terrain
 
         private void GenerateMap() {
             var context = GraphicsGeneration;
-            var offsets = Map.Creator.bufferOffsets;
-            MapCreator.GenerateBaseChunk(SampleOrigin, SurfCreator.SurfaceMapAddress,
-                SampleSize, MapSkipInc, settings.IsoLevel);
-            if (Depth <= settings.MaxStructureDepth)
-                StructCreator.GenerateStrucutresGPU(settings.mapChunkSize + (IncludeBorder ? 1 : 0),
-                    MapSkipInc, offsets.rawMapStart, settings.IsoLevel, SampleOrigin,
-                    SampleSize, IncludeBorder ? 1 : 0);
-            MapCreator.CompressMap(SampleSize);
+            if (mapAddress == 0) {
+                mapAddress = context.Memory.AllocateMemoryDirect(PointCount, MapStride);
+                if (mapAddress == 0)
+                    throw new InvalidOperationException("Could not allocate the generated map.");
+            }
+            if (!context.Memory.GetDirectAllocation(mapAddress, MapStride, out ComputeBuffer destination,
+                out _, out _, out int destinationStart, out int count) || count < PointCount)
+                throw new InvalidOperationException("The generated map allocation is unavailable.");
 
-            // Scratch belongs to all generation requests; retain this result in the same task.
-            mapAddress = context.Memory.AllocateMemoryDirect(PointCount, MapStride);
-            if (mapAddress == 0)
-                throw new InvalidOperationException("Could not allocate the generated map.");
-            context.Work.CopyToStorage(mapAddress, offsets.mapStart, PointCount);
+            MapCreator.GenerateBaseChunk(region.SampleOrigin, SurfCreator.SurfaceMapAddress,
+                region.SampleSize, MapSkipInc, settings.IsoLevel);
+            if (Depth <= settings.MaxStructureDepth) {
+                int writeSize = settings.mapChunkSize + region.WriteBorder;
+                StructCreator.GenerateStrucutresGPU(writeSize, MapSkipInc, Map.Creator.bufferOffsets.rawMapStart,
+                    settings.IsoLevel, region.PlanOrigin, region.SampleSize, region.WriteBorder,
+                    clipStart: region.ClipStart, clipEnd: math.min(new int3(writeSize), region.ClipStart + region.Size));
+            }
+
+            MapCreator.PackRegion(destination, destinationStart, SampleSize, outputOffset, region.SampleSize, region.Size);
+        }
+
+        private readonly struct GenerationRegion {
+            public readonly int3 SampleOrigin;
+            public readonly int3 PlanOrigin;
+            public readonly int3 Size;
+            public readonly int3 ClipStart;
+            public readonly int WriteBorder;
+            public int SampleSize => math.cmax(Size);
+
+            public GenerationRegion(int3 sampleOrigin, int3 planOrigin, int3 size, int3 clipStart, int writeBorder = 0) {
+                SampleOrigin = sampleOrigin;
+                PlanOrigin = planOrigin;
+                Size = size;
+                ClipStart = clipStart;
+                WriteBorder = writeBorder;
+            }
+        }
+
+        // Ordinary chunk callers retain their surface and metadata. Map-only requests can
+        // cover multiple planning tiles and emit each tile's owned samples into one map.
+        private GenerationRegion GetGenerationRegion() {
+            if (!regional)
+                return new GenerationRegion(SampleOrigin, Origin, new int3(SampleSize), new int3(0), IncludeBorder ? 1 : 0);
+
+            int tileSize = settings.mapChunkSize;
+            int skip = MapSkipInc;
+            int3 firstSample = SampleOrigin / skip + outputOffset;
+            int3 tileStart = ChunkCoordinate(firstSample, tileSize) * tileSize;
+            int3 offsetInTile = firstSample - tileStart;
+            int3 size = math.min(tileSize - offsetInTile, SampleSize - outputOffset);
+            return new GenerationRegion(firstSample * skip, tileStart * skip, size, offsetInTile);
+        }
+
+        private bool AdvanceRegion() {
+            outputOffset.z += region.Size.z;
+            if (outputOffset.z < SampleSize) return true;
+            outputOffset.z = 0;
+            outputOffset.y += region.Size.y;
+            if (outputOffset.y < SampleSize) return true;
+            outputOffset.y = 0;
+            outputOffset.x += region.Size.x;
+            return outputOffset.x < SampleSize;
         }
 
         /// <summary>

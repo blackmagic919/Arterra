@@ -53,6 +53,7 @@ public static class SystemProtocol{
         NetworkManager.Initialize();
 
         IRegister.Setup(Config.CURRENT);
+        EntityManager.EnsurePlayerEntity();
         SharedResourceManager.Initialize();
         GenerationPreset.Initialize();
 
@@ -99,6 +100,8 @@ public static class SystemProtocol{
             GameUIManager.InitializePlayerUI();
             ChunkGenerationDriver.Initialize(NetworkManager.IsActingServer
                 ? new LocalChunkSource() : new ClientSource(PlayerHandler.GetPlayerId()));
+            if (NetworkManager.IsActingServer)
+                StartupPlacer.NotifyChunkStreamingReady();
             VisualChunkGenerationDriver.Initialize(ChunkGenerationDriver.Local.Source);
             OctreeTerrain.Initialize();
             LoadingHandler.Activate();
@@ -162,6 +165,7 @@ public static class SystemProtocol{
             }
         }
 
+        TryShutdown(() => StartupPlacer.Release(), nameof(StartupPlacer));
         TryShutdown(() => TerrainUpdate.Release(), nameof(TerrainUpdate));
         TryShutdown(() => EntityManager.FlushPendingHandlers(), nameof(EntityManager));
         TryShutdown(() => PlayerConnection.DisconnectPlayers(), nameof(PlayerConnection));
@@ -732,6 +736,7 @@ public static class GenerationPreset
                 indexPrefixSum[2 * (i + 1)] = (uint)data.map.value.Count + indexPrefixSum[2*i]; //Density is same length as materials
                 indexPrefixSum[2 * (i + 1) + 1] = (uint)data.checks.value.Count + indexPrefixSum[2 * i + 1];
                 settings[i] = data.settings.value;
+                settings[i].config = (settings[i].config & 0xFFu) | ((uint)settings[i].minimumLOD << 8);
                 settings[i].matSetStart =  matSets.Count();
 
                 foreach(string name in data.Names.value) {

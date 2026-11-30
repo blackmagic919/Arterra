@@ -181,12 +181,10 @@ public class StructureData : Category<StructureData>
         /// <summary> Whether or not the structure has enhanced features. See <see cref="Enhancements"/> for more info. </summary>
         public bool IsEnhanced => (config & 0x8) != 0;
         /// <summary>
-        /// The minimum level of detail that the structure can generate from. The minimum LoD is the size of the floor of the 
-        /// largest side-length of the structure in chunk space. It must be less than or equal to <seealso cref="Generation.maxLoD"/>. 
-        /// Larger structures will be generated less frequently by the nature of structure placement so a larger <see cref="minimumLOD"/>
-        /// may inadvertently result in a lower density of structures. Incorrectly setting this value can result in corrupted generation. 
+        /// The minimum sampling LOD, derived from the largest side in sampling cells.
+        /// An authored LOD may raise this minimum to reduce generation frequency.
         /// </summary>
-        public int minimumLOD => (int)(config >> 8) & 0xFFFFFF;
+        public int minimumLOD => math.max((int)(config >> 8), (int)(math.cmax(GridSize) / Generation.StructureGridSize));
     }
     /// <summary>
     /// The requirements that are tested against a map entry sampled by a <see cref="CheckPoint"/>. The

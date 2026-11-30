@@ -83,7 +83,8 @@ public class Info
     public IEnumerable<TerrainStructure> StructureSerial{
         get{
             Catalogue<Structure.StructureData> reg = Config.CURRENT.Generation.Structures.value.StructureDictionary;
-            return Structures.value.Select(x => Serialize(x.value, reg.RetrieveIndex(Names.value[x.value.Structure])));
+            return Structures.value.Select(x => Serialize(x.value, reg.RetrieveIndex(Names.value[x.value.Structure])))
+                .OrderBy(x => reg.Retrieve(x.Structure).settings.value.minimumLOD);
         }
     }
 
