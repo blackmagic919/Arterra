@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.2.14] - 2026-11-29
+
 ## Fixed
 - Startup placement now tests multiple positions to place player at optimal position
 
