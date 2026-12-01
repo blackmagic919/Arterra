@@ -832,7 +832,7 @@ MonoBehaviour:
             effect:
               sound: 3401
               chance: 1
-          - trigger: 32
+          - trigger: 2
             effect:
               sound: 3402
               chance: 1

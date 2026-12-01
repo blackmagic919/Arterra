@@ -3,6 +3,7 @@
 
 #include "Assets/Resources/Compute/Utility/LambertShade.hlsl"
 #include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/GlobalSamplers.hlsl"
 
 struct DrawTriangle{
     uint3 vertex[3];
@@ -31,7 +32,6 @@ float4x4 _LocalToWorld;
 uint addressIndex;
 
 Texture2DArray _Textures;
-SamplerState sampler_Textures;
 float _AlphaClip;
 TEXTURE2D(_WindNoiseTexture); SAMPLER(sampler_WindNoiseTexture); float4 _WindNoiseTexture_ST;
 float _WindTimeMult;
@@ -89,7 +89,8 @@ float2 mapCoordinates(float3 worldPos)
 
 half3 Fragment(VertexOutput IN) : SV_TARGET{
     Settings cxt = VariantSettings[IN.variant];
-    clip(_Textures.Sample(sampler_Textures, float3(IN.uv, cxt.TexIndex)).a - _AlphaClip);
+    // Clamp sprite edges when sampling the shared terrain texture array.
+    clip(_Textures.Sample(sampler_LinearClamp, float3(IN.uv, cxt.TexIndex)).a - _AlphaClip);
     float3 normal = NormalizeNormalPerPixel(IN.normalWS);
     float3 albedo = cxt.LeafColor.rgb;
 

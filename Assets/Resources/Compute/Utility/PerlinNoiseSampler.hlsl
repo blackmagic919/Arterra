@@ -69,7 +69,7 @@ float interpolateDerivative(float value, uint samplerIndex){
 
 // Returns (mapped value, dValue/dWorldX, dValue/dWorldZ).
 // Derivatives are with respect to base grid units, independent of skipInc.
-float3 GetNoise2DGradient(float2 gridPosition, uint samplerIndex){
+float3 GetRawNoise2DGradient(float2 gridPosition, uint samplerIndex){
     NoiseSetting settings = _NoiseSettings[samplerIndex];
     float amplitude = 1;
     float frequency = 1;
@@ -86,9 +86,33 @@ float3 GetNoise2DGradient(float2 gridPosition, uint samplerIndex){
     }
     result /= 2 * maxHeight;
     result.x += 0.5;
+    return result;
+}
+
+float3 GetNoise2DGradient(float2 gridPosition, uint samplerIndex){
+    float3 result = GetRawNoise2DGradient(gridPosition, samplerIndex);
     result.yz *= interpolateDerivative(result.x, samplerIndex);
     result.x = interpolateValue(result.x, samplerIndex);
     return result;
+}
+
+// Returns raw noise followed by its derivatives in grid-space units.
+float4 GetRawNoise3DGradient(float3 id, uint samplerIndex){
+    NoiseSetting settings = _NoiseSettings[samplerIndex];
+    precise float3 gridPosition = id * skipInc + sOffset;
+    float amplitude = 1;
+    float frequency = 1;
+    float amplitudeSum = 0;
+    float4 result = 0;
+    for (uint i = _NoiseIndexes[samplerIndex].x; i < _NoiseIndexes[samplerIndex + 1].x; i++) {
+        float3 sample = (gridPosition + _NoiseOffsets[i]) / settings.noiseScale * frequency;
+        float4 octave = snoise_grad(sample);
+        result += float4(octave.w, octave.xyz * (frequency / settings.noiseScale)) * amplitude;
+        amplitudeSum += amplitude;
+        amplitude *= settings.persistence;
+        frequency *= settings.lacunarity;
+    }
+    return result / (2 * amplitudeSum) + float4(0.5, 0, 0, 0);
 }
 
 float GetRawNoise(float3 id, uint samplerIndex, float3 sOffset){
@@ -181,9 +205,9 @@ float SlopeToSteepness(float slope) {
     return slope / (slope + referenceSlope);
 }
 
-// Returns interpolated height and its approximate slope per base grid unit.
+// Returns interpolated height and its approximate XZ gradient per base grid unit.
 // Treats the spatially varying erosion weights as constant when differentiating.
-float2 GetErodedNoise2D(float2 id, float erosion, float2 warpOffset, float2x2 warpJacobian, uint samplerIndex){
+float3 GetErodedNoise2DGradient(float2 id, float erosion, float2 warpOffset, float2x2 warpJacobian, uint samplerIndex){
     NoiseSetting settings = _NoiseSettings[samplerIndex];
     precise float2 gridPosition = id * skipInc + sOffset.xz;
 
@@ -218,7 +242,12 @@ float2 GetErodedNoise2D(float2 id, float erosion, float2 warpOffset, float2x2 wa
     float normalizedHeight = (noiseHeight.x / maxHeight + 1) / 2.0f;
     heightGradient /= 2.0f * maxHeight;
     heightGradient *= interpolateDerivative(normalizedHeight, samplerIndex);
-    return float2(interpolateValue(normalizedHeight, samplerIndex), length(heightGradient));
+    return float3(interpolateValue(normalizedHeight, samplerIndex), heightGradient);
+}
+
+float2 GetErodedNoise2D(float2 id, float erosion, float2 warpOffset, float2x2 warpJacobian, uint samplerIndex){
+    float3 sample = GetErodedNoise2DGradient(id, erosion, warpOffset, warpJacobian, samplerIndex);
+    return float2(sample.x, length(sample.yz));
 }
 
 

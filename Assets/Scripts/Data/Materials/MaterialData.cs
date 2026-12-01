@@ -66,7 +66,7 @@ namespace Arterra.Data.Material
                 return false;
             } return true;
         } 
-        /// <summary> The amount of friction entities touching this material will experience </summary>
+        /// <summary> The friction damping rate per second for entities touching this material. </summary>
         public float Roughness = TerrainCollider.BaseFriction;
         /// <summary>Gets the material registry, Implementation of <see cref="IRegistered.GetRegistry"/>. </summary>
         /// <returns></returns>

@@ -166,7 +166,7 @@ MonoBehaviour:
       data:
         PrimarySlotCount: 5
         SecondarySlotCount: 30
-        RecoverSpeedMultiplier: 0
+        RecoverSpeedMultiplier: 25
         SelectedColor: {r: 0.6792453, g: 0.5261536, b: 0.33641866, a: 0.39215687}
         BaseColor: {r: 0.6862745, g: 0.6862745, b: 0.6862745, a: 0.39215687}
     - rid: 7733755242390749352
@@ -192,7 +192,7 @@ MonoBehaviour:
         TerraformRadius: 1
         DefaultTerraform:
           value:
-            TerraformSpeed: 50
+            TerraformSpeed: 200
             ToolDamage: 0
             GivesItem: 1
         ReachDistance: 8

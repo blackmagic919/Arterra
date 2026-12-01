@@ -1,11 +1,13 @@
 #pragma kernel Generate
+// Match cave density to the structure checks on Metal.
+#pragma disable_fastmath
+
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-#include "Assets/Resources/Compute/Utility/PerlinNoiseSampler.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/TerrainDensity.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CaveBiomeSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MaterialSampler.hlsl"
-const static uint SURF_STRIDE_4BYTE = 4;
-const static int numThreads = 8;
-const static int Epsilon = 0.0001;
+// Keep the cubic group within Metal's limit for this kernel.
+const static int numThreads = 4;
 
 struct PrefixCounters{
     uint GroundEnd;
@@ -37,14 +39,7 @@ uint fineCaveSampler;
 uint coarseMatSampler;
 uint fineMatSampler;
 
-struct surfData{
-    int biome;
-    float terrain;
-    float squash;
-    float atmosphere;
-    float InfMax;
-    float InfMin;
-};
+#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
 
 StructuredBuffer<surfData> _SurfMemoryBuffer;
 StructuredBuffer<uint2> _SurfAddressDict;
@@ -81,15 +76,18 @@ void Generate (uint3 id : SV_DispatchThreadID)
     float groundHeight = actualHeight - data.terrain;
     float surfaceBase = data.terrain - data.squash;
 
+    float4 frequency = SampleDensityNoise(id, caveFreqSampler);
+    float4 size = SampleDensityNoise(id, caveSizeSampler);
+    float4 shape = SampleDensityNoise(id, caveShapeSampler);
     float rawMaps[4];
-    rawMaps[0] = GetRawNoise(id, caveFreqSampler);
-    rawMaps[1] = GetRawNoise(id, caveSizeSampler);
-    rawMaps[2] = GetRawNoise(id, caveShapeSampler);
+    rawMaps[0] = frequency.x;
+    rawMaps[1] = size.x;
+    rawMaps[2] = shape.x;
     rawMaps[3] = 1.0f - exp(-abs(groundHeight)/heightSFalloff);
 
     int biome; //Calculate biome
     if(data.biome != _BIgnoreBiome
-       && data.InfMin <= groundHeight
+       && SurfaceInfluenceMinimum <= groundHeight
        && groundHeight <= data.InfMax)
         biome = data.biome; //use surface biome
     else {
@@ -99,32 +97,22 @@ void Generate (uint3 id : SV_DispatchThreadID)
         biome = GetBiome(rawMaps, treeOff); 
     } BiomeMap[index + bSTART_biome] = biome;
 
-    float caveFreq = interpolateValue(rawMaps[0], caveFreqSampler);
-    float caveSize = interpolateValue(rawMaps[1], caveSizeSampler);
-    float caveShape = interpolateValue(rawMaps[2], caveShapeSampler);
-
     float coarseMatNoise = GetNoise(id, coarseMatSampler);
     float fineMatNoise = GetNoise(id, fineMatSampler);
 
-    //Get Base Density
-    float coarseCaveNoise = GetNoise(id, coarseCaveSampler);
-    float fineCaveNoise = GetNoise(id, fineCaveSampler);
-
-    float coarseCaveCentered = GetNoiseCentered(coarseCaveNoise, caveShape);
-    float fineCaveCentered = GetNoiseCentered(fineCaveNoise, caveShape);
-
-    float centeredCaveNoise = lerp(fineCaveCentered, coarseCaveCentered, caveSize);
-    float baseDensity = pow(abs(1.0f-centeredCaveNoise), caveFreq); //We do 1-noise because cave means low density
-
-    //Blend with Terrain Height
-    float terrainFactor = clamp((data.terrain - actualHeight) / (data.squash + Epsilon), 0, 1);
-    float atmosphereFactor = exp(-max(actualHeight - data.terrain, 0) * data.atmosphere * atmoStrength);
-    float density = baseDensity * (terrainFactor * (1-IsoLevel) + atmosphereFactor * IsoLevel);
+    float4 cave = CaveDensity(id, MapDensityNoise(frequency, caveFreqSampler),
+        MapDensityNoise(size, caveSizeSampler), MapDensityNoise(shape, caveShapeSampler),
+        coarseCaveSampler, fineCaveSampler);
+    float density = TerrainDensity(cave,
+        ColumnDensityTerm(float3(data.terrain, data.terrainGradientX, data.terrainGradientZ)),
+        ColumnDensityTerm(float3(data.squash, data.squashGradientX, data.squashGradientZ)),
+        ColumnDensityTerm(float3(data.atmosphere, data.atmosphereGradientX, data.atmosphereGradientZ)),
+        actualHeight, IsoLevel, atmoStrength);
 
     index = indexFromCoord(id) + bSTART_map;
     //Get Material
     int2 bounds;
-    float height = groundHeight > 0 ? groundHeight / data.InfMax : groundHeight / data.InfMin;
+    float height = groundHeight > 0 ? groundHeight / data.InfMax : groundHeight / SurfaceInfluenceMinimum;
     if(density >= IsoLevel){
         BaseMap[index].density = (uint)round(density * 255.0f);
         BaseMap[index].viscosity = BaseMap[index].density;

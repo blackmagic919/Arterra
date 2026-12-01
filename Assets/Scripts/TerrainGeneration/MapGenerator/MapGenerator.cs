@@ -107,6 +107,7 @@ public class Creator
 
         gpuContext.SetFloat(baseGenCompute, "heightSFalloff", mesh.heightFalloff);
         gpuContext.SetFloat(baseGenCompute, "atmoStrength", mesh.atmosphereFalloff);
+        gpuContext.SetFloat(baseGenCompute, "densityDistanceBand", mesh.DensityDistanceBand);
         gpuContext.SetFloat(baseGenCompute, "waterHeight", mesh.waterHeight);
 
         gpuContext.SetBuffer(baseGenCompute, 0, "BiomeMap", gpuContext.Work.Scratch);

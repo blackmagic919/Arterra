@@ -314,15 +314,6 @@ MonoBehaviour:
   _System:
     value:
       value:
-        StartupPlacement:
-          value:
-            SearchRadius: 2000
-            RegionCount: 16
-            RegionSize: 24
-            LocalRadius: 6
-            SolidMaterial: Stone
-            LiquidMaterial: Water
-            GasMaterial: Air
         Crafting:
           value: {fileID: 11400000, guid: b6eb14945e6ce4e35a36d2502ba1cf4f, type: 2}
         FurnaceFormulas:
@@ -374,6 +365,15 @@ MonoBehaviour:
             ServiceUrl: https://alpha.api.playarterra.com
             Authoritative: 0
             MaxPlayers: 4
+        StartupPlacement:
+          value:
+            SearchRadius: 2000
+            RegionCount: 16
+            RegionSize: 24
+            LocalRadius: 6
+            SolidMaterial: Stone
+            LiquidMaterial: Water
+            GasMaterial: Air
         ReadBack:
           value: {fileID: 11400000, guid: 96ff26c443a6549bb970c4621009f5d5, type: 2}
         Tooltips:
@@ -445,7 +445,6 @@ MonoBehaviour:
           - {fileID: 11400000, guid: 06bcbe453e4ae4863ae0cd8a454b2940, type: 2}
           - {fileID: 11400000, guid: 1215862d59a644ecdb716b81d2f64c7f, type: 2}
           - {fileID: 11400000, guid: e10045ff684ac425880a51d968bf317e, type: 2}
-          - {fileID: 11400000, guid: e675bf8565f3546efbf877710f603aa2, type: 2}
           - {fileID: 11400000, guid: 3f622d307ed264ecb964727d0b44f77d, type: 2}
           - {fileID: 11400000, guid: 44b6b758ba43a4ba69554e1563d73d17, type: 2}
           - {fileID: 11400000, guid: 50a939ca5ad96489bb8aafe7a0d97c79, type: 2}
@@ -900,7 +899,7 @@ MonoBehaviour:
       data:
         PrimarySlotCount: 5
         SecondarySlotCount: 30
-        RecoverSpeedMultiplier: 0
+        RecoverSpeedMultiplier: 25
         SelectedColor: {r: 0.6792453, g: 0.5261536, b: 0.33641866, a: 0.39215687}
         BaseColor: {r: 0.6862745, g: 0.6862745, b: 0.6862745, a: 0.39215687}
     - rid: 1481107629540114720
@@ -926,7 +925,7 @@ MonoBehaviour:
         TerraformRadius: 1
         DefaultTerraform:
           value:
-            TerraformSpeed: 50
+            TerraformSpeed: 200
             ToolDamage: 0
             GivesItem: 1
         ReachDistance: 8

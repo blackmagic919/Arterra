@@ -350,9 +350,12 @@ public static class Generator {
         structureCreator.SetStructIDSettings(StructurePostProcess);
     }
 
-    public static bool PlanStructureSystems(int3 planOrigin, int span, int depth) {
+    public static bool PlanStructureSystems(int3 planOrigin, int span, int depth, float isoLevel) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
         if (depth > jigsaw.MaxSystemLoD) return false;
+
+        gpuContext.SetFloat(SanitateBatches, ShaderIDProps.IsoLevel, isoLevel);
+        gpuContext.SetFloat(StructurePostProcess, ShaderIDProps.IsoLevel, isoLevel);
 
         int counterStart = offsets.countersRange.x;
         int counterEnd = offsets.countersRange.y;

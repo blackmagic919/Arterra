@@ -58,13 +58,13 @@ namespace Arterra.Core.Events {
         Entity_ItemHeld = GameEventBases.Entity_Base + 29,
         Entity_TouchMatSolid = GameEventBases.Entity_Base + 30,
         Entity_TouchMatLiquid = GameEventBases.Entity_Base + 31,
-        Entity_DamageIndication = GameEventBases.Entity_Base + 32,
         Entity_CanMount = GameEventBases.Entity_Base + 33,
         Entity_AddModifier = GameEventBases.Entity_Base + 34,
         Entity_RemoveModifier = GameEventBases.Entity_Base + 35,
         Entity_SetInventorySlot = GameEventBases.Entity_Base + 36,
         Entity_CraftInsufficient = GameEventBases.Entity_Base + 37,
         Entity_PlayAttackAnimation = GameEventBases.Entity_Base + 38,
+        Entity_Hit = GameEventBases.Entity_Base + 39,
 
         
         Item_ConsumeFood = GameEventBases.Item_Base + 0,

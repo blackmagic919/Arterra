@@ -169,7 +169,16 @@ public static class EntityManager
 
         EntityIndex.Add(nEntity.info.rtEntityId, nEntity);
         EntityReg.Add(nEntity);
-        nEntity.Initialize(authoring.Setting, Resources.Load<GameObject>(authoring.Controller), GCoord);
+        try {
+            nEntity.Initialize(authoring.Setting, Resources.Load<GameObject>(authoring.Controller), GCoord);
+        } catch {
+            nEntity.active = false;
+            EntityReg.Remove(nEntity);
+            EntityIndex.Remove(nEntity.info.rtEntityId);
+            try { nEntity.Disable(); }
+            catch (Exception cleanupError) { Debug.LogException(cleanupError); }
+            throw;
+        }
         ESTree.Insert(nEntity);
         InitializeLocalVisual(nEntity);
     }
@@ -239,6 +248,14 @@ public static class EntityManager
 
         var terrain = Config.CURRENT.Quality.Terrain.value;
         BehaviorEntity.AnimalSetting setting = gameplaySettings.PlayerSettings.value;
+        if (setting.BehaviorList.value == null || setting.BehaviorList.value.Count == 0)
+            setting.BehaviorList.value = PlayerBehavior.DefaultPlayerAnimalSetting.BehaviorList.value;
+        if (setting.Settings.Value == null)
+            setting.Settings = PlayerBehavior.DefaultPlayerAnimalSetting.Settings;
+        if (!setting.BehaviorList.value.Contains(Behaviors.Collider)
+            || !setting.Settings.Value.Any(option => option.Value is ColliderUpdateSettings))
+            setting.OnValidate();
+
         // One support layer below the feet, then every sample bounding the collider.
         int3 bounds = (int3)math.ceil(setting.collider.size) + new int3(1, 2, 1);
         setting.profile.bounds = (uint3)bounds;

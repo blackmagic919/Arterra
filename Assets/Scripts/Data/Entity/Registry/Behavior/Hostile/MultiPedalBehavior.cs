@@ -25,7 +25,7 @@ namespace Arterra.Data.Entity.Behavior {
             public float StepDistThreshold;
             public float LegRaiseHeight;
             public float MoveAccel;
-            public float Friction = 0.25f;
+            public float Friction = 15.625f;
             public float RubberbandStrength = 3.0f;
             public int OppositeLeg;
         }
@@ -437,7 +437,7 @@ namespace Arterra.Data.Entity.Behavior {
                 UpdateFoot(self, origin, planted, canExtend: State != StepState.Stand);
                 if (TryUpdateRetraction(self, bodyPosition, deltaTime)) return;
 
-                collider.transform.velocity *= 1f - settings.Friction;
+                collider.transform.velocity *= TerrainCollider.FrictionDamping(settings.Friction, deltaTime);
                 if (State == StepState.Stand) stepRetryTime = math.max(0f, stepRetryTime - deltaTime);
                 if (State == StepState.Stand && canStartStep && stepRetryTime == 0f) {
                     stallTime = 0f;
@@ -542,7 +542,7 @@ namespace Arterra.Data.Entity.Behavior {
                 base.Update();
                 if (TryUpdateRetraction(self, bodyPosition, deltaTime)) return;
 
-                collider.transform.velocity *= 1f - settings.Friction;
+                collider.transform.velocity *= TerrainCollider.FrictionDamping(settings.Friction, deltaTime);
 
                 TargetPosition = origin;
                 float3 foot = FootPosition;

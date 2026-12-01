@@ -286,10 +286,10 @@ float4 snoise_grad(float3 v)
     float4 m3 = m2 * m;
     float4 m4 = m2 * m2;
     float3 grad =
-        -6.0 * m3.x * x0 * dot(x0, g0) + m4.x * g0 +
-        -6.0 * m3.y * x1 * dot(x1, g1) + m4.y * g1 +
-        -6.0 * m3.z * x2 * dot(x2, g2) + m4.z * g2 +
-        -6.0 * m3.w * x3 * dot(x3, g3) + m4.w * g3;
+        -8.0 * m3.x * x0 * dot(x0, g0) + m4.x * g0 +
+        -8.0 * m3.y * x1 * dot(x1, g1) + m4.y * g1 +
+        -8.0 * m3.z * x2 * dot(x2, g2) + m4.z * g2 +
+        -8.0 * m3.w * x3 * dot(x3, g3) + m4.w * g3;
     float4 px = float4(dot(x0, g0), dot(x1, g1), dot(x2, g2), dot(x3, g3));
     return 42.0 * float4(grad, dot(m4, px));
 }

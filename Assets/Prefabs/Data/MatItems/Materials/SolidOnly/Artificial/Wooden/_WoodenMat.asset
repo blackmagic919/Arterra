@@ -64,13 +64,13 @@ MonoBehaviour:
     - rid: 5273703469288783957
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 250
+        TerraformSpeed: 1000
         ToolDamage: 1
         GivesItem: 1
     - rid: 5273703469288783974
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 200
+        TerraformSpeed: 800
         ToolDamage: 1
         GivesItem: 1
     - rid: 5295427349367226540
@@ -81,12 +81,12 @@ MonoBehaviour:
     - rid: 5818089348897964116
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 100
+        TerraformSpeed: 400
         ToolDamage: 1
         GivesItem: 1
     - rid: 6083762182251610194
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 150
+        TerraformSpeed: 600
         ToolDamage: 1
         GivesItem: 1

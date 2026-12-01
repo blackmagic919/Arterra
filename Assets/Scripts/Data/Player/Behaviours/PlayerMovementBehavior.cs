@@ -401,7 +401,9 @@ namespace Arterra.Data.Entity.Behavior {
                 if (!owner.sprinting) desiredMove.z = 0;
                 desiredMove += new float3(0, 1, 0) * owner.inputDir.z;
 
-                owner.self.velocity *= new float3(1, 1 - GamePlay.Interaction.TerrainCollider.BaseFriction, 1);
+                float damping = GamePlay.Interaction.TerrainCollider.FrictionDamping(
+                    GamePlay.Interaction.TerrainCollider.BaseFriction, owner.self.DeltaTime);
+                owner.self.velocity *= new float3(1, damping, 1);
                 owner.AddVelocity3D(desiredMove, owner.MoveSpeed2D, owner.MoveEvent);
 
             }

@@ -63,7 +63,7 @@ MonoBehaviour:
     waveStrength: 0
     waveScale: {x: 0, y: 0}
     waveSpeed: {x: 0, y: 0}
-  Roughness: 0.2
+  Roughness: 12.5
   Logic:
     value: {fileID: 0}
   looter:
@@ -88,25 +88,25 @@ MonoBehaviour:
     - rid: 5778504664064983168
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 100
+        TerraformSpeed: 400
         ToolDamage: 1
         GivesItem: 1
     - rid: 5778504664064983169
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 150
+        TerraformSpeed: 600
         ToolDamage: 1
         GivesItem: 1
     - rid: 5778504664064983170
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 250
+        TerraformSpeed: 1000
         ToolDamage: 1
         GivesItem: 1
     - rid: 5778504664064983171
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 200
+        TerraformSpeed: 800
         ToolDamage: 1
         GivesItem: 1
     - rid: 5778504664064983172

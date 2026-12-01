@@ -71,7 +71,7 @@ namespace Arterra.Data.Entity.Behavior {
                 case ProjectileTerrainSettings.GroundInteraction.Bounce:
                     float3 dir = math.normalize(gDir);
                     float3 reflect = math.dot(self.velocity, dir) * dir;
-                    self.velocity = self.velocity - 2 * (1 - TerrainCollider.BaseFriction) * reflect;
+                    self.velocity -= 1.6f * reflect;
                     break;
                 case ProjectileTerrainSettings.GroundInteraction.Slide:
                     break;

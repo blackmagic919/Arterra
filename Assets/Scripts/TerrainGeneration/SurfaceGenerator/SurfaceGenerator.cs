@@ -30,7 +30,7 @@ public class Creator
     /// </summary>
     public uint SurfaceMapAddress;
     //Biome,
-    const uint SURFDATA_STRIDE_4BYTE = 6;
+    const uint SURFDATA_STRIDE_4BYTE = 11;
     /// <summary> Samples the surface information based off the position and size of the chunk
     /// and saves it in long-term GPU memory, referenced through <see cref="SurfaceMapAddress"/>. </summary>
     /// <param name="offset">The offset in grid space of the origin(bottom left corner) of the chunk. </param>
@@ -85,7 +85,6 @@ public class Creator
         gpuContext.SetInt(surfaceDataSampler, "erosionSampler", surface.ErosionIndex);
         gpuContext.SetInt(surfaceDataSampler, "squashSampler", surface.SquashIndex);
         gpuContext.SetInt(surfaceDataSampler, "InfHeightSampler", surface.InfHeightIndex);
-        gpuContext.SetInt(surfaceDataSampler, "InfOffsetSampler", surface.InfOffsetIndex);
         gpuContext.SetInt(surfaceDataSampler, "atmosphereSampler", surface.AtmosphereIndex);
 
         gpuContext.SetFloat(surfaceDataSampler, "maxInfluenceHeight", surface.MaxInfluenceHeight);
@@ -93,6 +92,7 @@ public class Creator
         gpuContext.SetFloat(surfaceDataSampler, "squashHeight", surface.MaxSquashHeight);
         gpuContext.SetFloat(surfaceDataSampler, "heightOffset", surface.terrainOffset);
         gpuContext.SetFloat(surfaceDataSampler, "waterHeight", mesh.waterHeight);
+        gpuContext.SetFloat(surfaceDataSampler, "densityDistanceBand", mesh.DensityDistanceBand);
     }
 
     //The wonder shader that does everything (This way more parallelization is achieved)
@@ -100,10 +100,10 @@ public class Creator
     /// The resultant sampled map is stored in a <see cref="GraphicsGeneration.Work.Scratch"> working
     /// memory buffer </see> and will be lost unless transcribed to long term storage through <see cref="TranscribeSurfaceMap"/>. </summary>
     /// <remarks>
-    /// The surface map is a 2D map describing 6 values for every pixel. The <see cref="Generation.Biome.SurfaceBiome.biome"> surface biome index </see>,
+    /// Each point stores three XZ gradients alongside the five surface values:
+    /// the <see cref="Generation.Biome.SurfaceBiome.biome"> surface biome index </see>,
     /// the <see cref="Generation.Surface.MaxTerrainHeight">height of the surface</see>, the <see cref="Generation.Surface.SquashNoise"> squash height </see>, the
-    /// <see cref="Generation.Surface.AtmosphereNoise"> falloff intensity of the atmosphere</see>, and the <see cref="Generation.Biome.SurfaceBiome.InfluenceStart"> start </see> and
-    /// <see cref="Configuration.Generation.Biome.SurfaceBiome.InfluenceEnd"> end </see> of its vertical influence,
+    /// <see cref="Generation.Surface.AtmosphereNoise"> falloff intensity of the atmosphere</see>, and the upper bound of the surface biome influence.
     /// </remarks>
     /// <param name="offset">The offset in grid space of the origin to begin sampling. </param>
     /// <param name="chunkSize">The resolution to sample with; how many samples are conducted per axis. </param>

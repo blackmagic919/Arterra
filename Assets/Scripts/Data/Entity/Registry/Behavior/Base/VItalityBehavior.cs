@@ -20,6 +20,22 @@ namespace Arterra.Data.Entity.Behavior {
     public interface IVitality {
         public bool IsDead { get; }
     }
+
+    public readonly struct EntityHit {
+        public readonly float Damage;
+        public readonly float3 Knockback;
+        public readonly bool WasDead;
+
+        [JsonConstructor]
+        public EntityHit(float damage, float3 knockback, bool wasDead) {
+            Damage = damage;
+            Knockback = knockback;
+            WasDead = wasDead;
+        }
+
+        public bool HasFeedback(VitalityBehavior vitality) =>
+            WasDead || Damage >= (vitality != null ? vitality.MaxHealth * 0.01f : 0.1f);
+    }
     
     [Serializable]
     public class PhysicalitySetting : IBehaviorSetting {
@@ -153,19 +169,27 @@ namespace Arterra.Data.Entity.Behavior {
         }
 
         public bool IsKillingBlow(float damage) => MaxAccDamage < health && damage > health;
+        const float HalfKBWeight = 0.1f;
+        const float MinKBMult = 0.1f;
+        const float MaxKBMult = 10f;
 
         public void TakeDamage(object sourceId, object attackerId, object context) {
             if (self == null || !self.IsAuthority) return;
             if (context is not (float damage, float3 knockback)) return;
-            if (damage < MaxAccDamage) return;
+            bool wasDead = IsDead;
+            if (!wasDead) {
+                if (damage < MaxAccDamage) return;
+                RefTuple<(float, float3)> cxt = (damage - MaxAccDamage, knockback);
+                self.eventCtrl.RaiseEvent(GameEvent.Entity_Damaged, sourceId, attackerId, cxt);
+                (damage, knockback) = cxt.Value;
+                MaxAccDamage += damage;
+            }
 
-            RefTuple<(float, float3)> cxt = (damage - MaxAccDamage, knockback);
-            self.eventCtrl.RaiseEvent(GameEvent.Entity_Damaged, sourceId, attackerId, cxt);
-            (damage, knockback) = cxt.Value;
-            if (damage == 0) return;
-            
-            MaxAccDamage += damage;
-            self.velocity += knockback;
+            float weight = math.max(self.weight, 0f);
+            float kbMult = MinKBMult + (MaxKBMult - MinKBMult) * (HalfKBWeight / (HalfKBWeight + weight));
+            self.velocity += knockback * kbMult;
+            if (damage > 0f || math.any(knockback != 0f))
+                self.eventCtrl.RaiseEvent(GameEvent.Entity_Hit, sourceId, attackerId, new EntityHit(damage, knockback, wasDead));
         }
 
         private void FlushDeltaHealth(float delta) {

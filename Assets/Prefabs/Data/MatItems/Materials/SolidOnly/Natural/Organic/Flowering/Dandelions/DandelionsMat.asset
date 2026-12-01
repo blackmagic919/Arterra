@@ -42,7 +42,7 @@ MonoBehaviour:
     waveStrength: 0
     waveScale: {x: 0, y: 0}
     waveSpeed: {x: 0, y: 0}
-  Roughness: 0.2
+  Roughness: 12.5
   SelfCondition:
     data: 4286643968
   SpreadChance: 0.025

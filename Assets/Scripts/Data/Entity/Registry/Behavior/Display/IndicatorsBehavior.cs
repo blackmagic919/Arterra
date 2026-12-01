@@ -181,21 +181,16 @@ public class InidcatorsBehavior : SpeciesBehavior {
         AddHandlerEvent(() => Indicators.PlayWaterSplash(self, weight));
     }
 
-    private void OnDamaged(object srcId, object atkrId, object cxt) {
-        if (cxt is not RefTuple<(float damage, float3 kb)> d1) return;
-        damageDelay = vit?.stats.InvincTime ?? 0f;
-        float thresh = vit != null ? vit.MaxHealth * 0.01f : 0.1f;
-        if (d1.Value.damage < thresh) return;
-        if (srcId is not Guid sourceId) return;
-        if (!TryGetEntity(sourceId, out Entity selfE)) return;
-        
-        selfE.eventCtrl.RaiseEvent(GameEvent.Entity_DamageIndication, srcId, atkrId, cxt);
-        if (cxt is not RefTuple<(float damage, float3 kb)> data) return;
-
+    private void OnHit(object srcId, object atkrId, object cxt) {
+        if (cxt is not EntityHit hit) return;
+        if (!hit.WasDead && hit.Damage > 0f) damageDelay = vit?.stats.InvincTime ?? 0f;
+        if (!hit.HasFeedback(vit) || srcId is not Guid sourceId
+            || !TryGetEntity(sourceId, out Entity selfE)) return;
+        float strength = hit.Damage / (vit?.MaxHealth ?? 1f);
         AddHandlerEvent(() => {
             if (!selfE.VisualActive || !selfE.active) return;
-            Indicators.DisplayDamageParticle(selfE.position, data.Value.kb); 
-            Indicators.PlayDamageTick(selfE, data.Value.damage / (vit?.MaxHealth ?? 1f));
+            Indicators.DisplayDamageParticle(selfE.position, hit.Knockback);
+            Indicators.PlayDamageTick(selfE, strength);
         });
     }
 
@@ -273,7 +268,7 @@ public class InidcatorsBehavior : SpeciesBehavior {
         self.eventCtrl.AddEventHandler(GameEvent.Entity_InGas, OnEnterGas);
         self.eventCtrl.AddEventHandler(GameEvent.Entity_AddBehavior, OnAddBehavior, EventHandlePriority.CommutativeFinal);
         self.eventCtrl.AddEventHandler(GameEvent.Entity_RemoveBehavior, OnRemoveBehavior, EventHandlePriority.CommutativeFinal);
-        self.eventCtrl.AddEventHandler(GameEvent.Entity_Damaged, OnDamaged);
+        self.eventCtrl.AddEventHandler(GameEvent.Entity_Hit, OnHit);
         Config.CURRENT.System.AddHook("Statistics:Display", ToggleStatDisplay);
     }
     
@@ -283,7 +278,7 @@ public class InidcatorsBehavior : SpeciesBehavior {
         self.eventCtrl.RemoveEventHandler(GameEvent.Entity_InGas, OnEnterGas);
         self.eventCtrl.RemoveEventHandler(GameEvent.Entity_AddBehavior, OnAddBehavior);
         self.eventCtrl.RemoveEventHandler(GameEvent.Entity_RemoveBehavior, OnRemoveBehavior);
-        self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Damaged, OnDamaged);
+        self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Hit, OnHit);
         if (stats != null) GameObject.Destroy(stats);
         stats = null; healthStat = null; damageStat = null; breathStat = null; effectWindow = null;
         Effects?.Clear();

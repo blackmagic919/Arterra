@@ -3,6 +3,7 @@
 #pragma kernel BuildStructureBins
 #pragma kernel CalculateMinDepths
 #pragma kernel EmitFinalStructures
+#pragma disable_fastmath
 
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
@@ -83,16 +84,11 @@ bool VerifyChecks(uint structureIndex, uint3 rot, float3 origin)
 {
     settings structureSettings = _StructureSettings[structureIndex];
     float3x3 rotMatrix = RotationLookupTable[rot.y][rot.x][rot.z];
-    float3 length = mul(rotMatrix, (float3)structureSettings.size);
-    float3 newOrigin = min(length, 0.0);
-
     uint checkStart = _StructureIndexes[structureIndex].y;
     uint checkEnd = _StructureIndexes[structureIndex + 1u].y;
     for (uint checkInd = checkStart; checkInd < checkEnd; checkInd++) {
         checkData data = _StructureChecks[checkInd];
-        float3 rotatedPos = mul(rotMatrix, data.position);
-        float3 transformedPos = rotatedPos - newOrigin;
-        float3 checkPosition = transformedPos + origin;
+        float3 checkPosition = StructureCheckPosition(origin, structureSettings.size, rotMatrix, data.position);
         if (!InBounds(SampleTerrain(checkPosition), data.bounds))
             return false;
     }

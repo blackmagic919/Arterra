@@ -22,5 +22,4 @@ MonoBehaviour:
   MinorWarpNoise: MinorWarpNoise
   SquashNoise: Squash
   InfHeightNoise: InfluenceHeight
-  InfOffsetNoise: InfluenceOffset
   AtmosphereNoise: Atmosphere

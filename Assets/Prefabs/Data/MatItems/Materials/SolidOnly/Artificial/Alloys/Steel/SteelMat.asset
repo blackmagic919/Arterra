@@ -39,7 +39,7 @@ MonoBehaviour:
     waveStrength: 0
     waveScale: {x: 0, y: 0}
     waveSpeed: {x: 0, y: 0}
-  Roughness: 0.2
+  Roughness: 12.5
   Logic:
     value: {fileID: 11400000, guid: 1c73f5c9a64414656af204b5baa09d77, type: 2}
   looter:

@@ -5,14 +5,7 @@
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CaveBiomeSampler.hlsl"
 const static int numThreads = 8;
 
-struct surfData{
-    int biome;
-    float terrain;
-    float squash;
-    float atmosphere;
-    float InfMax;
-    float InfMin;
-};
+#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
 
 uint caveSizeSampler;
 uint caveShapeSampler;
@@ -56,7 +49,7 @@ void CSMain (uint3 id : SV_DispatchThreadID)
 
     uint biome;
     if(data.biome != _BIgnoreBiome
-       && data.InfMin <= groundHeight
+       && SurfaceInfluenceMinimum <= groundHeight
        && groundHeight <= data.InfMax)
         biome = data.biome; //use sky biome
     else {

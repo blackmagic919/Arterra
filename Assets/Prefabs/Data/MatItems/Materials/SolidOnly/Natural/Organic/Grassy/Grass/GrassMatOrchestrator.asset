@@ -28,7 +28,7 @@ MonoBehaviour:
   terrainData:
     Texture: 2
     textureScale: 2
-    FlipStateRendering: 0
+    ModelIndex: 0
     GeoShaderIndex:
       data: 2147680260
   AtmosphereScatter:
@@ -43,7 +43,7 @@ MonoBehaviour:
     waveStrength: 0
     waveScale: {x: 0, y: 0}
     waveSpeed: {x: 0, y: 0}
-  Roughness: 0.2
+  Roughness: 12.5
   Logic:
     value: {fileID: 11400000, guid: 116dbc651ae144517a09709a031fd843, type: 2}
   looter:

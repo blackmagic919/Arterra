@@ -773,7 +773,7 @@ MonoBehaviour:
             effect:
               sound: 3183
               chance: 1
-          - trigger: 32
+          - trigger: 2
             effect:
               sound: 3181
               chance: 1

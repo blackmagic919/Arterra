@@ -2374,9 +2374,9 @@ MonoBehaviour:
   checks:
     value:
     - position:
-        x: 8
+        x: 9
         y: 1
-        z: 3
+        z: 4
       checkInfo:
         data: 4286611200
     - position:

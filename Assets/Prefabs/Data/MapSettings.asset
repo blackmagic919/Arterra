@@ -15,6 +15,7 @@ MonoBehaviour:
   waterHeight: 50
   heightFalloff: 500
   atmosphereFalloff: 0.005
+  DensityDistanceBand: 2
   CaveFrequencyNoise: CaveFrequency
   CaveSizeNoise: CaveSize
   CaveShapeNoise: CaveShape

@@ -4,7 +4,6 @@ using Newtonsoft.Json;
 using Unity.Burst.Intrinsics;
 using Unity.Mathematics;
 using UnityEngine;
-using TerrainCollider = Arterra.GamePlay.Interaction.TerrainCollider;
 
 namespace Arterra.Data.Entity.Behavior {
     [Serializable]
@@ -98,7 +97,7 @@ namespace Arterra.Data.Entity.Behavior {
                 case ProjectileFlightSettings.EntityInteraction.Ricochet:
                     float3 dir = startGS - hitEntity.position;
                     float3 reflect = math.dot(self.velocity, dir) * dir;
-                    self.velocity = self.velocity - 2 * (1 - TerrainCollider.BaseFriction) * reflect;
+                    self.velocity -= 1.6f * reflect;
                     break;
                 case ProjectileFlightSettings.EntityInteraction.Destroy:
                     EntityManager.ReleaseEntity(self.info.rtEntityId);

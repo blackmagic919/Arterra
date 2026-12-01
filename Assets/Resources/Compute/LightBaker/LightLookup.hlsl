@@ -55,23 +55,22 @@ uint SampleLuminDirect(uint3 SamplePointMS, uint address){
     return (_MemoryBuffer[address] >> ((index % 2) * 16)) & 0x7FFF;
 }
 
-uint SampleRawLight(int3 MCoord, uint address){
-    address = address + indexFromCoord(MCoord);
-    uint mInfo = _MemoryBuffer[address];
-    uint material = (mInfo >> 16) & 0x7FFF;
-    uint solid = (mInfo >> 8) & 0xFF;
-    uint liquid = (mInfo & 0xFF) - solid;
-    uint light = _MatAtmosphericData[material].LightIntensity;
-    if(solid >= IsoLevel){
-        return light & 0x7FFF;
-    } else if (liquid >= IsoLevel || max(solid, liquid) < IsoLevel){
-        return (light >> 16) & 0x7FFF;
-    } else return 0;
+uint2 SampleRawLightAndDensity(int3 MCoord, uint address){
+    uint voxel = _MemoryBuffer[address + indexFromCoord(MCoord)];
+    uint material = (voxel >> 16) & 0x7FFFu;
+    uint solidDensity = (voxel >> 8) & 0xFFu;
+    uint packedLight = _MatAtmosphericData[material].LightIntensity;
+
+    if (solidDensity >= IsoLevel)
+        return uint2(packedLight & 0x7FFFu, solidDensity);
+    return uint2((packedLight >> 16) & 0x7FFFu, 0xFFu);
 }
 
 uint3 SampleBaseLight(int3 MCoord, uint address){
-    uint rawLight = SampleRawLight(MCoord, address);
-    return uint3(rawLight & 0x1F, (rawLight >> 5) & 0x1F, (rawLight >> 10) & 0x1F);
+    uint2 lightAndDensity = SampleRawLightAndDensity(MCoord, address);
+    uint packedLight = lightAndDensity.x;
+    uint3 rgb = uint3(packedLight, packedLight >> 5, packedLight >> 10) & 0x1Fu;
+    return rgb * (lightAndDensity.y - IsoLevel) / (0xFFu - IsoLevel);
 }
 
 uint SampleLumin(int3 SamplePointMS, CInfo cHandle){

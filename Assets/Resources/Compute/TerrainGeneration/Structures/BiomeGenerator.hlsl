@@ -1,3 +1,4 @@
+#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
 #include "Assets/Resources/Compute/Utility/PerlinNoiseSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/SurfaceChunk/SurfBiomeSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CaveBiomeSampler.hlsl"
@@ -26,9 +27,7 @@ int SampleBiome (float3 position)
     surfData[5] = GetRawNoise2D(position.xz, atmosphereSampler);
 
     float infHeight = interpolateValue(surfData[3], InfHeightSampler);
-    float infOffset = GetNoise2D(position.xz, InfOffsetSampler);
-    float infMax = maxInfluenceHeight * (infHeight * (1 - infOffset));
-    float infMin = -maxInfluenceHeight * (infHeight * infOffset);
+    float infMax = maxInfluenceHeight * infHeight;
     
     float squashNoise = interpolateValue(surfData[2], squashSampler) * squashHeight;
     float terrainHeight = surfData[0] * maxTerrainHeight + heightOffset;
@@ -51,7 +50,7 @@ int SampleBiome (float3 position)
     int caveBiome = GetBiome(mapData, offset);
     
     if(surfaceBiome != _BIgnoreBiome
-        && infMin <= groundHeight
+        && SurfaceInfluenceMinimum <= groundHeight
         && groundHeight <= infMax)
         return surfaceBiome;
     else
@@ -64,13 +63,11 @@ float SampleHeightFactor(float3 position) {
     float erosionNoise = GetNoise2D(position.xz, erosionSampler);
     float terrainHeight = GetErodedNoise2D(position.xz, erosionNoise, warpOffset, warpJacobian, continentalSampler).x;
     float infHeight = GetNoise2D(position.xz, InfHeightSampler);
-    float infOffset = GetNoise2D(position.xz, InfOffsetSampler);
-    float infMax = maxInfluenceHeight * (infHeight * (1 - infOffset));
-    float infMin = -maxInfluenceHeight * (infHeight * infOffset);
+    float infMax = maxInfluenceHeight * infHeight;
 
     terrainHeight = terrainHeight * maxTerrainHeight + heightOffset;
     float actualHeight = position.y + sOffset.y;
     float groundHeight = actualHeight - terrainHeight;
 
-    return groundHeight > 0 ? groundHeight / infMax : groundHeight / infMin;
+    return groundHeight > 0 ? groundHeight / infMax : groundHeight / SurfaceInfluenceMinimum;
 }

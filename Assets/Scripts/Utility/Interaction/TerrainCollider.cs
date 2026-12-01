@@ -19,7 +19,7 @@ Sample from a simplex rather than a grid(should be faster)
 namespace Arterra.GamePlay.Interaction {
     [System.Serializable]
     public class TerrainCollider {
-        public const float BaseFriction = 0.2f;
+        public const float BaseFriction = 12.5f;
         private const int TerrainCubeSampleCount = 8;
         private const int TerrainQuadSampleCount = 4;
         public static readonly float3 VerticalCollisionBias = new(0, 0.0f, 0);
@@ -499,6 +499,9 @@ namespace Arterra.GamePlay.Interaction {
         public void Update(Entity self = null, float baseFriction = BaseFriction, bool tangible = true) {
             Update(cxt.deltaTime, self, baseFriction, tangible);
         }
+
+        internal static float FrictionDamping(float friction, float timeStep) => 1f / (1f + friction * timeStep);
+
         private void Update(float timeStep, Entity self = null, float baseFriction = BaseFriction, bool tangible = true) {
             float3 deltaPosition = transform.velocity * timeStep;
             float maxFriction = 0;
@@ -508,9 +511,10 @@ namespace Arterra.GamePlay.Interaction {
             else transform.position += deltaPosition;
             
             float friction = TerrainInteractor.IsTouching(contactMask) ? maxFriction : baseFriction;
+            float damping = FrictionDamping(friction, timeStep);
             bool useGravityNow = UseGravity;
-            if (useGravityNow) transform.velocity *= new float3(1 - friction, 1, 1 - friction);
-            else transform.velocity *= 1 - friction;
+            if (useGravityNow) transform.velocity *= new float3(damping, 1, damping);
+            else transform.velocity *= damping;
 
             if (useGravityNow) transform.velocity += cxt.gravity * math.min(timeStep, 0.25f);
         }

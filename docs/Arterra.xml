@@ -570,12 +570,7 @@
             </summary>
         </member>
         <member name="F:Arterra.Data.Generation.Surface.MaxInfluenceHeight">
-            <summary>
-            The total length in grid space of the range around the surface where <see cref="T:Arterra.Data.Biome.SurfaceBiome">Surface Biomes</see> take
-            over biome-related generation from <see cref="T:Arterra.Data.Biome.CaveBiome">Cave Biomes</see> which control generation across all other
-            space. The actual height and offset of the range is determined by the <see cref="F:Arterra.Data.Generation.Surface.InfHeightNoise"/> and <see cref="F:Arterra.Data.Generation.Surface.InfOffsetNoise"/>
-            whereby MaxInfluenceHeight scales this range.
-            </summary>
+            <summary>Scales the above-ground range of surface biome influence in grid units.</summary>
         </member>
         <member name="F:Arterra.Data.Generation.Surface.ContinentalNoise">
             <summary>
@@ -609,16 +604,8 @@
         <member name="F:Arterra.Data.Generation.Surface.InfHeightNoise">
             <summary>
             The name of the noise sampler in the <see cref="F:Arterra.Configuration.Config.GenerationSettings.Noise">Noise</see> registry that generates the influence height noise map.
-            The influence height noise map dictates, for each 2D surface coordinate, total length in grid space of the range around the surface
-            where <see cref="T:Arterra.Data.Biome.SurfaceBiome">Surface Biomes</see> takes over biome-related generation.
-            </summary>
-        </member>
-        <member name="F:Arterra.Data.Generation.Surface.InfOffsetNoise">
-            <summary>
-            The name of the noise sampler in the <see cref="F:Arterra.Configuration.Config.GenerationSettings.Noise">Noise</see> registry that generates the influence offset noise map.
-            The range determined by <see cref="F:Arterra.Data.Generation.Surface.InfHeightNoise"/> is shifted by the influence offset noise map where an offset of 0 places the range
-            completely above the surface, an offset of 1 places the range completely below the surface, and an offset of 0.5 places the range 
-            such that it is bisected by the surface.
+            The influence height noise map dictates, for each 2D surface coordinate, the height in grid space above the surface
+            where <see cref="T:Arterra.Data.Biome.SurfaceBiome">Surface Biomes</see> take over biome-related generation.
             </summary>
         </member>
         <member name="F:Arterra.Data.Generation.Surface.AtmosphereNoise">
@@ -645,9 +632,6 @@
         </member>
         <member name="P:Arterra.Data.Generation.Surface.InfHeightIndex">
             <summary> The index of the noise function described by <see cref="F:Arterra.Data.Generation.Surface.InfHeightNoise"/> in the <see cref="F:Arterra.Configuration.Config.GenerationSettings.Noise">noise</see> registry </summary>
-        </member>
-        <member name="P:Arterra.Data.Generation.Surface.InfOffsetIndex">
-            <summary> The index of the noise function described by <see cref="F:Arterra.Data.Generation.Surface.InfOffsetNoise"/> in the <see cref="F:Arterra.Configuration.Config.GenerationSettings.Noise">noise</see> registry </summary>
         </member>
         <member name="P:Arterra.Data.Generation.Surface.AtmosphereIndex">
             <summary> The index of the noise function described by <see cref="F:Arterra.Data.Generation.Surface.AtmosphereNoise"/> in the <see cref="F:Arterra.Configuration.Config.GenerationSettings.Noise">noise</see> registry </summary>
@@ -2283,15 +2267,10 @@
             <b>before</b> it is interpolated through the <see cref="!:Noise.interpolation"/> curve, which is useful in identifying how interpolation
             will affect the map in its immediate vicinity. See <seealso cref="!:Surface.InfHeightNoise"/> for more info </summary>
         </member>
-        <member name="F:Arterra.Data.Biome.SurfaceBiome.InfluenceOffStart">
-            <summary> The lower bound on the Influence Offset that this biome can generate in. That is the offset relative to the terrain's surface
-            of the Influence's range <b>before</b> it is interpolated through the <see cref="!:Noise.interpolation"/> curve, which is useful in 
-            identifying how interpolation will affect the map in its immediate vicinity. See <seealso cref="!:Surface.InfOffsetNoise"/> for more info </summary>
-        </member>
         <member name="F:Arterra.Data.Biome.SurfaceBiome.AtmosphereStart">
             <summary> The lower bound on the Atmosphere Falloff intensity that this biome can generate in. That is the Intensity density falls off as height 
             increases above the terrain's surface <b>before</b> it is interpolated through the <see cref="!:Noise.interpolation"/> curve, which is useful in 
-            identifying how interpolation will affect the map in its immediate vicinity. See <seealso cref="!:Surface.InfOffsetNoise"/> for more info </summary>
+            identifying how interpolation will affect the map in its immediate vicinity. See <seealso cref="F:Arterra.Data.Generation.Surface.AtmosphereNoise"/> for more info </summary>
         </member>
         <member name="F:Arterra.Data.Biome.SurfaceBiome.TerrainEnd">
             <summary>  The upper bound of the surface height that this biome can generate in. See <seealso cref="F:Arterra.Data.Biome.SurfaceBiome.TerrainStart"/> for more info </summary>
@@ -2304,9 +2283,6 @@
         </member>
         <member name="F:Arterra.Data.Biome.SurfaceBiome.InfluenceEnd">
             <summary> The upper bound on the influence height that this biome can generate in. See <seealso cref="F:Arterra.Data.Biome.SurfaceBiome.InfluenceStart"/> for more info </summary>
-        </member>
-        <member name="F:Arterra.Data.Biome.SurfaceBiome.InfluenceOffEnd">
-            <summary> The upper bound on the Influence Offset that this biome can generate in. See <seealso cref="F:Arterra.Data.Biome.SurfaceBiome.InfluenceOffStart"/> for more info </summary>
         </member>
         <member name="F:Arterra.Data.Biome.SurfaceBiome.AtmosphereEnd">
             <summary>  The upper bound on the Atmosphere Falloff intensity that this biome can generate in. See <seealso cref="F:Arterra.Data.Biome.SurfaceBiome.AtmosphereStart"/> for more info </summary>

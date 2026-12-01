@@ -564,7 +564,7 @@ MonoBehaviour:
             StepDistThreshold: 3
             LegRaiseHeight: 4
             MoveAccel: 500
-            Friction: 0.25
+            Friction: 15.625
             RubberbandStrength: 3
             OppositeLeg: 4
           - collider:
@@ -584,7 +584,7 @@ MonoBehaviour:
             StepDistThreshold: 3
             LegRaiseHeight: 4
             MoveAccel: 500
-            Friction: 0.25
+            Friction: 15.625
             RubberbandStrength: 3
             OppositeLeg: 5
           - collider:
@@ -604,7 +604,7 @@ MonoBehaviour:
             StepDistThreshold: 3
             LegRaiseHeight: 4
             MoveAccel: 500
-            Friction: 0.25
+            Friction: 15.625
             RubberbandStrength: 3
             OppositeLeg: 6
           - collider:
@@ -624,7 +624,7 @@ MonoBehaviour:
             StepDistThreshold: 3
             LegRaiseHeight: 4
             MoveAccel: 500
-            Friction: 0.25
+            Friction: 15.625
             RubberbandStrength: 3
             OppositeLeg: 7
           - collider:
@@ -644,7 +644,7 @@ MonoBehaviour:
             StepDistThreshold: 3
             LegRaiseHeight: 4
             MoveAccel: 500
-            Friction: 0.25
+            Friction: 15.625
             RubberbandStrength: 3
             OppositeLeg: 0
           - collider:
@@ -664,7 +664,7 @@ MonoBehaviour:
             StepDistThreshold: 3
             LegRaiseHeight: 4
             MoveAccel: 500
-            Friction: 0.25
+            Friction: 15.625
             RubberbandStrength: 3
             OppositeLeg: 1
           - collider:
@@ -684,7 +684,7 @@ MonoBehaviour:
             StepDistThreshold: 3
             LegRaiseHeight: 4
             MoveAccel: 500
-            Friction: 0.25
+            Friction: 15.625
             RubberbandStrength: 3
             OppositeLeg: 2
           - collider:
@@ -704,7 +704,7 @@ MonoBehaviour:
             StepDistThreshold: 3
             LegRaiseHeight: 4
             MoveAccel: 500
-            Friction: 0.25
+            Friction: 15.625
             RubberbandStrength: 3
             OppositeLeg: 3
     - rid: 5205636903624769609

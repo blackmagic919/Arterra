@@ -9,7 +9,6 @@ uint majorWarpSampler;
 uint minorWarpSampler;
 uint squashSampler;
 uint InfHeightSampler;
-uint InfOffsetSampler;
 uint atmosphereSampler;
 
 uint caveFreqSampler;

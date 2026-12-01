@@ -2,6 +2,7 @@
 #pragma kernel GetRealEndpoints
 #pragma kernel CountAnchorConnections
 #pragma kernel FilterPathAnchors
+#pragma disable_fastmath
 
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/SolveAnchorRotation.hlsl"
@@ -33,18 +34,13 @@ RWStructuredBuffer<anchor> anchors;
 bool VerifyChecks(uint index, uint3 rot, float3 origin) {
     settings structureSettings = _StructureSettings[index];
     float3x3 rotMatrix = RotationLookupTable[rot.y][rot.x][rot.z];
-    float3 length = mul(rotMatrix, structureSettings.size);
-    float3 newOrigin = min(length, 0.0);
-
     uint checkStart = _StructureIndexes[index].y;
     uint checkEnd = _StructureIndexes[index+1].y;
     bool passedAllChecks = true;
     for(uint checkInd = checkStart; checkInd < checkEnd; checkInd++){
         checkData data = _StructureChecks[checkInd];
-        float3 rotatedPos = mul(rotMatrix, data.position);
-        float3 transformedPos = rotatedPos - newOrigin;
 
-        float3 checkPosition = transformedPos + origin;
+        float3 checkPosition = StructureCheckPosition(origin, structureSettings.size, rotMatrix, data.position);
         if(!InBounds(SampleTerrain(checkPosition), data.bounds)) {
             passedAllChecks = false;
             break;

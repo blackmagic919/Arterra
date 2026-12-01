@@ -36,12 +36,7 @@ public class Surface : ScriptableObject{
     /// height is determined by the <see cref="SquashNoise"/> sampler whereby <see cref="MaxSquashHeight"/> scales this height.
     /// </summary>
     public float MaxSquashHeight;
-    /// <summary>
-    /// The total length in grid space of the range around the surface where <see cref="Biome.SurfaceBiome">Surface Biomes</see> take
-    /// over biome-related generation from <see cref="Biome.CaveBiome">Cave Biomes</see> which control generation across all other
-    /// space. The actual height and offset of the range is determined by the <see cref="InfHeightNoise"/> and <see cref="InfOffsetNoise"/>
-    /// whereby MaxInfluenceHeight scales this range.
-    /// </summary>
+    /// <summary>Scales the above-ground range of surface biome influence in grid units.</summary>
     public float MaxInfluenceHeight;
     /// <summary>
     /// The name of the noise sampler in the <see cref="Config.GenerationSettings.Noise">Noise</see> registry that generates the continental noise
@@ -74,19 +69,11 @@ public class Surface : ScriptableObject{
     public string SquashNoise;
     /// <summary>
     /// The name of the noise sampler in the <see cref="Config.GenerationSettings.Noise">Noise</see> registry that generates the influence height noise map.
-    /// The influence height noise map dictates, for each 2D surface coordinate, total length in grid space of the range around the surface
-    /// where <see cref="Biome.SurfaceBiome">Surface Biomes</see> takes over biome-related generation.
+    /// The influence height noise map dictates, for each 2D surface coordinate, the height in grid space above the surface
+    /// where <see cref="Biome.SurfaceBiome">Surface Biomes</see> take over biome-related generation.
     /// </summary>
     [UISetting(Message = "Surface Control")][RegistryReference("Noise")]
     public string InfHeightNoise;
-    /// <summary>
-    /// The name of the noise sampler in the <see cref="Config.GenerationSettings.Noise">Noise</see> registry that generates the influence offset noise map.
-    /// The range determined by <see cref="InfHeightNoise"/> is shifted by the influence offset noise map where an offset of 0 places the range
-    /// completely above the surface, an offset of 1 places the range completely below the surface, and an offset of 0.5 places the range 
-    /// such that it is bisected by the surface.
-    /// </summary>
-    [RegistryReference("Noise")]
-    public string InfOffsetNoise;
     /// <summary>
     /// The name of the noise sampler in the <see cref="Config.GenerationSettings.Noise">Noise</see> registry that generates the atmosphere noise map.
     /// The atmophere noise describes how fast the atmosphere falls off as the height above the surface increases. This is physically done
@@ -113,9 +100,6 @@ public class Surface : ScriptableObject{
     /// <summary> The index of the noise function described by <see cref="InfHeightNoise"/> in the <see cref="Config.GenerationSettings.Noise">noise</see> registry </summary>
     [JsonIgnore]
     public int InfHeightIndex => Config.CURRENT.Generation.Noise.RetrieveIndex(InfHeightNoise);
-    /// <summary> The index of the noise function described by <see cref="InfOffsetNoise"/> in the <see cref="Config.GenerationSettings.Noise">noise</see> registry </summary>
-    [JsonIgnore]
-    public int InfOffsetIndex => Config.CURRENT.Generation.Noise.RetrieveIndex(InfOffsetNoise);
     /// <summary> The index of the noise function described by <see cref="AtmosphereNoise"/> in the <see cref="Config.GenerationSettings.Noise">noise</see> registry </summary>
     [JsonIgnore]
     public int AtmosphereIndex => Config.CURRENT.Generation.Noise.RetrieveIndex(AtmosphereNoise);

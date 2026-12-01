@@ -80,25 +80,25 @@ MonoBehaviour:
     - rid: 5273703469288783958
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 4
+        TerraformSpeed: 16
         ToolDamage: 2
         GivesItem: 0
     - rid: 5273703469288783959
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 250
+        TerraformSpeed: 1000
         ToolDamage: 1
         GivesItem: 1
     - rid: 5273703469288783975
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 3
+        TerraformSpeed: 12
         ToolDamage: 2
         GivesItem: 0
     - rid: 5273703469288783976
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 200
+        TerraformSpeed: 800
         ToolDamage: 1
         GivesItem: 1
     - rid: 5273703790595276884
@@ -121,30 +121,30 @@ MonoBehaviour:
     - rid: 5818089297814487225
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 1
+        TerraformSpeed: 4
         ToolDamage: 2
         GivesItem: 0
     - rid: 5818089297814487226
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 100
+        TerraformSpeed: 400
         ToolDamage: 1
         GivesItem: 1
     - rid: 5818089297814487234
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 2
+        TerraformSpeed: 8
         ToolDamage: 2
         GivesItem: 0
     - rid: 6083762182251610189
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 3
+        TerraformSpeed: 12
         ToolDamage: 2
         GivesItem: 0
     - rid: 6083762182251610190
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        TerraformSpeed: 150
+        TerraformSpeed: 600
         ToolDamage: 1
         GivesItem: 1

@@ -33,6 +33,10 @@ namespace Arterra.Data.Generation {
         /// in the <see cref="Material.MaterialData">noise</see> settings, so this value is just used as a scalar for the entire function.
         /// </summary>
         public float atmosphereFalloff;
+
+        /// <summary>Experimental distance band into solid terrain, in grid units. Zero disables it.</summary>
+        [Min(0)]
+        public float DensityDistanceBand;
         /// <summary>
         /// The name of the noise function within the <see cref="Config.GenerationSettings.Noise"/> registry of noise functions
         /// that is used to generate the frequency of the caves. Increased cave frequency will make caves appear more frequently by shifting

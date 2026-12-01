@@ -43,7 +43,7 @@ MonoBehaviour:
     waveStrength: 0.05
     waveScale: {x: 0.2, y: 0.045}
     waveSpeed: {x: 2, y: 5}
-  Roughness: 0.2
+  Roughness: 12.5
   RandomUpdatePropogateChance: 0.2
   references:
     version: 2

@@ -64,7 +64,7 @@ public class Creator
         ReleaseStructure();
         //Sample system structures
         int skip = 1 << depth;
-        if(Jigsaw.Generator.PlanStructureSystems(offset, checked(chunkSize * skip), depth))
+        if(Jigsaw.Generator.PlanStructureSystems(offset, checked(chunkSize * skip), depth, IsoLevel))
             gpuContext.Work.ClearRange(
                 gpuContext.Work.Scratch, 6, 1);
         else gpuContext.Work.ClearRange(
@@ -246,7 +246,6 @@ public class Creator
         gpuContext.SetInt(cs, "minorWarpSampler", surface.MinorWarpIndex);
         gpuContext.SetInt(cs, "squashSampler", surface.SquashIndex);
         gpuContext.SetInt(cs, "InfHeightSampler", surface.InfHeightIndex);
-        gpuContext.SetInt(cs, "InfOffsetSampler", surface.InfOffsetIndex);
         gpuContext.SetInt(cs, "atmosphereSampler", surface.AtmosphereIndex);
 
         gpuContext.SetFloat(cs, "maxInfluenceHeight", surface.MaxInfluenceHeight);
@@ -255,6 +254,8 @@ public class Creator
         gpuContext.SetFloat(cs, "heightOffset", surface.terrainOffset);
         gpuContext.SetFloat(cs, "heightSFalloff", mesh.heightFalloff);
         gpuContext.SetFloat(cs, "waterHeight", mesh.waterHeight);
+        gpuContext.SetFloat(cs, "atmoStrength", mesh.atmosphereFalloff);
+        gpuContext.SetFloat(cs, "densityDistanceBand", mesh.DensityDistanceBand);
     }
 
     /// <summary>Samples the fixed structure grid over inclusive grid-space bounds.</summary>

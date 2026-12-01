@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## Changed
+- Friction now is proportional to timeStep making it tickrate independent
+- Density falloff near the surface is sharper and produces much more consistent solid terrain near the surface
+- Increased terraform speed universally by a factor of 4
+
+## Fixed
+- Accidental 0 recovery rate causing recovering inventories impossible
+
 ## [0.2.14] - 2026-11-29
 
 ## Fixed

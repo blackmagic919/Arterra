@@ -1,14 +1,7 @@
 #pragma kernel CSMain
 const static uint numthread = 128;
 
-struct surfData{
-    int biome;
-    float terrain;
-    float squash;
-    float atmosphere;
-    float InfMax;
-    float InfMin;
-};
+#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
 
 StructuredBuffer<surfData> SurfaceMap;
 uint numSurfacePoints;
