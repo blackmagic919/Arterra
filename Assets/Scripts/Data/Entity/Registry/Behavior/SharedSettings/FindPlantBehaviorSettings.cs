@@ -93,16 +93,10 @@ namespace Arterra.Data.Entity.Behavior {
                     return null;
                 return nMat;
             } else {
-                MaterialInstance authoring = new (preyCoord, mapData.material);
-                if (authoring.Authoring.OnRemoving(preyCoord, self))
-                    return null;
-                IItem nMat =
-                    authoring.Authoring.OnRemoved(preyCoord, mapData);
-                self.eventCtrl.RaiseEvent(Arterra.Core.Events.GameEvent.Entity_RemoveMaterial, self.info.rtEntityId, authoring, mapData);
-                mapData.viscosity = 0;
-                mapData.density = 0;
-                CPUMapManager.SetMap(mapData, preyCoord);
-                return nMat;
+                MapData desired = new() { material = mapData.material };
+                var edit = new MaterialEdit(preyCoord, mapData, desired);
+                if (!edit.PrepareSingle(self) || !edit.Commit(self, out IItem drop)) return null;
+                return drop;
             }
         }
 

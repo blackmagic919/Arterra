@@ -23,10 +23,12 @@ namespace Arterra.Data.Material
         }
         public virtual void PropogateMaterialUpdate(int3 GCoord, ref Unity.Mathematics.Random prng){}
         public virtual void RandomMaterialUpdate(int3 GCoord, ref Unity.Mathematics.Random prng){}
-        public virtual bool OnRemoving(int3 GCoord, Entity.Entity caller) => false;
-        public virtual bool OnPlacing(int3 GCoord, Entity.Entity caller)  => false;
-        public virtual Item.IItem OnRemoved(int3 GCoord, in MapData amount) => null;
-        public virtual void OnPlaced(int3 GCoord, in MapData amount){}
+        public virtual MaterialEditAction OnRemoving(int3 coord, Entity.Entity caller, in MapData current, ref MapData desired)
+            => MaterialEditAction.Allow;
+        public virtual MaterialEditAction OnPlacing(int3 coord, Entity.Entity caller, in MapData current, ref MapData desired)
+            => MaterialEditAction.Allow;
+        public virtual Item.IItem OnRemoved(int3 coord, in MapData current, in MapData desired) => null;
+        public virtual void OnPlaced(int3 coord, in MapData current, in MapData desired) {}
         public virtual void OnEntityTouchSolid(int3 GCoord, Entity.Entity entity){}
         public virtual void OnEntityTouchLiquid(int3 GCoord, Entity.Entity entity){}
         public virtual object ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) => null;
@@ -58,28 +60,33 @@ namespace Arterra.Data.Material
                 material.Value.RandomMaterialUpdate(GCoord, ref prng);
         }
 
-        public override bool OnRemoving(int3 GCoord, Entity.Entity caller) {
-            foreach (var material in Behaviors.Reg.value)
-                if (material.Value.OnRemoving(GCoord, caller)) return true;
-            return false;
-        }
-
-        public override bool OnPlacing(int3 GCoord, Entity.Entity caller) {
-            foreach (var material in Behaviors.Reg.value)
-                if (material.Value.OnPlacing(GCoord, caller)) return true;
-            return false;
-        }
-
-        public override Item.IItem OnRemoved(int3 GCoord, in MapData amount) {
+        public override MaterialEditAction OnRemoving(int3 coord, Entity.Entity caller, in MapData current, ref MapData desired) {
             foreach (var material in Behaviors.Reg.value) {
-                var item = material.Value.OnRemoved(GCoord, amount);
-                if (item != null) return item;
-            } return looter.LootItem(amount, Names);;
+                var action = material.Value.OnRemoving(coord, caller, current, ref desired);
+                if (action != MaterialEditAction.Allow || desired.data == current.data) return action;
+            }
+            return MaterialEditAction.Allow;
         }
 
-        public override void OnPlaced(int3 GCoord, in MapData amount) {
+        public override MaterialEditAction OnPlacing(int3 coord, Entity.Entity caller, in MapData current, ref MapData desired) {
+            foreach (var material in Behaviors.Reg.value) {
+                var action = material.Value.OnPlacing(coord, caller, current, ref desired);
+                if (action != MaterialEditAction.Allow || desired.data == current.data) return action;
+            }
+            return MaterialEditAction.Allow;
+        }
+
+        public override Item.IItem OnRemoved(int3 coord, in MapData current, in MapData desired) {
+            foreach (var material in Behaviors.Reg.value) {
+                Item.IItem drop = material.Value.OnRemoved(coord, current, desired);
+                if (drop != null) return drop;
+            }
+            return looter.LootItem(new MaterialEdit(coord, current, desired).Removed, Names);
+        }
+
+        public override void OnPlaced(int3 coord, in MapData current, in MapData desired) {
             foreach (var material in Behaviors.Reg.value)
-                material.Value.OnPlaced(GCoord, amount);
+                material.Value.OnPlaced(coord, current, desired);
         }
 
         public override void OnEntityTouchSolid(int3 GCoord, Entity.Entity entity) {

@@ -34,7 +34,7 @@ namespace Arterra.Data.Generation {
         /// </summary>
         public float atmosphereFalloff;
 
-        /// <summary>Experimental distance band into solid terrain, in grid units. Zero disables it.</summary>
+        /// <summary>Experimental density falloff distance around terrain surfaces, in grid units. Zero disables it.</summary>
         [Min(0)]
         public float DensityDistanceBand;
         /// <summary>

@@ -62,34 +62,34 @@ namespace Arterra.Data.Material
             return new FurnaceInventory(constructor, GCoord, MaxInputSlotCount, MaxOutputSlotCount, MaxFuelSlotCount);
         }
 
-        public override bool OnRemoving(int3 GCoord, Entity.Entity caller) {
-            if (!NetworkManager.IsActingServer || caller == null || !caller.Is(out PlayerInventoriesBehavior player)) return false;
-            int3 partCoord = GCoord;
-            if (!TryGetKeystone(ref GCoord)) return false;
+        public override MaterialEditAction OnRemoving(int3 GCoord, Entity.Entity caller, in MapData current, ref MapData desired) {
+            if (!current.IsSolid || (desired.SolidDensity >= current.SolidDensity && desired.material == current.material))
+                return MaterialEditAction.Allow;
+            if (!NetworkManager.IsActingServer || caller == null || !caller.Is(out PlayerInventoriesBehavior player))
+                return MaterialEditAction.Allow;
+            if (!TryGetKeystone(ref GCoord)) return MaterialEditAction.Allow;
+
             MapData info = CPUMapManager.SampleMap(GCoord);
-            if (math.any(partCoord != GCoord))
-                return Config.CURRENT.Generation.Materials.value.MaterialDictionary.Retrieve(info.material).OnRemoving(GCoord, caller);
-            if (info.IsNull || !info.IsSolid) return false;
+            if (info.IsNull || !info.IsSolid) return MaterialEditAction.Allow;
+            var materials = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
+            if (!materials.Retrieve(info.material).Is(out FurnaceMaterial furnace)) return MaterialEditAction.Allow;
+            return furnace.OpenInventory(GCoord, player) ? MaterialEditAction.Consume : MaterialEditAction.Allow;
+        }
+
+        private bool OpenInventory(int3 GCoord, PlayerInventoriesBehavior player) {
             if (!VerifyStructurePlacement(GCoord)) { DropInventoryContent(GCoord); return false; }
             if (!CPUMapManager.GetOrCreateMapMeta(GCoord, () => new FurnaceInventory(GCoord, MaxInputSlotCount, MaxOutputSlotCount, MaxFuelSlotCount), out var inventory)) return false;
             player.OpenMaterial(inventory);
             return true;
         }
 
-        /// <summary> See <see cref="MaterialData.OnRemoved"/> for more information. </summary>
-        /// <param name="amount">The map data indicating the amount of material removed
-        /// and the state it was removed as</param>
-        /// <param name="GCoord">The location of the map information being</param>
-        /// <returns>The item to give.</returns>
-        public override Item.IItem OnRemoved(int3 GCoord, in MapData amount) {
-             MapData info = CPUMapManager.SampleMap(GCoord);
-            if (info.IsNull || amount.IsNull) return null;
-            if (!info.IsSolid) return null;
-
-            int SolidDensity = info.SolidDensity - amount.SolidDensity;
-            if (!VerifyStructurePlacement(GCoord) || SolidDensity < CPUMapManager.IsoValue)
-                DropInventoryContent(GCoord);
-
+        public override IItem OnRemoved(int3 GCoord, in MapData current, in MapData desired) {
+            if (!current.IsSolid) return null;
+            int3 keystone = GCoord;
+            if (CPUMapManager.TryGetExistingMapMeta(GCoord, out StructurePartInfo part))
+                keystone += part.Delta;
+            if (!desired.IsSolid || current.material != desired.material || !VerifyStructurePlacement(GCoord))
+                DropInventoryContent(keystone);
             return null;
         }
 

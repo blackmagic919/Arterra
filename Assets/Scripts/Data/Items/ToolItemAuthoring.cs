@@ -124,23 +124,19 @@ namespace Arterra.Data.Item
             if (EntityManager.ESTree.FindClosestAlongRay(player.head, hitPt, player.info.rtEntityId, out _, out _))
                 return;
             
-            bool RemoveSolid(int3 GCoord, float speed) {
-                MapData mapData = CPUMapManager.SampleMap(GCoord);
-                int material = mapData.material;
-                ToolTag tag = PlayerInteractionSettings.GetSingleton().DefaultTerraform;
-                if (MatInfo.GetMostSpecificTag(settings.ToolTag, material, out object prop))
-                    tag = prop as ToolTag;
-
-                MapData prev = mapData;
-                if (!interact.HandleRemoveSolid(ref mapData, GCoord, speed * tag.TerraformSpeed, tag.GivesItem))
-                    return false;
-                float delta = math.abs(prev.SolidDensity - mapData.SolidDensity);
-                durability -= tag.ToolDamage * (delta / 255.0f);
-                return true;
-            }
+            ToolTag GetTag(int material) => MatInfo.GetMostSpecificTag(settings.ToolTag, material, out object prop)
+                ? (ToolTag)prop : PlayerInteractionSettings.GetSingleton().DefaultTerraform.value;
 
             float previousDurability = durability;
-            Terraforming.Terraform(hitPt, settings.TerraformRadius, RemoveSolid, interact.CallOnMapRemoving);
+            Terraforming.Terraform(hitPt, settings.TerraformRadius, player,
+                (_, strength, current) => interact.ProposeRemoval(
+                    current, strength * GetTag(current.material).TerraformSpeed, solid: true),
+                edit => {
+                    ToolTag tag = GetTag(edit.Current.material);
+                    if (!interact.CommitRemoval(edit, solid: true, tag.GivesItem)) return;
+                    int delta = math.abs(edit.Current.SolidDensity - edit.Desired.SolidDensity);
+                    durability -= tag.ToolDamage * (delta / 255f);
+                });
             UpdateDisplay();
 
             if (settings.OnUseAnim.Enabled && player is IEventControlled effectable)

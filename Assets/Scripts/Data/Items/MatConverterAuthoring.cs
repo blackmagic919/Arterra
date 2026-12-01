@@ -141,25 +141,26 @@ namespace Arterra.Data.Item
             //Exclude only on hit (consume keybind only when pointing at ground)
 
             int curMat = MatInfo.RetrieveIndex(settings.MaterialName);
-            bool ModifySolid(int3 GCoord, float speed) {
-                MapData mapData = CPUMapManager.SampleMap(GCoord);
-                
-                if (mapData.material == curMat) {
-                    return false;
-                } if (!IMaterialConverting.CanConvert(mapData, GCoord, settings.ConverterTag, out ConvertibleToolTag tag))
-                    return false;
-                if (UnityEngine.Random.Range(0.0f, 1.0f) > tag.TerraformSpeed)
-                    return false;
-                if (!MaterialData.SwapMaterial(GCoord, curMat, out IItem origItem))
-                    return false;
-                if (tag.GivesItem) PlayerInventoriesBehavior.SpawnDrop(origItem, GCoord);
+            MapData Propose(int3 coord, float _, MapData current) {
+                if (current.material == curMat ||
+                    !IMaterialConverting.CanConvert(current, coord, settings.ConverterTag, out ConvertibleToolTag tag)
+                    || UnityEngine.Random.Range(0f, 1f) > tag.TerraformSpeed) return current;
+                MapData desired = current;
+                desired.material = curMat;
+                return desired;
+            }
 
-                AmountRaw -= CustomUtility.GetStaggeredDelta(AmountRaw, -tag.ToolDamage * mapData.density, StackLimit);
-                return true;
+            void Commit(MaterialEdit edit) {
+                if (AmountRaw == 0 ||
+                    !IMaterialConverting.CanConvert(edit.Current, edit.Coord, settings.ConverterTag, out ConvertibleToolTag tag)
+                    || !edit.Commit(null, out IItem drop)) return;
+                if (tag.GivesItem) PlayerInventoriesBehavior.SpawnDrop(drop, edit.Coord);
+                AmountRaw -= CustomUtility.GetStaggeredDelta(AmountRaw,
+                    -tag.ToolDamage * edit.Current.density, StackLimit);
             }
             
             var previousValue = AmountRaw;
-            Terraforming.Terraform(hitPt, settings.TerraformRadius, ModifySolid, interact.CallOnMapRemoving);
+            Terraforming.Terraform(hitPt, settings.TerraformRadius, player, Propose, Commit);
             UpdateDisplay();
             
             if (AmountRaw > 0) {

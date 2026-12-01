@@ -260,39 +260,49 @@ namespace Arterra.Data.Item {
 
             private delegate bool CheckIterate(MapPlacement check, MapData sample, MapData delta, int3 GCoord);
             private bool RemoveConflictMats(Entity.Entity holder, List<MapPlacement> edit, int3 GCoord, int3 rot) {
-                if (!holder.Is(out PlayerInteractionBehavior interact)) interact = null;
-                int totalRemAmount = 0; int totalSolidAmt = 0;
-                if (!IterateStructRemove(edit, GCoord, rot, (c, s, d, gc) => {
-                    totalSolidAmt += d.SolidDensity;
-                    totalRemAmount += d.density;
-                    //We have to fulfill this contract as we will be removing it
-                    return MatInfo.Retrieve(s.material).OnRemoving(gc, holder);
+                if (!holder.Is(out PlayerInteractionBehavior interact)) return true;
+                holder.Is(out PlayerInventoriesBehavior inventories);
+                int totalRemAmount = 0;
+                int totalSolidAmt = 0;
+                IterateStructRemove(edit, GCoord, rot, (_, _, delta, _) => {
+                    totalSolidAmt += delta.SolidDensity;
+                    totalRemAmount += delta.density;
+                    return false;
+                });
+                if (totalRemAmount == 0) return false;
+
+                var pending = new List<(MaterialEdit Edit, bool GivesItem)>();
+                if (!IterateStructRemove(edit, GCoord, rot, (_, current, delta, coord) => {
+                    ToolTag tag = PlayerInteractionSettings.GetSingleton().DefaultTerraform.value;
+                    if (MatInfo.GetMostSpecificTag(TagRegistry.Tags.BareHand, delta.material, out object prop))
+                        tag = (ToolTag)prop;
+                    return !Stage(true, delta.SolidDensity) || !Stage(false, delta.LiquidDensity);
+
+                    bool Stage(bool solid, int density) {
+                        if (density == 0) return true;
+                        float strength = math.sqrt((float)density / totalRemAmount) * tag.TerraformSpeed;
+                        var change = new MaterialEdit(coord, current, interact.ProposeRemoval(current, strength, solid));
+                        if (!change.Prepare(holder, out var removal, out var placement)) return false;
+                        if (removal == MaterialEditAction.ExcludeTarget || placement == MaterialEditAction.ExcludeTarget
+                            || !change.HasChanges) return true;
+                        bool givesItem = tag.GivesItem && (solid ? change.Current.IsSolid : change.Current.IsLiquid);
+                        pending.Add((change, givesItem));
+                        current = change.Desired;
+                        return true;
+                    }
                 })) return true;
 
-                if (totalRemAmount <= 0) return false;
-                IterateStructRemove(edit, GCoord, rot, (c, s, d, gc) => {
-                    if (d.density <= 0) return false;
-                    ToolTag tag = PlayerInteractionSettings.GetSingleton().DefaultTerraform;
-                    if (MatInfo.GetMostSpecificTag(TagRegistry.Tags.BareHand, d.material, out object prop))
-                        tag = prop as ToolTag;
-                    if (d.viscosity > 0) {
-                        float strength = math.pow((float)d.viscosity / totalRemAmount, 0.5f);
-                        interact?.HandleRemoveSolid(ref s, gc, strength * tag.TerraformSpeed, tag.GivesItem);
-                        d.density -= d.viscosity; d.viscosity = 0;
-                    }
-                    if (d.density > 0) {
-                        float strength = math.pow((float)d.density / totalRemAmount, 0.5f);
-                        interact?.HandleRemoveLiquid(ref s, gc, strength * tag.TerraformSpeed, tag.GivesItem);
-                    }
-                    return false;
-                }); 
-                //Don't stop liquid conflicts, because liquid will keep flowing in
-                //If we don't start placing other liquids
+                foreach (var (change, givesItem) in pending)
+                    if (change.Commit(holder, out IItem drop) && givesItem && drop != null)
+                        inventories?.AddItem(drop);
+
+                // Liquids can flow back in before placement, so only solid conflicts delay it.
                 return totalSolidAmt > 0;
             }
 
             private bool PlaceNewMats(Entity.Entity holder, List<MapPlacement> edit, int3 GCoord, int3 rot) {
-                if (!holder.Is(out PlayerInteractionBehavior interact)) return false;
+                if (!holder.Is(out PlayerInteractionBehavior interact)
+                    || !holder.Is(out PlayerInventoriesBehavior inventories)) return false;
                 int totPlaceAmt = 0; int selfPlaceAmt = 0; bool PlaceSelf = true;
                 if (!MatInfo.Retrieve(item.settings.MaterialName).Is(out PlaceableStructureMat structure)) return false;
                 MapSamplePoint keystone = edit[structure.GetLayout(LayoutIndex).SelfIndex].map;
@@ -310,40 +320,58 @@ namespace Arterra.Data.Item {
                         if (s.LiquidDensity < c.map.check.bounds.MinLiquid) PlaceSelf = false;
                         if (s.SolidDensity < c.map.check.bounds.MinSolid) PlaceSelf = false;
                     }
-                    //We have to fulfill this contract as we will be placing it
-                    return MatInfo.Retrieve(s.material).OnPlacing(gc, holder);
+                    return false;
                 })) return true;
 
                 if (PlaceSelf) totPlaceAmt += selfPlaceAmt;
                 if (totPlaceAmt <= 0) return false;
 
                 float placeSpeed = PlayerInteractionSettings.GetSingleton().DefaultTerraform.value.TerraformSpeed;
-                IterateStructPlace(edit, GCoord, rot, (c, s, d, gc) => {
-                    if (d.density <= 0) return false;
-
-                    int placeMaterial = -1; //Allow any material of same state to be chosen
-                    if (!s.IsGaseous) placeMaterial = s.material; //Must be same as existing material
-                    if (c.map.HasMaterialCheck) placeMaterial = (int)c.map.material;
-                    if (placeMaterial == self && !PlaceSelf) return false;
-
-                    if (d.viscosity > 0 && FindNextMatIndex(out IItem nextSlot, structure.GetPlacementItemMaterial(placeMaterial, LayoutIndex), PlaceableItem.State.Solid)) {
-                        float strength = math.pow((float)d.viscosity / totPlaceAmt, 0.5f);
-                        if (interact.HandleAddSolid(nextSlot, gc, strength * placeSpeed, out MapData placed, placeMaterial)
-                            && placed.SolidDensity > s.SolidDensity) {
-                            if (placed.material == self || structure.LinksAllMembers)
-                                structure.InstallPlacementMetadata(gc, keystonePosition, rot, LayoutIndex);
-                            if (c.modelInfo.Enabled)
-                                CPUMapManager.SetExistingMapMeta(gc, c.modelInfo.Value.Rotate(rot));
-                        }
-                        d.density -= d.viscosity; d.viscosity = 0;
+                var pending = new List<(MaterialEdit Edit, int ItemIndex, bool Solid, MapPlacement Placement)>();
+                var budgets = new Dictionary<int, int>();
+                int Budget(int index) {
+                    if (!budgets.TryGetValue(index, out int available)) {
+                        available = PlayerInteractionBehavior.PlacementBudget(inventories, index);
+                        budgets[index] = available;
                     }
-                    if (d.density > 0 && FindNextMatIndex(out nextSlot, placeMaterial, PlaceableItem.State.Liquid)) {
-                        float strength = math.pow((float)d.density / totPlaceAmt, 0.5f);
-                        interact.HandleAddLiquid(nextSlot, gc, strength * placeSpeed, out _);
-                    }
-                    return false;
-                }); return true;
+                    return available;
+                }
 
+                if (!IterateStructPlace(edit, GCoord, rot, (placement, current, delta, coord) => {
+                    int material = placement.map.HasMaterialCheck ? (int)placement.map.material
+                        : current.IsGaseous ? -1 : current.material;
+                    if (material == self && !PlaceSelf) return false;
+                    int solidItemMaterial = structure.GetPlacementItemMaterial(material, LayoutIndex);
+                    return !Stage(PlaceableItem.State.Solid, solidItemMaterial, delta.SolidDensity)
+                        || !Stage(PlaceableItem.State.Liquid, material, delta.LiquidDensity);
+
+                    bool Stage(PlaceableItem.State state, int itemMaterial, int density) {
+                        if (density == 0 || !FindNextMatIndex(out IItem slot, itemMaterial, state, Budget)) return true;
+                        int remaining = Budget(slot.Index);
+                        bool solid = state == PlaceableItem.State.Solid;
+                        float strength = math.sqrt((float)density / totPlaceAmt) * placeSpeed;
+                        MapData desired = solid
+                            ? interact.ProposeAddSolid(slot, current, strength, remaining, material)
+                            : interact.ProposeAddLiquid(slot, current, strength, remaining);
+                        var change = new MaterialEdit(coord, current, desired);
+                        if (!change.Prepare(holder, out var removal, out var placing)) return false;
+                        if (removal == MaterialEditAction.ExcludeTarget || placing == MaterialEditAction.ExcludeTarget
+                            || !PlayerInteractionBehavior.ReservePlacement(change, solid, ref remaining)) return true;
+                        budgets[slot.Index] = remaining;
+                        pending.Add((change, slot.Index, solid, placement));
+                        current = change.Desired;
+                        return true;
+                    }
+                })) return false;
+
+                foreach (var (change, itemIndex, solid, placement) in pending) {
+                    if (!interact.CommitPlacement(change, inventories, itemIndex, solid) || !solid) continue;
+                    if (change.Desired.material == self || structure.LinksAllMembers)
+                        structure.InstallPlacementMetadata(change.Coord, keystonePosition, rot, LayoutIndex);
+                    if (placement.modelInfo.Enabled)
+                        CPUMapManager.SetExistingMapMeta(change.Coord, placement.modelInfo.Value.Rotate(rot));
+                }
+                return true;
             }
 
             private bool IterateStructRemove(List<MapPlacement> edit, int3 GCoord, int3 rot, CheckIterate OnRemove) {
@@ -357,6 +385,7 @@ namespace Arterra.Data.Item {
 
                     int3 sCoord = GCoord + math.mul(CustomUtility.RotationLookupTable[rot.y, rot.x, rot.z], pt.Offset);
                     MapData sample = CPUMapManager.SampleMap(sCoord);
+                    if (sample.IsNull) continue;
                     MapData remAmount = new MapData { data = 0, material = sample.material };
 
                     if (pt.HasMaterialCheck && !sample.IsGaseous && pt.material != sample.material) {
@@ -387,6 +416,7 @@ namespace Arterra.Data.Item {
 
                     int3 sCoord = GCoord + math.mul(CustomUtility.RotationLookupTable[rot.y, rot.x, rot.z], pt.Offset);
                     MapData sample = CPUMapManager.SampleMap(sCoord);
+                    if (sample.IsNull) continue;
                     MapData addAmt = new MapData { data = 0, material = sample.material };
                     if (pt.HasMaterialCheck && !sample.IsGaseous && pt.material != sample.material)
                         continue;
@@ -403,7 +433,7 @@ namespace Arterra.Data.Item {
                 return true;
             }
 
-            private bool FindNextMatIndex(out IItem slotItem, int matIndex, PlaceableItem.State state) {
+            private bool FindNextMatIndex(out IItem slotItem, int matIndex, PlaceableItem.State state, Func<int, int> budget) {
                 int start = cxt.InvId;
                 slotItem = null;
 
@@ -415,7 +445,7 @@ namespace Arterra.Data.Item {
 
                 do {
                     slotItem = inv.Info[slot];
-                    if (slotItem != null) {
+                    if (slotItem != null && budget(slotItem.Index) > 0) {
                         Authoring authoring = ItemInfo.Retrieve(slotItem.Index);
                         if (authoring is PlaceableItem mSettings) {
                             if ((matIndex == -1 || MatInfo.RetrieveIndex(mSettings.MaterialName) == matIndex) &&

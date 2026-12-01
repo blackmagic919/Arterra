@@ -75,9 +75,18 @@ float TerrainDensity(float4 cave, float4 terrain, float4 squash, float4 atmosphe
     float altitude = max(-depth, 0);
     float atmosphereFactor = exp(-altitude * atmosphere.x * atmosphereStrength);
     float surfaceDensity = terrainRamp * (1 - iso) + atmosphereFactor * iso;
-    // Above the heightmap, keep the atmospheric falloff through cave noise.
-    if (altitude > 0)
-        return min(surfaceDensity, cave.x * surfaceDensity);
+    float3 depthGradient = terrain.yzw - float3(0, 1, 0);
+    if (altitude > 0) {
+        float atmosphericDensity = min(surfaceDensity, cave.x * surfaceDensity);
+        if (densityDistanceBand <= 0)
+            return atmosphericDensity;
+
+        // Match the solid-side density scale across a voxel edge, then return to the atmospheric falloff.
+        float distanceAboveSurface = altitude / length(depthGradient);
+        float bandDensity = saturate(iso - 0.5 * distanceAboveSurface / densityDistanceBand);
+        float atmosphereBlend = smoothstep(1.0, 2.0, distanceAboveSurface);
+        return lerp(min(bandDensity, cave.x), atmosphericDensity, atmosphereBlend);
+    }
 
     // A voxel is solid where both fields reach iso. Caves can carve holes
     // without pulling the surrounding heightmap surface down.
@@ -87,7 +96,7 @@ float TerrainDensity(float4 cave, float4 terrain, float4 squash, float4 atmosphe
 
     float3 surfaceGradient = 0;
     if (terrainRamp > 0 && terrainRamp < 1)
-        surfaceGradient = (terrain.yzw - float3(0, 1, 0) - terrainRamp * squash.yzw) * ((1 - iso) / width);
+        surfaceGradient = (depthGradient - terrainRamp * squash.yzw) * ((1 - iso) / width);
 
     float surfaceDistance = (surfaceDensity - iso) / max(length(surfaceGradient), 0.001);
     float caveDistance = (cave.x - iso) / max(length(cave.yzw), 0.001);

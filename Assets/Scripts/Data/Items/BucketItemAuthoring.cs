@@ -105,7 +105,33 @@ public class BucketItem : IItem{
         if (authoring is not PlaceableItem mat) return;
         if (mat.MaterialName == null || !matInfo.Contains(mat.MaterialName)) return;
         int previousAmount = content.AmountRaw;
-        Terraforming.Terraform(hitPt, settings.TerraformRadius, AddFromBucket, interact.CallOnMapPlacing);
+        int remaining = previousAmount;
+        int selected = MatInfo.RetrieveIndex(mat.MaterialName);
+        if (!mat.IsLiquid) return;
+
+        Terraforming.Terraform(hitPt, settings.TerraformRadius, player,
+            (_, strength, current) => {
+                if (remaining <= 0 || (current.IsLiquid && current.material != selected)) return current;
+                int delta = math.min(remaining, CustomUtility.GetStaggeredDelta(
+                    current.density, strength * settings.TerraformSpeed * Time.deltaTime));
+                if (delta == 0) return current;
+                MapData desired = current;
+                desired.density += delta;
+                if (desired.IsLiquid) desired.material = selected;
+                return desired;
+            },
+            edit => {
+                int cost = edit.Desired.LiquidDensity - edit.Current.LiquidDensity;
+                if (content.AmountRaw >= cost && edit.Commit(null, out _))
+                    content.AmountRaw -= cost;
+            },
+            edit => {
+                int cost = edit.Desired.LiquidDensity - edit.Current.LiquidDensity;
+                if (cost <= 0 || cost > remaining) return false;
+                remaining -= cost;
+                return true;
+            });
+
         if (content.AmountRaw == previousAmount) return;
         if (content.AmountRaw == 0) {
             if (display != null) content.ClearDisplay(display.transform);
@@ -114,74 +140,34 @@ public class BucketItem : IItem{
         cxt.SetDirty();
     }
 
-    private bool AddFromBucket(int3 GCoord, float brushStrength){
-        float IsoLevel = Mathf.RoundToInt(Config.CURRENT.Quality.Terrain.value.IsoLevel * 255);
-        brushStrength *= settings.TerraformSpeed * Time.deltaTime;
-        if(brushStrength == 0) return false;
-        Authoring authoring = ItemInfo.Retrieve(content.Index);
-        if (authoring is not PlaceableItem mat) return false;
-        if (!mat.IsLiquid) return false;
-
-        MapData pointInfo = CPUMapManager.SampleMap(GCoord);
-        int selected = MatInfo.RetrieveIndex(mat.MaterialName);
-        int liquidDensity = pointInfo.LiquidDensity;
-        if(liquidDensity >= IsoLevel && pointInfo.material != selected)
-            return false;
-
-        MapData delta = pointInfo;
-        delta.viscosity = 0;
-        delta.density = CustomUtility.GetStaggeredDelta(pointInfo.density, brushStrength);
-        delta.density = content.AmountRaw - math.max(content.AmountRaw - delta.density, 0);
-        content.AmountRaw -= delta.density;
-
-        pointInfo.density += delta.density;
-        liquidDensity += delta.density;
-        if(liquidDensity >= IsoLevel) pointInfo.material = selected;
-
-        MatInfo.Retrieve(pointInfo.material).OnPlaced(GCoord, delta);
-        CPUMapManager.SetMap(pointInfo, GCoord);
-        return true;
-    }
-
-    private void RemoveLiquid(ItemContext cxt){
+    private void RemoveLiquid(ItemContext cxt) {
         if (!cxt.TryGetHolder(out BehaviorEntity.Animal player)) return;
-        if (!player.Is(out PlayerInteractionBehavior interact)) interact = null;
-        if (!interact.RayTestLiquid(out float3 hitPt)) return;
+        if (!player.Is(out PlayerInteractionBehavior interact) || !interact.RayTestLiquid(out float3 hitPt)) return;
         int previousAmount = content?.AmountRaw ?? 0;
-        Terraforming.Terraform(hitPt, settings.TerraformRadius, RemoveToBucket, interact.CallOnMapRemoving);
+        Terraforming.Terraform(hitPt, settings.TerraformRadius, player,
+            (_, strength, current) => {
+                int delta = CustomUtility.GetStaggeredDelta(current.LiquidDensity,
+                    -strength * settings.TerraformSpeed * Time.deltaTime);
+                if (delta == 0) return current;
+                MapData desired = current;
+                desired.density -= delta;
+                return desired;
+            },
+            edit => {
+                if (edit.Current.IsLiquid && content != null && content.AmountRaw >= content.StackLimit) return;
+                if (!edit.Commit(null, out IItem collected) || !edit.Current.IsLiquid || collected == null) return;
+
+                if (content == null) {
+                    collected.AmountRaw = math.min(collected.AmountRaw, collected.StackLimit);
+                    content = collected;
+                    AttachChildDisplay();
+                } else if (collected.Index == content.Index) {
+                    content.AmountRaw = math.min(content.AmountRaw + collected.AmountRaw, content.StackLimit);
+                }
+            });
         if ((content?.AmountRaw ?? 0) != previousAmount) cxt.SetDirty();
     }
 
-    private bool RemoveToBucket(int3 GCoord, float brushStrength){
-        brushStrength *= settings.TerraformSpeed * Time.deltaTime;
-        if(brushStrength == 0) return false;
-
-        MapData pointInfo = CPUMapManager.SampleMap(GCoord);
-        MapData delta = pointInfo;
-        delta.viscosity = 0;
-        int liquidDensity = pointInfo.LiquidDensity;
-        delta.density = math.min(CustomUtility.GetStaggeredDelta(liquidDensity, -brushStrength), MapData.MaxDensity);
-        Material.MaterialData material = MatInfo.Retrieve(pointInfo.material);
-        IItem newItem = material.OnRemoved(GCoord, delta);
-        if (liquidDensity >= CPUMapManager.IsoValue){
-            if (content == null) {
-                content = newItem;
-                if (content == null) {
-                    return false;
-                } AttachChildDisplay();
-            } else {
-                if (content.AmountRaw >= content.StackLimit || newItem == null || newItem.Index != content.Index) {
-                    material.OnPlaced(GCoord, delta); //Undo our action
-                    return false;
-                } content.AmountRaw = math.min(content.AmountRaw + newItem.AmountRaw, content.StackLimit);
-            }
-        }
-
-        pointInfo.density -= delta.density;
-        CPUMapManager.SetMap(pointInfo, GCoord);
-        return true;
-    }
-    
     private void AttachChildDisplay(){
         if(display == null) return;
         if(content == null) return;

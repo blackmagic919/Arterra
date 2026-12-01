@@ -14,15 +14,20 @@ using System.Runtime.Serialization;
 
 namespace Arterra.Data.Material
 {
+    /// <summary> Brush filters match the source or destination material of the primary edit. </summary>
+    public enum MaterialEditAction { Allow, TargetOnly, ExcludeTarget, Consume }
+
     public interface IMaterial {
         public virtual string RetrieveKey(int index) => null;
         public virtual void Preset(MaterialData self){}
         public virtual void PropogateMaterialUpdate(int3 GCoord, ref Unity.Mathematics.Random prng){}
         public virtual void RandomMaterialUpdate(int3 GCoord, ref Unity.Mathematics.Random prng){}
-        public virtual bool OnRemoving(int3 GCoord, Entity.Entity caller) => false;
-        public virtual bool OnPlacing(int3 GCoord, Entity.Entity caller)  => false;
-        public virtual Item.IItem OnRemoved(int3 GCoord, in MapData amount) => null;
-        public virtual void OnPlaced(int3 GCoord, in MapData amount){}
+        public virtual MaterialEditAction OnRemoving(int3 coord, Entity.Entity caller, in MapData current, ref MapData desired)
+            => MaterialEditAction.Allow;
+        public virtual MaterialEditAction OnPlacing(int3 coord, Entity.Entity caller, in MapData current, ref MapData desired)
+            => MaterialEditAction.Allow;
+        public virtual Item.IItem OnRemoved(int3 coord, in MapData current, in MapData desired) => null;
+        public virtual void OnPlaced(int3 coord, in MapData current, in MapData desired) {}
         public virtual void OnEntityTouchSolid(Entity.Entity entity){}
         public virtual void OnEntityTouchLiquid(Entity.Entity entity){}
         public virtual object ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) => null;
@@ -93,51 +98,23 @@ namespace Arterra.Data.Material
         /// <param name="prng">Optional per-thread pseudo-random seed, to use for randomized behaviors</param>
         public abstract void RandomMaterialUpdate(int3 GCoord, Unity.Mathematics.Random prng = default);
 
-        /// <summary> Called whenever the player is about to remove the terrain; called for all the materials
-        /// that will be removed by the player if not prevented. This handle is answered before any part of the
-        /// terrain is actually updated and can be used to trigger material-specific behaviors. </summary>
-        /// <param name="GCoord">The coordinate in grid space of the entry that will be updated. It is guaranteed
-        /// that the map entry at GCoord will be of the same material as the instance that recieves the update.</param>
-        /// <param name="caller"> The entity responsible for removing the terrain. If the terrain is not being removed 
-        /// by an entity this will be null </param>
-        /// <returns>Whether or not to prevent the user from modifying the terrain. Also stops answering all
-        /// calls to <see cref="OnRemoving"/> after this point. </returns>
-        public virtual bool OnRemoving(int3 GCoord, Entity.Entity caller) {
-            return false; //Don't block by default
-        }
 
-        /// <summary> Called whenever the player is about to place the terrain; called for all the materials
-        /// that will be placed by the player if not prevented. This handle is answered before any part of the
-        /// terrain is actually updated and can be used to trigger material-specific behaviors. </summary>
-        /// <param name="GCoord">The coordinate in grid space of the entry that will be updated. It is guaranteed
-        /// that the map entry at GCoord will be of the same material as the instance that recieves the update.</param>
-        /// <param name="caller"> The entity responsible for removing the terrain. If the terrain is not being removed 
-        /// by an entity this will be null </param>
-        /// <returns>Whether or not to prevent the user from modifying the terrain. Also stops answering all
-        /// calls to <see cref="OnPlacing"/> after this point. </returns>
-        public virtual bool OnPlacing(int3 GCoord, Entity.Entity caller) {
-            return false; //Don't block by default
-        }
-        
-        /// <summary> Called whenever the player is during the process of removing the terrain; called for all the materials
-        /// that will be removed by the player. Importantly, this is answered <b>after</b> the material has been removed
-        /// from the terrain. Also indicates what item should be given in return for removing this amount of this material </summary>
-        /// <param name="GCoord">The coordinate in grid space of the entry that has been updated. It is guaranteed
-        /// that the map entry at GCoord will be of the same material as the instance that recieves the update.</param>
-        /// <param name="amount">The amount of material that was removed from the terrain</param>
-        /// <returns> The item to be given to the caller through this action </returns>
-        public virtual Item.IItem OnRemoved(int3 GCoord, in MapData amount) { return null;  }
+        /// <summary> Reviews a proposed removal before any voxel is written. Assign current to
+        /// desired to skip this edit. Only the primary hit can set the brush's material filter.
+        /// Consume discards the pending brush so the material can handle the action itself. </summary>
+        public virtual MaterialEditAction OnRemoving(int3 coord, Entity.Entity caller, in MapData current, ref MapData desired)
+            => MaterialEditAction.Allow;
 
-        /// <summary> Called whenever the player is during the process of placing the terrain; called for all the materials
-        /// that are placed by the player. Importantly, this is answered for the new material states that are placed; if a previous 
-        /// material(e.g. air) is replaced by a new material(e.g. dirt), this handle is answered only for the new material(dirt) 
-        /// while <see cref="OnPlacing"/> will be answered only for the old material(air)</summary>
-        /// <param name="GCoord">The coordinate in grid space of the entry that has been updated. It is guaranteed
-        /// that the map entry at GCoord will be of the same material as the instance that recieves the update.</param>
-        /// <param name="amount">The amount of material that was added to the terrain</param>
-        public virtual void OnPlaced(int3 GCoord, in MapData amount){}
+        /// <summary> Reviews the proposed placement after removal has been reviewed. </summary>
+        public virtual MaterialEditAction OnPlacing(int3 coord, Entity.Entity caller, in MapData current, ref MapData desired)
+            => MaterialEditAction.Allow;
 
-        
+        /// <summary> Notifies the outgoing material after an edit commits and returns its loot. </summary>
+        public virtual Item.IItem OnRemoved(int3 coord, in MapData current, in MapData desired) => null;
+
+        /// <summary> Notifies the incoming material after an edit commits. </summary>
+        public virtual void OnPlaced(int3 coord, in MapData current, in MapData desired) {}
+
         /// <summary> Called whenever an entity touches the solid form of this material.
         /// Specifically, when an entity's collider overlaps a point that <see cref="MapData.IsSolid"/>
         /// and this material is the main contributor to that point's density </summary>
@@ -169,27 +146,12 @@ namespace Arterra.Data.Material
         /// <param name="caller">The caller who is making this request; given to material handles </param>
         /// <returns>Whether or not the material was successfully swapped.</returns>
         public static bool SwapMaterial(int3 GCoord, int newMaterial, out Item.IItem ReplacedItem, Entity.Entity caller = null) {
-            MapData mapData = CPUMapManager.SampleMap(GCoord);
+            MapData current = CPUMapManager.SampleMap(GCoord);
+            MapData desired = current;
+            desired.material = newMaterial;
+            var edit = new MaterialEdit(GCoord, current, desired);
             ReplacedItem = null;
-
-            if (mapData.IsNull) return false;
-            MaterialInstance authoring = new (GCoord, mapData.material);
-            if (authoring.Authoring.OnRemoving(GCoord, caller))
-                return false;
-            caller?.eventCtrl.RaiseEvent(Core.Events.GameEvent.Entity_RemoveMaterial, caller.info.rtEntityId, authoring, mapData);
-            ReplacedItem = authoring.Authoring.OnRemoved(GCoord, mapData);
-
-            authoring = new (GCoord, newMaterial);
-            if (authoring.Authoring.OnPlacing(GCoord, caller)) {
-                //Return empty material (density & )
-                CPUMapManager.SetMap(new MapData { material = mapData.material }, GCoord);
-                return false;
-            }
-            mapData.material = newMaterial;
-            caller?.eventCtrl.RaiseEvent(Core.Events.GameEvent.Entity_PlaceMaterial, caller.info.rtEntityId, authoring, mapData);
-            authoring.Authoring.OnPlaced(GCoord, mapData);
-            CPUMapManager.SetMap(mapData, GCoord);
-            return true;
+            return edit.PrepareSingle(caller) && edit.Commit(caller, out ReplacedItem);
         }
 
         private static Catalogue<Item.Authoring> ItemInfo => Config.CURRENT.Generation.Items;
@@ -494,6 +456,93 @@ namespace Arterra.Data.Material
         public string RetrieveKey(int index) {
             if (index < 0 || index >= Names.value.Count) return null;
             return Names.value[index];
+        }
+    }
+
+    internal struct MaterialEdit {
+        public readonly int3 Coord;
+        public readonly MapData Current;
+        public MapData Desired;
+
+        public MaterialEdit(int3 coord, MapData current, MapData desired) {
+            Coord = coord;
+            Current = current;
+            Desired = desired;
+        }
+
+        private static Catalogue<MaterialData> Materials => Config.CURRENT.Generation.Materials.value.MaterialDictionary;
+        public readonly bool HasChanges => !Current.IsNull && !Desired.IsNull
+            && ((Current.data ^ Desired.data) & 0x7FFFFFFFu) != 0;
+
+        // A paint or replacement edit transfers the existing contents. A growing
+        // sub-iso sample acquires its material index when it crosses the surface.
+        private readonly bool ReplacesMaterial => Current.material != Desired.material
+            && (!Current.IsGaseous || Desired.density <= Current.density);
+
+        private readonly MapData Delta(bool removal) {
+            MapData from = removal ? Desired : Current;
+            MapData to = removal ? Current : Desired;
+            if (ReplacesMaterial) return to;
+            int solid = math.max(to.SolidDensity - from.SolidDensity, 0);
+            int liquid = math.max(to.LiquidDensity - from.LiquidDensity, 0);
+            return new MapData { material = to.material, viscosity = solid, density = solid + liquid };
+        }
+
+        public readonly MapData Removed => Delta(true);
+        public readonly MapData Placed => Delta(false);
+
+        public bool Prepare(Entity.Entity caller, out MaterialEditAction removal, out MaterialEditAction placement,
+            bool bypassRemoval = false) {
+            removal = MaterialEditAction.Allow;
+            placement = MaterialEditAction.Allow;
+            if (!HasChanges) return true;
+
+            if (!bypassRemoval && (ReplacesMaterial || Removed.density > 0))
+                removal = Materials.Retrieve(Current.material).OnRemoving(Coord, caller, Current, ref Desired);
+            if (removal == MaterialEditAction.Consume) return false;
+
+            if (HasChanges && (ReplacesMaterial || Placed.density > 0))
+                placement = Materials.Retrieve(Desired.material).OnPlacing(Coord, caller, Current, ref Desired);
+            return placement != MaterialEditAction.Consume;
+        }
+
+        public bool PrepareSingle(Entity.Entity caller) => Prepare(caller, out var removal, out var placement)
+            && removal != MaterialEditAction.ExcludeTarget && placement != MaterialEditAction.ExcludeTarget;
+
+        public readonly bool TryWrite() {
+            if (!HasChanges) return false;
+            MapData live = CPUMapManager.SampleMap(Coord);
+            return !live.IsNull && ((live.data ^ Current.data) & 0x7FFFFFFFu) == 0
+                && CPUMapManager.SetMap(Desired, Coord);
+        }
+
+        public readonly bool Commit(Entity.Entity caller, out Item.IItem drop) {
+            drop = null;
+            if (!TryWrite()) return false;
+            drop = NotifyCommitted(caller);
+            return true;
+        }
+
+        public readonly Item.IItem NotifyCommitted(Entity.Entity caller) {
+            Item.IItem drop = null;
+            MapData removed = Removed;
+            if (ReplacesMaterial || removed.density > 0) {
+                if (caller != null) {
+                    var source = new MaterialInstance(Coord, Current.material);
+                    caller.eventCtrl.RaiseEvent(Core.Events.GameEvent.Entity_RemoveMaterial, caller.info.rtEntityId, source, removed);
+                }
+                drop = Materials.Retrieve(Current.material).OnRemoved(Coord, Current, Desired);
+            }
+
+            MapData placed = Placed;
+            if (ReplacesMaterial || placed.density > 0) {
+                if (caller != null) {
+                    var source = new MaterialInstance(Coord, Desired.material);
+                    caller.eventCtrl.RaiseEvent(Core.Events.GameEvent.Entity_PlaceMaterial, caller.info.rtEntityId, source, placed);
+                }
+                Materials.Retrieve(Desired.material).OnPlaced(Coord, Current, Desired);
+            }
+            return drop;
         }
     }
 

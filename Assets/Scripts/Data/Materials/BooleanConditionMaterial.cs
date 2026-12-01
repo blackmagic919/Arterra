@@ -451,29 +451,9 @@ namespace Arterra.Data.Material {
                 newData.density = Mathf.Clamp(newData.viscosity + liquidDensity, 0, MapData.MaxDensity);
             }
 
-            MapData deltaC = cur; MapData deltaN = newData;
-            if (newData.material == cur.material) {
-                //If it's the same material, recalculate cur as the delta viscosity and density
-                deltaC.viscosity -= math.min(cur.SolidDensity, newData.SolidDensity);
-                deltaC.density = deltaC.viscosity + deltaC.LiquidDensity
-                    - math.min(cur.LiquidDensity, newData.LiquidDensity);
-
-                deltaN.viscosity = math.max(cur.viscosity, newData.viscosity) - cur.viscosity;
-                deltaN.density = deltaN.viscosity - cur.LiquidDensity
-                    + math.max(cur.LiquidDensity, newData.LiquidDensity);
-            }
-
-            if (matInfo.Retrieve(cur.material).OnRemoving(GCoord, null))
-                return;
-
-            if (matInfo.Retrieve(newData.material).OnPlacing(GCoord, null))
-                return;
-
-            Item.IItem drop = matInfo.Retrieve(cur.material).OnRemoved(GCoord, deltaC);
+            var edit = new MaterialEdit(GCoord, cur, newData);
+            if (!edit.PrepareSingle(null) || !edit.Commit(null, out Item.IItem drop)) return;
             if (DropItem) PlayerInventoriesBehavior.SpawnDrop(drop, GCoord);
-            matInfo.Retrieve(newData.material).OnPlaced(GCoord, deltaN);
-
-            CPUMapManager.SetMap(newData, GCoord);
         }
     }
 }

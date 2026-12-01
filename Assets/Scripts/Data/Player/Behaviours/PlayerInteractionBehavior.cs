@@ -252,15 +252,6 @@ namespace Arterra.Data.Entity.Behavior {
             );
         }
 
-        private bool RemoveSolidBareHand(int3 GCoord, float speed) {
-            MapData mapData = CPUMapManager.SampleMap(GCoord);
-            int material = mapData.material;
-            ToolTag tag = settings.DefaultTerraform;
-            if (matInfo.GetMostSpecificTag(TagRegistry.Tags.BareHand, material, out object prop))
-                tag = prop as ToolTag;
-            return HandleRemoveSolid(ref mapData, GCoord, speed * tag.TerraformSpeed, tag.GivesItem);
-        }
-
         private void PlaceTerrain(object source, object target, object context) {
             if (!PlayerHandler.active || !self.Is(out PlayerInventoriesBehavior inventories)) return;
             if (context is not int slot || (uint)slot >= inventories.Primary.Capacity) return;
@@ -286,15 +277,14 @@ namespace Arterra.Data.Entity.Behavior {
             if (!setting.IsSolid || !matInfo.Contains(setting.MaterialName)) return;
 
             self.eventCtrl.RaiseEvent(GameEvent.Action_PlaceTerrain, self.info.rtEntityId, null, hitPt);
-            Terraforming.Terraform(hitPt, TerraformRadius,
-                (GCoord, speed) => HandleAddSolidInternal(
-                    inventories.Selected,
-                    GCoord,
-                    speed * settings.DefaultTerraform.value.TerraformSpeed,
-                    out MapData _
-                ),
-                CallOnMapPlacing
-            );
+            IItem item = inventories.Selected;
+            int itemIndex = item.Index;
+            int remaining = PlacementBudget(inventories, itemIndex);
+            Terraforming.Terraform(hitPt, TerraformRadius, self,
+                (_, strength, current) => ProposeAddSolid(item, current,
+                    strength * settings.DefaultTerraform.value.TerraformSpeed, remaining),
+                edit => CommitPlacement(edit, inventories, itemIndex, solid: true),
+                edit => ReservePlacement(edit, solid: true, ref remaining));
         }
 
         private void RemoveTerrain(object source, object target, object context) {
@@ -306,8 +296,13 @@ namespace Arterra.Data.Entity.Behavior {
             }
 
             self.eventCtrl.RaiseEvent(GameEvent.Action_RemoveTerrain, self.info.rtEntityId, null, hitPt);
-            Terraforming.Terraform(hitPt, TerraformRadius, RemoveSolidBareHand,
-                GCoord => context is bool bypass && bypass ? false : CallOnMapRemoving(GCoord));
+
+            ToolTag GetTag(int material) => matInfo.GetMostSpecificTag(TagRegistry.Tags.BareHand, material, out object tag)
+                ? (ToolTag)tag : settings.DefaultTerraform.value;
+            Terraforming.Terraform(hitPt, TerraformRadius, self,
+                (_, strength, current) => ProposeRemoval(current, strength * GetTag(current.material).TerraformSpeed, solid: true),
+                edit => CommitRemoval(edit, solid: true, GetTag(edit.Current.material).GivesItem),
+                bypassRemoval: context is true);
         }
 
         private bool CanPlaceSolid(IItem selected, MapData pointInfo, out int matIndex, int materialOverride = -1) {
@@ -342,146 +337,115 @@ namespace Arterra.Data.Entity.Behavior {
             return true;
         }
 
-        public bool HandleAddSolidInternal(IItem matItem, int3 GCoord, float brushStrength, out MapData pointInfo, int materialOverride = -1) {
-            pointInfo = CPUMapManager.SampleMap(GCoord);
-            brushStrength *= self.DeltaTime;
-            if (brushStrength == 0) return false;
-            if (!CanPlaceSolid(matItem, pointInfo, out int selected, materialOverride)) return false;
+        internal MapData ProposeAddSolid(IItem item, MapData current, float strength, int available, int materialOverride = -1) {
+            if (current.IsNull || available <= 0 || !CanPlaceSolid(item, current, out int material, materialOverride))
+                return current;
+            int delta = math.min(available, CustomUtility.GetStaggeredDelta(current.SolidDensity, strength * self.DeltaTime));
+            if (delta == 0) return current;
 
-            int solidDensity = pointInfo.SolidDensity;
-            // If adding solid density, overflow into/replace existing liquid density.
-            int solidDelta = CustomUtility.GetStaggeredDelta(solidDensity, brushStrength);
-            if (!self.Is(out PlayerInventoriesBehavior inventories)) return false;
-            solidDelta = inventories.RemoveStackable(solidDelta, matItem.Index);
-            solidDelta = math.min(pointInfo.viscosity + solidDelta, 255) - pointInfo.viscosity;
+            MapData desired = current;
+            desired.density = math.min(current.density + delta, MapData.MaxDensity);
+            desired.viscosity = current.SolidDensity + delta;
+            if (desired.IsSolid) desired.material = material;
+            return desired;
+        }
 
-            // Remove previous liquid contribution before applying new solid delta.
-            MapData delta = pointInfo;
-            delta.viscosity = 0;
-            delta.density = solidDelta + pointInfo.density - math.min(pointInfo.density + solidDelta, 255);
+        internal MapData ProposeAddLiquid(IItem item, MapData current, float strength, int available) {
+            if (current.IsNull || available <= 0 || !CanPlaceLiquid(item, current, out int material)) return current;
+            int delta = math.min(available, CustomUtility.GetStaggeredDelta(current.density, strength * self.DeltaTime));
+            if (delta == 0) return current;
 
-            MaterialInstance authoring = new(GCoord, pointInfo.material);
-            if (delta.LiquidDensity != 0) {
-                if (authoring.Authoring.OnRemoving(GCoord, self))
-                    return false;
-                authoring.Authoring.OnRemoved(GCoord, delta);
-                pointInfo.density -= delta.density;
+            MapData desired = current;
+            desired.density += delta;
+            if (desired.IsLiquid) desired.material = material;
+            return desired;
+        }
+
+        internal MapData ProposeRemoval(MapData current, float strength, bool solid) {
+            if (current.IsNull || strength <= 0) return current;
+            int density = solid ? current.SolidDensity : current.LiquidDensity;
+            int delta = CustomUtility.GetStaggeredDelta(density, -strength * self.DeltaTime);
+            if (delta == 0) return current;
+
+            MapData desired = current;
+            if (solid) desired.viscosity -= delta;
+            desired.density -= delta;
+            return desired;
+        }
+
+        internal static int PlacementBudget(PlayerInventoriesBehavior inventories, int itemIndex) {
+            int available = 0;
+            foreach (IItem item in inventories.Primary.Info)
+                if (item?.Index == itemIndex) available += item.AmountRaw;
+            foreach (IItem item in inventories.Secondary.Info)
+                if (item?.Index == itemIndex) available += item.AmountRaw;
+            return available;
+        }
+
+        internal static int PlacementCost(in MaterialEdit edit, bool solid) => solid
+            ? math.max(0, edit.Desired.SolidDensity - edit.Current.SolidDensity)
+            : math.max(0, edit.Desired.LiquidDensity - edit.Current.LiquidDensity);
+
+        internal static bool ReservePlacement(in MaterialEdit edit, bool solid, ref int remaining) {
+            int cost = PlacementCost(edit, solid);
+            if (cost <= 0 || cost > remaining) return false;
+            remaining -= cost;
+            return true;
+        }
+
+        internal bool CommitPlacement(in MaterialEdit edit, PlayerInventoriesBehavior inventories, int itemIndex, bool solid) {
+            int cost = PlacementCost(edit, solid);
+            if (cost <= 0 || cost > PlacementBudget(inventories, itemIndex) || !edit.TryWrite()) return false;
+            while (cost > 0) {
+                int spent = inventories.RemoveStackable(cost, itemIndex);
+                if (spent == 0) break;
+                cost -= spent;
             }
-
-            delta.viscosity = solidDelta;
-            delta.density = solidDelta;
-            self.eventCtrl.RaiseEvent(GameEvent.Entity_PlaceMaterial, self.info.rtEntityId, authoring, delta);
-
-            // Add density before viscosity since viscosity can force density overflow.
-            pointInfo.density += delta.density;
-            pointInfo.viscosity += delta.viscosity;
-
-            if (pointInfo.viscosity >= CPUMapManager.IsoValue)
-                pointInfo.material = selected;
-            authoring.Authoring.OnPlaced(GCoord, delta);
-            CPUMapManager.SetMap(pointInfo, GCoord);
+            edit.NotifyCommitted(self);
             return true;
         }
 
-        public bool HandleAddLiquidInternal(IItem matItem, int3 GCoord, float brushStrength, out MapData pointInfo) {
-            pointInfo = CPUMapManager.SampleMap(GCoord);
-            brushStrength *= self.DeltaTime;
-            if (brushStrength == 0) return false;
-            if (!CanPlaceLiquid(matItem, pointInfo, out int selected)) return false;
-
-            int liquidDensity = pointInfo.LiquidDensity;
-            // Liquid placement never writes viscosity; it only affects density.
-            MapData delta = pointInfo;
-            delta.viscosity = 0;
-            delta.density = CustomUtility.GetStaggeredDelta(pointInfo.density, brushStrength);
-            if (!self.Is(out PlayerInventoriesBehavior inventories)) return false;
-            delta.density = inventories.RemoveStackable(delta.density, matItem.Index);
-
-            MaterialInstance authoring = new(GCoord, pointInfo.material);
-            self.eventCtrl.RaiseEvent(GameEvent.Entity_PlaceMaterial, self.info.rtEntityId, authoring, delta);
-
-            pointInfo.density += delta.density;
-            liquidDensity += delta.density;
-            if (liquidDensity >= CPUMapManager.IsoValue) pointInfo.material = selected;
-            authoring.Authoring.OnPlaced(GCoord, delta);
-            CPUMapManager.SetMap(pointInfo, GCoord);
+        internal bool CommitRemoval(in MaterialEdit edit, bool solid, bool obtainMat) {
+            if (!edit.Commit(self, out IItem drop)) return false;
+            if (drop != null && obtainMat && (solid ? edit.Current.IsSolid : edit.Current.IsLiquid)
+                && self.Is(out PlayerInventoriesBehavior inventories))
+                inventories.AddItem(drop);
             return true;
         }
 
-        public bool HandleRemoveSolidInternal(ref MapData pointInfo, int3 GCoord, float brushStrength, bool obtainMat = true) {
-            brushStrength *= self.DeltaTime;
-            if (brushStrength == 0) return false;
-
-            MapData delta = pointInfo;
-            int solidDensity = pointInfo.SolidDensity;
-            delta.density = CustomUtility.GetStaggeredDelta(solidDensity, -brushStrength);
-            delta.viscosity = delta.density;
-            MaterialInstance authoring = new(GCoord, pointInfo.material);
-            self.eventCtrl.RaiseEvent(GameEvent.Entity_RemoveMaterial, self.info.rtEntityId, authoring, delta);
-
-            pointInfo.viscosity -= delta.viscosity;
-            pointInfo.density -= delta.density;
-            IItem matItem = authoring.Authoring.OnRemoved(GCoord, delta);
-            if (solidDensity >= CPUMapManager.IsoValue && obtainMat) {
-                if (matItem == null) return false;
-                if (self.Is(out PlayerInventoriesBehavior inventories)) inventories.AddItem(matItem);
-            }
-
-            CPUMapManager.SetMap(pointInfo, GCoord);
+        public bool HandleAddSolid(IItem item, int3 coord, float strength, out MapData pointInfo, int materialOverride = -1) {
+            pointInfo = CPUMapManager.SampleMap(coord);
+            if (item == null || !self.Is(out PlayerInventoriesBehavior inventories)) return false;
+            int index = item.Index;
+            MapData desired = ProposeAddSolid(item, pointInfo, strength, PlacementBudget(inventories, index), materialOverride);
+            var edit = new MaterialEdit(coord, pointInfo, desired);
+            if (!edit.PrepareSingle(self) || !CommitPlacement(edit, inventories, index, solid: true)) return false;
+            pointInfo = edit.Desired;
             return true;
         }
 
-        public bool HandleRemoveLiquidInternal(ref MapData pointInfo, int3 GCoord, float brushStrength, bool obtainMat = true) {
-            brushStrength *= self.DeltaTime;
-            if (brushStrength == 0) return false;
-
-            MapData delta = pointInfo;
-            int liquidDensity = pointInfo.LiquidDensity;
-            delta.density = CustomUtility.GetStaggeredDelta(liquidDensity, -brushStrength);
-            delta.viscosity = 0;
-
-            MaterialInstance authoring = new(GCoord, pointInfo.material);
-            self.eventCtrl.RaiseEvent(Arterra.Core.Events.GameEvent.Entity_RemoveMaterial, self.info.rtEntityId, authoring, delta);
-
-            pointInfo.density -= delta.density;
-            IItem matItem = authoring.Authoring.OnRemoved(GCoord, delta);
-            if (liquidDensity >= CPUMapManager.IsoValue && obtainMat) {
-                if (matItem == null) return false;
-                if (self.Is(out PlayerInventoriesBehavior inventories)) inventories.AddItem(matItem);
-            }
-
-            CPUMapManager.SetMap(pointInfo, GCoord);
+        public bool HandleAddLiquid(IItem item, int3 coord, float strength, out MapData pointInfo) {
+            pointInfo = CPUMapManager.SampleMap(coord);
+            if (item == null || !self.Is(out PlayerInventoriesBehavior inventories)) return false;
+            int index = item.Index;
+            MapData desired = ProposeAddLiquid(item, pointInfo, strength, PlacementBudget(inventories, index));
+            var edit = new MaterialEdit(coord, pointInfo, desired);
+            if (!edit.PrepareSingle(self) || !CommitPlacement(edit, inventories, index, solid: false)) return false;
+            pointInfo = edit.Desired;
             return true;
         }
 
-        public bool CallOnMapPlacing(int3 GCoord) {
-            MapData map = CPUMapManager.SampleMap(GCoord);
-            if (map.IsNull) return true;
-            Catalogue<MaterialData> mat = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
-            return mat.Retrieve(map.material).OnPlacing(GCoord, self);
-        }
+        public bool HandleRemoveSolid(ref MapData pointInfo, int3 coord, float strength, bool obtainMat = true) =>
+            HandleRemoval(ref pointInfo, coord, strength, solid: true, obtainMat);
 
-        public bool CallOnMapRemoving(int3 GCoord) {
-            MapData map = CPUMapManager.SampleMap(GCoord);
-            if (map.IsNull) return true;
-            Catalogue<MaterialData> mat = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
-            return mat.Retrieve(map.material).OnRemoving(GCoord, self);
-        }
+        public bool HandleRemoveLiquid(ref MapData pointInfo, int3 coord, float strength, bool obtainMat = true) =>
+            HandleRemoval(ref pointInfo, coord, strength, solid: false, obtainMat);
 
-        public bool HandleAddSolid(IItem matItem, int3 GCoord, float brushStrength, out MapData pointInfo, int materialOverride = -1) {
-            return HandleAddSolidInternal(matItem, GCoord, brushStrength, out pointInfo, materialOverride);
-        }
-
-        public bool HandleAddLiquid(IItem matItem, int3 GCoord, float brushStrength, out MapData pointInfo) {
-            return HandleAddLiquidInternal(matItem, GCoord, brushStrength, out pointInfo);
-        }
-
-        public bool HandleRemoveSolid(ref MapData pointInfo, int3 GCoord, float brushStrength, bool obtainMat = true) {
-            return HandleRemoveSolidInternal(ref pointInfo, GCoord, brushStrength, obtainMat);
-        }
-
-        public bool HandleRemoveLiquid(ref MapData pointInfo, int3 GCoord, float brushStrength, bool obtainMat = true) {
-            return HandleRemoveLiquidInternal(ref pointInfo, GCoord, brushStrength, obtainMat);
+        private bool HandleRemoval(ref MapData pointInfo, int3 coord, float strength, bool solid, bool obtainMat) {
+            var edit = new MaterialEdit(coord, pointInfo, ProposeRemoval(pointInfo, strength, solid));
+            if (!edit.PrepareSingle(self) || !CommitRemoval(edit, solid, obtainMat)) return false;
+            pointInfo = edit.Desired;
+            return true;
         }
 
         private void EntityInteract(Entity target, IItem held) {

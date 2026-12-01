@@ -1,4 +1,7 @@
 using System;
+using System.Buffers;
+using System.Collections.Generic;
+using Arterra.Data.Material;
 using System.Collections.Concurrent;
 using Arterra.Core.Storage;
 using Unity.Mathematics;
@@ -424,44 +427,72 @@ namespace Arterra.Utils
             return c0 * (1 - td) + c1 * td;
         }
 
-        /// <summary> Provides a method for smooth terrain modification in an area around a point. Provides a callback
-        /// providing the mapData of a specific map entry to be modified and the amount to modify for a smooth
-        /// terraform. Specifically, in a circular region around <i>tPointGS</i> this amount falls off proportionate
-        /// to distance from the center. </summary>
-        /// <param name="tPointGS">The center in grid space of the circle that is terraformed</param>
-        /// <param name="terraformRadius">The radius in grid space of the circle that is terraformed</param>
-        /// <param name="handleTerraform">The callback that is given the map coordinate, how much to modify it, and
-        /// is responsible for modifying the terrian and returning whether or not it was modified </param>
-        /// <param name="handlePreTerraform">The optional callback that will be called for every map coordinate before
-        /// any calls to <i>handleTerraform</i> is ever made, returning whether or not to terminate the terraform operation. </param>
-        public static void Terraform(
-            float3 tPointGS,
-            int terraformRadius,
-            Func<int3, float, bool> handleTerraform,
-            Func<int3, bool> handlePreTerraform = null
+        private static readonly ConcurrentDictionary<int, int3[]> brushOffsets = new();
+
+        internal static void Terraform(
+            float3 hit, int radius, Data.Entity.Entity caller,
+            Func<int3, float, MapData, MapData> propose,
+            Action<MaterialEdit> commit,
+            Func<MaterialEdit, bool> accept = null,
+            bool bypassRemoval = false
         ) {
-            int3 tPointGSInt = (int3)math.round(tPointGS);
-
-            if (handlePreTerraform != null) {
-                bool terminated = false;
-                Utils.CustomUtility.OrderedLoop(terraformRadius, GCoord => {
-                    if (terminated) return;
-                    GCoord += tPointGSInt;
-                    int3 dR = GCoord - tPointGSInt;
-                    int sqrDistWS = dR.x * dR.x + dR.y * dR.y + dR.z * dR.z;
-                    float brushStrength = 1.0f - Mathf.InverseLerp(0, terraformRadius * terraformRadius + 1, sqrDistWS);
-                    terminated = handlePreTerraform.Invoke(GCoord);
-                });
-                if (terminated) return;
-            }
-
-            Utils.CustomUtility.OrderedLoop(terraformRadius, GCoord => {
-                GCoord += tPointGSInt;
-                int3 dR = GCoord - tPointGSInt;
-                int sqrDistWS = dR.x * dR.x + dR.y * dR.y + dR.z * dR.z;
-                float brushStrength = 1.0f - Mathf.InverseLerp(0, terraformRadius * terraformRadius + 1, sqrDistWS);
-                handleTerraform(GCoord, brushStrength);
+            if (radius < 0 || !Core.Network.NetworkManager.IsActingServer) return;
+            int3 origin = (int3)math.round(hit);
+            int3[] offsets = brushOffsets.GetOrAdd(radius, r => {
+                var list = new List<int3>();
+                CustomUtility.OrderedLoop(r, list.Add);
+                return list.ToArray();
             });
+
+            MaterialEdit[] rented = null;
+            Span<MaterialEdit> pending = offsets.Length <= 128
+                ? stackalloc MaterialEdit[offsets.Length]
+                : (rented = ArrayPool<MaterialEdit>.Shared.Rent(offsets.Length));
+            try {
+                int count = 0;
+                bool primary = true;
+                int targetMaterial = 0;
+                int placementMaterial = 0;
+                MaterialEditAction removalScope = MaterialEditAction.Allow;
+                MaterialEditAction placementScope = MaterialEditAction.Allow;
+
+                foreach (int3 offset in offsets) {
+                    int3 coord = origin + offset;
+                    MapData current = SampleMap(coord);
+                    if (current.IsNull) continue;
+                    float strength = 1f - Mathf.InverseLerp(0, radius * radius + 1, math.dot(offset, offset));
+                    var edit = new MaterialEdit(coord, current, propose(coord, strength, current));
+                    if (!edit.HasChanges) continue;
+
+                    int removalTarget = edit.Current.material;
+                    int placementTarget = edit.Desired.material;
+                    if (!primary && !InScope(removalTarget, placementTarget)) continue;
+                    if (!edit.Prepare(caller, out var removal, out var placement, bypassRemoval)) return;
+                    if (primary) {
+                        primary = false;
+                        targetMaterial = removalTarget;
+                        placementMaterial = placementTarget;
+                        removalScope = removal;
+                        placementScope = placement;
+                    }
+
+                    if (edit.HasChanges && InScope(removalTarget, placementTarget) && (accept == null || accept(edit)))
+                        pending[count++] = edit;
+                }
+
+                for (int i = 0; i < count; i++) commit(pending[i]);
+
+                bool InScope(int currentMaterial, int desiredMaterial) {
+                    bool sameMaterial = currentMaterial == targetMaterial;
+                    bool samePlacement = desiredMaterial == placementMaterial;
+                    return (removalScope != MaterialEditAction.TargetOnly || sameMaterial)
+                        && (removalScope != MaterialEditAction.ExcludeTarget || !sameMaterial)
+                        && (placementScope != MaterialEditAction.TargetOnly || samePlacement)
+                        && (placementScope != MaterialEditAction.ExcludeTarget || !samePlacement);
+                }
+            } finally {
+                if (rented != null) ArrayPool<MaterialEdit>.Shared.Return(rented);
+            }
         }
 
         /// <summary> Finds a singular location that can be validly terraformed, as determined by the <paramref name="canTerraform"/> callback. 

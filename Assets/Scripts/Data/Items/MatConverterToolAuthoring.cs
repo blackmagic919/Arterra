@@ -80,25 +80,26 @@ namespace Arterra.Data.Item
                 return;
             
 
-            bool ModifySolid(int3 GCoord, float speed) {
-                MapData mapData = CPUMapManager.SampleMap(GCoord);
-                int material = mapData.material;
-                if (!IMaterialConverting.CanConvert(mapData, GCoord, settings.ConverterTag, out ConverterToolTag tag))
-                    return false;
-                if (UnityEngine.Random.Range(0.0f, 1.0f) >= tag.TerraformSpeed)
-                    return false;
-                if (!MaterialData.SwapMaterial(GCoord, MatInfo.RetrieveIndex(tag.ConvertTarget), out IItem origItem))
-                    return false;
-                if (tag.GivesItem) PlayerInventoriesBehavior.SpawnDrop(origItem, GCoord);
-                durability -= tag.ToolDamage * (mapData.density / 255.0f);
-                return true;
+            MapData Propose(int3 coord, float _, MapData current) {
+                if (!IMaterialConverting.CanConvert(current, coord, settings.ConverterTag, out ConverterToolTag tag)
+                    || UnityEngine.Random.Range(0f, 1f) >= tag.TerraformSpeed) return current;
+                MapData desired = current;
+                desired.material = MatInfo.RetrieveIndex(tag.ConvertTarget);
+                return desired;
+            }
+
+            void Commit(MaterialEdit edit) {
+                if (!IMaterialConverting.CanConvert(edit.Current, edit.Coord, settings.ConverterTag, out ConverterToolTag tag)
+                    || !edit.Commit(null, out IItem drop)) return;
+                if (tag.GivesItem) PlayerInventoriesBehavior.SpawnDrop(drop, edit.Coord);
+                durability -= tag.ToolDamage * (edit.Current.density / 255f);
             }
 
             if (settings.OnUseAnim.Enabled && player is IEventControlled effectable)
                 effectable.RaiseEvent(GameEvent.Item_UseTool, this, ref settings.OnUseAnim.Value);
 
             var previousValue = durability;
-            Terraforming.Terraform(hitPt, settings.TerraformRadius, ModifySolid, interact.CallOnMapRemoving);
+            Terraforming.Terraform(hitPt, settings.TerraformRadius, player, Propose, Commit);
             UpdateDisplay();
 
             if (durability > 0) {
