@@ -82,9 +82,11 @@ public class Info
     [JsonIgnore]
     public IEnumerable<TerrainStructure> StructureSerial{
         get{
-            Catalogue<Structure.StructureData> reg = Config.CURRENT.Generation.Structures.value.StructureDictionary;
+            var generation = Config.CURRENT.Generation.Structures.value;
+            Catalogue<Structure.StructureData> reg = generation.StructureDictionary;
+            int gridSize = generation.EffectiveGridSize;
             return Structures.value.Select(x => Serialize(x.value, reg.RetrieveIndex(Names.value[x.value.Structure])))
-                .OrderBy(x => reg.Retrieve(x.Structure).settings.value.minimumLOD);
+                .OrderBy(x => reg.Retrieve(x.Structure).settings.value.GetMinimumLOD(gridSize));
         }
     }
 

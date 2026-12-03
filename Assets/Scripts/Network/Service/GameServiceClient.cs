@@ -6,8 +6,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Arterra.Core.Network.Authentication;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
-using Unity.Services.Authentication;
 
 namespace Arterra.Core.Network.Service {
     /// <summary>HTTP management only. Connection tickets are consumed by the UDP discovery protocol.</summary>
@@ -19,9 +19,7 @@ namespace Arterra.Core.Network.Service {
         };
 
         public string BaseUrl { get; }
-        private LoginResponse login;
-        internal Guid? UserId => login?.UserId;
-        private Task<LoginResponse> loggingIn;
+        internal Guid? UserId => ClientAuthentication.GetUserId(BaseUrl);
 
         public GameServiceClient(string baseUrl) {
             var uri = new Uri(baseUrl, UriKind.Absolute);
@@ -58,31 +56,18 @@ namespace Arterra.Core.Network.Service {
         public Task<PlayerProfile> GetPlayerProfileAsync(Guid userId, CancellationToken token) =>
             RequestAsync<PlayerProfile>(HttpMethod.Get, $"/users/{userId:D}/player-profile", null, true, token);
 
-        private async Task<LoginResponse> LoginAsync() {
-            if (login != null && login.ExpiresAt > DateTimeOffset.UtcNow.AddSeconds(30)) return login;
-            if (loggingIn != null && !loggingIn.IsCompleted) return await loggingIn;
-            loggingIn = ExchangeAsync();
-            return await loggingIn;
-        }
+        public Task<LoginProvider[]> GetLoginProvidersAsync(CancellationToken token) =>
+            RequestAsync<LoginProvider[]>(HttpMethod.Get, "/login/providers", null, false, token);
 
-        private async Task<LoginResponse> ExchangeAsync() {
-            await ClientAuthentication.EnsureSignedInAsync();
-            var result = await RequestAsync<LoginResponse>(HttpMethod.Post, "/login", new {
-                credential = new { unity = new { authenticationToken = AuthenticationService.Instance.AccessToken } }
-            }, false, CancellationToken.None);
-            if (result == null || result.UserId == Guid.Empty || string.IsNullOrEmpty(result.SessionToken))
-                throw new InvalidOperationException("Game service returned an invalid login.");
-
-            login = result;
-            return result;
-        }
+        internal Task<LoginResponse> ExchangeLoginAsync(object credential, CancellationToken token) =>
+            RequestAsync<LoginResponse>(HttpMethod.Post, "/login", new { credential }, false, token);
 
         private async Task<T> RequestAsync<T>(HttpMethod method, string path, object body,
             bool authenticated, CancellationToken token) {
             token.ThrowIfCancellationRequested();
             using var request = new HttpRequestMessage(method, BaseUrl + path);
             if (authenticated) {
-                var identity = await LoginAsync();
+                var identity = await ClientAuthentication.EnsureSignedInAsync(this, token);
                 token.ThrowIfCancellationRequested();
                 request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", identity.SessionToken);
             }
@@ -90,6 +75,13 @@ namespace Arterra.Core.Network.Service {
                 request.Content = new StringContent(JsonConvert.SerializeObject(body, Json), Encoding.UTF8, "application/json");
 
             using var response = await http.SendAsync(request, token);
+            if (path == "/login" && !response.IsSuccessStatusCode) {
+                string code = null;
+                try { code = JObject.Parse(await response.Content.ReadAsStringAsync()).Value<string>("error"); }
+                catch (JsonException) { }
+                if (code == null && response.StatusCode == System.Net.HttpStatusCode.Unauthorized) code = "invalid_grant";
+                throw ClientAuthentication.ProviderError(code, "login");
+            }
             await EnsureSuccessAsync(response);
             string json = await response.Content.ReadAsStringAsync();
             token.ThrowIfCancellationRequested();

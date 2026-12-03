@@ -10,7 +10,7 @@ const static int numChunkThreads = 64;
 //You can't seperate these values into different append buffers
 //because there is no way to gaurantee they're appended in same order
 struct structurePoint{
-    float3 position;
+    int3 position;
     uint LoD;
     //Padding to keep same stride as terrain checks
 };
@@ -36,7 +36,8 @@ float LoDFalloff;
 // Grid division rounds toward negative infinity, including left of the origin.
 int3 GridCell(int3 position)
 {
-    return position >> firstbithigh((uint)structureGridSize);
+    int3 negativeMask = position >> 31;
+    return (position - negativeMask) / structureGridSize + negativeMask;
 }
 
 uint3 CellCount(int3 lastCell, int lod)
@@ -62,8 +63,8 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     uint overlapOffset = id.x / cellCount;
     uint chunkOverlap = maxCells / cellCount + (cellIndex < maxCells % cellCount ? 1 : 0);
     int3 firstCell = lastCell - (int3)size + 1;
-    int3 cell = firstCell + int3(cellIndex % size.x,
-        (cellIndex / size.x) % size.y, cellIndex / (size.x * size.y));
+    int3 cellOffset = int3(cellIndex % size.x, (cellIndex / size.x) % size.y, cellIndex / (size.x * size.y));
+    int3 cell = firstCell + cellOffset;
 
     uint seed = Random(cell) ^ Random(lod);
     uint totalPoints = uint(
@@ -77,7 +78,9 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     uint appendInd = 0;
     InterlockedAdd(counter[bCOUNTER], numPoints, appendInd);
     for(uint i = 0; i < numPoints; i++){
-        float3 position = Random3(seed) * structureGridSize + (cell * structureGridSize - planOrigin);
+        // Quantize within the cell so neighboring tiles resolve the same world voxel.
+        int3 voxelOffset = int3(Random3(seed) * structureGridSize);
+        int3 position = cell * structureGridSize + voxelOffset - planOrigin;
 
         structurePoint newStructure;
         newStructure.position = position;

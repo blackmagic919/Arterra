@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Arterra.Configuration;
 
@@ -12,6 +13,17 @@ namespace Arterra.Core.Network.Service {
         public Guid UserId;
         public string SessionToken;
         public DateTimeOffset ExpiresAt;
+        public string DisplayName;
+        public string RefreshToken;
+    }
+
+    public sealed class LoginProvider {
+        public string Name;
+        public string ClientId;
+        public string AuthorizationEndpoint;
+        public string Scope;
+        public string CallbackHost;
+        public Dictionary<string, string> AuthorizationParameters;
     }
 
     public sealed class UploadTarget {

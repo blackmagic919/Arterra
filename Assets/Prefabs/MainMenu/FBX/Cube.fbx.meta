@@ -12,6 +12,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: MenuStainlessSteel
+    second: {fileID: 2100000, guid: b2414839cc4c74e6686f26b8d7c2556d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: MenuTextured
     second: {fileID: 2100000, guid: a2e72a6891ed4421ca9f6256e6c15e60, type: 2}
   - first:

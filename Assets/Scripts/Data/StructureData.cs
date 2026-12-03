@@ -184,7 +184,7 @@ public class StructureData : Category<StructureData>
         /// The minimum sampling LOD, derived from the largest side in sampling cells.
         /// An authored LOD may raise this minimum to reduce generation frequency.
         /// </summary>
-        public int minimumLOD => math.max((int)(config >> 8), (int)(math.cmax(GridSize) / Generation.StructureGridSize));
+        public int GetMinimumLOD(int structureGridSize) => (int)(math.cmax(GridSize) / (uint)structureGridSize);
     }
     /// <summary>
     /// The requirements that are tested against a map entry sampled by a <see cref="CheckPoint"/>. The

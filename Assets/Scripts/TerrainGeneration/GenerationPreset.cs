@@ -723,7 +723,9 @@ public static class GenerationPreset
                 CollapsedTagSpan[tagRange.Key] = new int2(start, end);
             }
 
-            List<StructureData> StructureDictionary = Config.CURRENT.Generation.Structures.value.StructureDictionary.Reg;
+            var generation = Config.CURRENT.Generation.Structures.value;
+            int gridSize = generation.EffectiveGridSize;
+            List<StructureData> StructureDictionary = generation.StructureDictionary.Reg;
             StructureData.Settings[] settings = new StructureData.Settings[StructureDictionary.Count];
             List<int2> matSets = new ();
             List<StructureData.PointInfo> map = new ();
@@ -736,7 +738,7 @@ public static class GenerationPreset
                 indexPrefixSum[2 * (i + 1)] = (uint)data.map.value.Count + indexPrefixSum[2*i]; //Density is same length as materials
                 indexPrefixSum[2 * (i + 1) + 1] = (uint)data.checks.value.Count + indexPrefixSum[2 * i + 1];
                 settings[i] = data.settings.value;
-                settings[i].config = (settings[i].config & 0xFFu) | ((uint)settings[i].minimumLOD << 8);
+                settings[i].config = (settings[i].config & 0xFFu) | ((uint)settings[i].GetMinimumLOD(gridSize) << 8);
                 settings[i].matSetStart =  matSets.Count();
 
                 foreach(string name in data.Names.value) {

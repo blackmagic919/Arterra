@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+## Added
+- Proper sign-in auth flows for Unity and Google
+- Side panel on Select Screen to clearly show supported modes
+
 ## Changed
 - Friction now is proportional to timeStep making it tickrate independent
 - Density falloff near the surface is sharper and produces much more consistent solid terrain near the surface
@@ -7,6 +11,7 @@
 
 ## Fixed
 - Accidental 0 recovery rate causing recovering inventories impossible
+- Structure Generation sometimes gets cut off
 
 ## [0.2.14] - 2026-11-29
 

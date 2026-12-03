@@ -200,19 +200,20 @@
     {
       "file": "Cube.fbx",
       "name": "Cube",
-      "vertices": 817,
-      "triangles": 1678,
+      "vertices": 4657,
+      "triangles": 9262,
       "materials": [
-        "MenuPBR"
+        "MenuPBR",
+        "MenuStainlessSteel"
       ],
       "boundsMin": [
-        -1.4944764375686646,
-        -7.4653825759887695,
+        -1.4944745302200317,
+        -7.465382099151611,
         -3.0688347816467285
       ],
       "boundsMax": [
-        1.4944764375686646,
-        7.4653825759887695,
+        1.4944783449172974,
+        13.398946762084961,
         11.209952354431152
       ]
     },
@@ -375,6 +376,25 @@
       "firstFrame": 1,
       "lastFrame": 73,
       "maximumMotionRadians": 0.06402905285358429
+    },
+    {
+      "file": "AccountSign.fbx",
+      "name": "AccountSign",
+      "vertices": 1661,
+      "triangles": 3344,
+      "materials": [
+        "MenuPBR"
+      ],
+      "boundsMin": [
+        -9.597809791564941,
+        -0.8389619588851929,
+        -7.29685115814209
+      ],
+      "boundsMax": [
+        9.597809791564941,
+        0.8389619588851929,
+        7.29685115814209
+      ]
     }
   ],
   "textured": [
@@ -547,7 +567,7 @@
   },
   "environmentStrength": 1.0,
   "windBytes": 576016,
-  "totalVertices": 2153343,
-  "totalTriangles": 2194885,
+  "totalVertices": 2158844,
+  "totalTriangles": 2205813,
   "windGeometryOverheadBytes": 492080
 }

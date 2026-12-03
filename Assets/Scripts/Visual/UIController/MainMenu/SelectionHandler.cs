@@ -17,6 +17,8 @@ public class SelectionHandler : MonoBehaviour
     [SerializeField] private CanvasGroup panel;
     [SerializeField] private ScrollRect selectionsScroll;
     [SerializeField] private TextMeshProUGUI title;
+    [SerializeField] private Button addWorldButton;
+    [SerializeField] private TextMeshProUGUI placeholderName;
     private static SelectionHandler instance;
     private static RectTransform infoContent;
     private static Sprite DefaultChunkIcon;
@@ -25,6 +27,9 @@ public class SelectionHandler : MonoBehaviour
     private static CancellationTokenSource previewLoads;
     private static readonly List<Sprite> previewSprites = new();
     private static bool active = false;
+    private bool prepareHome;
+    private bool hasDisplay;
+    private int lifecycleVersion;
 
     static readonly Dictionary<GalaxyType, string> GalaxyTitles = new Dictionary<GalaxyType, string>{
         {GalaxyType.Local, "Private Worlds"},
@@ -39,6 +44,8 @@ public class SelectionHandler : MonoBehaviour
         if (!panel) panel = GetComponent<CanvasGroup>();
         if (!selectionsScroll) selectionsScroll = GetComponentInChildren<ScrollRect>(true);
         if (!title) title = transform.Find("Title")?.GetComponent<TextMeshProUGUI>();
+        if (!addWorldButton) addWorldButton = transform.Find("Add")?.GetComponent<Button>();
+        if (!placeholderName) placeholderName = transform.Find("Placeholder")?.GetComponent<TextMeshProUGUI>();
     }
 
     private void OnEnable() {
@@ -50,6 +57,9 @@ public class SelectionHandler : MonoBehaviour
             return;
         }
         HaltPendingTasks();
+        lifecycleVersion++;
+        prepareHome = true;
+        hasDisplay = false;
         instance = this;
         infoContent = selectionsScroll.content;
         TitleButton = title;
@@ -60,29 +70,72 @@ public class SelectionHandler : MonoBehaviour
 
 
     private void OnDisable() {
-        ReleaseSelectionInfo();
-        active = false;
-        HaltPendingTasks();
+        prepareHome = false;
+        Release();
         if (instance == this) instance = null;
+    }
+
+    private async void LateUpdate() {
+        if (!prepareHome) return;
+        prepareHome = false;
+        if (await PrepareDisplayAsync(preserveExisting: true) && !MenuHandler.IsTransitioning)
+            OnCameraArrived(MenuHandler.CurrentView);
+    }
+
+    public static async Task<bool> PrepareDisplayAsync(bool preserveExisting = false) {
+        var owner = instance;
+        if (!owner) return false;
+        int version = owner.lifecycleVersion;
+        try { await World.EnsureInitializedAsync(); }
+        catch (Exception exception) { Debug.LogException(exception); return false; }
+        if (!owner || owner != instance || !owner.isActiveAndEnabled || version != owner.lifecycleVersion) return false;
+        if (!preserveExisting || !owner.hasDisplay) CreateSelections();
+        MenuHandler.SetVisible(owner.panel, true);
+        SetInput(false);
+        return true;
     }
 
     private static void CreateSelections(){
         ReleaseSelectionInfo();
+        TitleButton.text = GalaxyTitles[GALAXY_TYPE];
         previewLoads = new CancellationTokenSource();
         foreach(WorldMeta meta in WORLD_SELECTION) 
             CreateWorldSelection(meta, infoContent);
+        SetPlaceholders();
+        instance.hasDisplay = true;
+    }
+
+    private static void SetPlaceholders() {
+        if (instance.addWorldButton != null)
+            instance.addWorldButton.interactable = GALAXY_TYPE == GalaxyType.Local;
+        if (instance.placeholderName == null) return;
+        if (WORLD_SELECTION == null || WORLD_SELECTION.Count == 0) {
+            instance.placeholderName.gameObject.SetActive(true);
+            switch (GALAXY_TYPE) {
+                case GalaxyType.Local:
+                    instance.placeholderName.text = "Add A New World By Clicking '+' to begin playing";
+                    break;
+                case GalaxyType.DirectWAN:
+                    instance.placeholderName.text = "Nobody is hosting a game in your area, To host a session, create a private world and enable multiplayer under gamemodes";
+                    break;
+                case GalaxyType.DedicatedServer:
+                    instance.placeholderName.text = "IP based hosting of Arterra is not currently supported,";
+                    break;
+            }
+        }
+        else instance.placeholderName.gameObject.SetActive(false);
     }
 
     public static async void Activate(Action callback = null){
         if(active || MenuHandler.IsTransitioning) return;
         active = true;
         var owner = instance;
-        try { await World.EnsureInitializedAsync(); }
-        catch (Exception exception) { active = false; Debug.LogException(exception); MenuHandler.Activate(); return; }
+        if (!await PrepareDisplayAsync(preserveExisting: true)) {
+            active = false;
+            MenuHandler.Activate();
+            return;
+        }
         if (!active || !owner || owner != instance) return;
-        TitleButton.text = GalaxyTitles[GALAXY_TYPE];
-        CreateSelections();
-        MenuHandler.SetVisible(owner.panel, true);
         MenuHandler.Focus(MenuHandler.MenuView.Selection, owner.panel, callback);
     }
     public static void SetInput(bool enabled) {
@@ -90,9 +143,19 @@ public class SelectionHandler : MonoBehaviour
     }
 
     public static void OnCameraArrived(MenuHandler.MenuView view) {
-        if (view == MenuHandler.MenuView.Selection) { SetInput(true); return; }
+        if (view == MenuHandler.MenuView.Options) { Release(); return; }
+        active = view == MenuHandler.MenuView.Selection;
+        if (instance && instance.hasDisplay) MenuHandler.SetVisible(instance.panel, true);
+        SetInput(active);
+    }
+
+    public static void Release() {
         active = false;
-        if (instance) MenuHandler.SetVisible(instance.panel, false);
+        HaltPendingTasks();
+        if (instance) {
+            instance.lifecycleVersion++;
+            MenuHandler.SetVisible(instance.panel, false);
+        }
         ReleaseSelectionInfo();
     }
 
@@ -107,24 +170,27 @@ public class SelectionHandler : MonoBehaviour
         if(!active || MenuHandler.IsTransitioning) return;
 
         cancel = new CancellationTokenSource();
-        if (WORLD_SELECTION.Count == 0) 
+        if (WORLD_SELECTION.Count == 0) {
             await LoadGalaxy(GalaxyType.Local, cancel.Token);
+            CreateSelections();
+        }
 
         HaltPendingTasks();
         Deactivate(() => MenuHandler.Activate()); 
     }
 
     // Unity UI event entry point; await resumes on Unity's main thread.
-    public static async void SwitchGalaxy() {
+    public static void SwitchGalaxy() => SwitchGalaxy(NextGalaxy(GALAXY_TYPE));
+
+    public static async void SwitchGalaxy(GalaxyType galaxy) {
         if (!active || MenuHandler.IsTransitioning) return;
         HaltPendingTasks();
         var request = new CancellationTokenSource();
         cancel = request;
         try {
-            await LoadGalaxy(NextGalaxy(GALAXY_TYPE), request.Token);
+            await LoadGalaxy(galaxy, request.Token);
             request.Token.ThrowIfCancellationRequested();
             if (!active || cancel != request) return;
-            TitleButton.text = GalaxyTitles[GALAXY_TYPE];
             CreateSelections();
         } catch (OperationCanceledException) when (request.IsCancellationRequested) {
             // A newer request or menu closure superseded this load.
@@ -137,6 +203,7 @@ public class SelectionHandler : MonoBehaviour
     }
 
     private static void ReleaseSelectionInfo(){
+        if (instance) instance.hasDisplay = false;
         CancelPreviewLoads();
         foreach (var sprite in previewSprites) {
             Destroy(sprite.texture);
@@ -154,6 +221,7 @@ public class SelectionHandler : MonoBehaviour
         if (!active || MenuHandler.IsTransitioning) return;
         CreateWorld();
         CreateSelections();
+        SetPlaceholders();
     }
 
     public static void DeleteSelected(){

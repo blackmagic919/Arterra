@@ -74,7 +74,7 @@ public class Creator
         int3 sampleMax = regionMax ?? (offset + chunkSize * skip);
         SampleStructureLoD(Config.CURRENT.Generation.Structures.value.maxLoD,
             sampleMin - skip / 2, sampleMax + skip / 2, offset);
-        IdentifyStructures((float3)offset, IsoLevel);
+        IdentifyStructures(offset, IsoLevel);
 
         this.StructureDataIndex = gpuContext.Memory.AllocateMemory(
             gpuContext.Work.Scratch,
@@ -144,17 +144,14 @@ public class Creator
         structureSizeCounter = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureSizeCounter");
     }
 
-    private const int StructureGridSize = Generation.StructureGridSize;
-    // Keep the serialized density in units of the original 64-cubed reference volume.
-    private const float SamplingCellsPerReferenceVolume = 64f;
 
-    private static int CalculateMaxStructurePoints(int maxLoD, int chunkSize, int depth,
+    private static int CalculateMaxStructurePoints(int gridSize, int maxLoD, int chunkSize, int depth,
         float checksPerCell, float falloff) {
         int total = 0;
         int skip = 1 << depth;
         for (int lod = 0; lod <= maxLoD; lod++) {
-            int span = checked(chunkSize * skip + 2 * (skip / 2) + (lod + 1) * StructureGridSize - 1);
-            int axis = (span + StructureGridSize - 1) / StructureGridSize + 1;
+            int span = checked(chunkSize * skip + 2 * (skip / 2) + (lod + 1) * gridSize - 1);
+            int axis = checked((span + gridSize - 1) / gridSize + 1);
             int points = Mathf.CeilToInt(checksPerCell * Mathf.Pow(falloff, -lod));
             total = checked(total + axis * axis * axis * points);
         }
@@ -171,8 +168,9 @@ public class Creator
         GraphicsResourceContext gpuContext = Graphics(graphicsContext);
         Generation structures = Config.CURRENT.Generation.Structures.value;
         Configuration.Quality.Terrain rSettings = Config.CURRENT.Quality.Terrain.value;
-        float checksPerCell = structures.StructureChecksPerChunk / SamplingCellsPerReferenceVolume;
-        int maxStructurePoints = CalculateMaxStructurePoints(structures.maxLoD,
+        int gridSize = structures.EffectiveGridSize;
+        float checksPerCell = structures.StructureChecksPerChunk;
+        int maxStructurePoints = CalculateMaxStructurePoints(gridSize, structures.maxLoD,
             rSettings.mapChunkSize, rSettings.MaxStructureDepth, checksPerCell, structures.LoDFalloff);
         int systemCapacity = Jigsaw.Generator.MaxStructuresForDepth(rSettings.mapChunkSize, rSettings.MaxStructureDepth);
         int maxChecks = 0;
@@ -183,7 +181,7 @@ public class Creator
             throw new System.InvalidOperationException("Structure planning exceeds generation scratch capacity.");
 
         gpuContext.SetInt(StructureLoDSampler, "maxLOD", structures.maxLoD);
-        gpuContext.SetInt(StructureLoDSampler, "structureGridSize", StructureGridSize);
+        gpuContext.SetInt(StructureLoDSampler, "structureGridSize", gridSize);
         gpuContext.SetFloat(StructureLoDSampler, "numPoints0", checksPerCell);
         gpuContext.SetFloat(StructureLoDSampler, "LoDFalloff", structures.LoDFalloff);
         gpuContext.SetBuffer(StructureLoDSampler, 0, "structures", gpuContext.Work.Scratch);
@@ -261,8 +259,9 @@ public class Creator
     /// <summary>Samples the fixed structure grid over inclusive grid-space bounds.</summary>
     public void SampleStructureLoD(int maxLoD, int3 gridMin, int3 gridMax, int3 planOrigin) {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
-        int reach = (maxLoD + 1) * StructureGridSize - 1;
-        int3 size = GridCell(gridMax) - GridCell(gridMin - reach) + 1;
+        int gridSize = Config.CURRENT.Generation.Structures.value.EffectiveGridSize;
+        int reach = (maxLoD + 1) * gridSize - 1;
+        int3 size = GridCell(gridMax, gridSize) - GridCell(gridMin - reach, gridSize) + 1;
         int numCells = checked(size.x * size.y * size.z);
 
         gpuContext.SetInts(StructureLoDSampler, "gridMin", gridMin.x, gridMin.y, gridMin.z);
@@ -275,9 +274,10 @@ public class Creator
         gpuContext.Dispatch(StructureLoDSampler, 0, numThreadsChunk, numThreadsLoD, 1);
     }
 
-    private static int3 GridCell(int3 position) {
-        int3 remainder = ((position % StructureGridSize) + StructureGridSize) % StructureGridSize;
-        return (position - remainder) / StructureGridSize;
+    private static int3 GridCell(int3 position, int gridSize) {
+        // Convert truncating division to floor division for negative coordinates.
+        int3 negativeMask = position >> 31;
+        return (position - negativeMask) / gridSize + negativeMask;
     }
 
     /// <summary> Assigns structures to each position given by <see cref="SampleStructureLoD(int, int3, int3, int3)"/> based on
@@ -285,13 +285,14 @@ public class Creator
     /// second step </see> of structure generation and allows for varied and localized structure generation. </summary>
     /// <param name="offset">The offset in grid space of the origin of the chunk</param>
     /// <param name="IsoLevel">The density of the surface of the terrain. See <see cref="Configuration.Quality.Terrain.IsoLevel"/> for more info.</param>
-    public void IdentifyStructures(Vector3 offset, float IsoLevel)
+    public void IdentifyStructures(int3 offset, float IsoLevel)
     {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
         ComputeBuffer args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.sampleCounter);
 
         gpuContext.SetFloat(StructureIdentifier, ShaderIDProps.IsoLevel, IsoLevel);
-        gpuContext.Work.SetSampleData(StructureIdentifier, offset, 1);
+        gpuContext.SetInts(StructureIdentifier, "planOrigin", offset.x, offset.y, offset.z);
+        gpuContext.Work.SetSampleData(StructureIdentifier, (float3)offset, 1);
 
         int kernel = StructureIdentifier.FindKernel("Identify");
         gpuContext.DispatchIndirect(StructureIdentifier, kernel, args);//byte offset
@@ -408,14 +409,14 @@ public class Creator
     /// <remarks>The locations specified within this structure is relative to the size of the objects that will be occupying
     /// them and not based off a universal atomic unit. </remarks>
     public struct StructureOffsets : BufferOffsets{
-        /// <summary> The location storing the amount of concrete structures after pruning non-intersecting structures, provided by <see cref="IdentifyStructures(Vector3, float)"/>. </summary>
+        /// <summary> The location storing the amount of concrete structures after pruning non-intersecting structures, provided by <see cref="IdentifyStructures(int3, float)"/>. </summary>
         public int structureCounter;
         /// <summary> The location storing the amount of raw structure origins generated by <see cref="SampleStructureLoD(int, int3, int3, int3)"/>. </summary>
         public int sampleCounter;
-        /// <summary> The location storing the total amount of checks of all structures within the chunk, used in <see cref="IdentifyStructures(Vector3, float)"/>.
+        /// <summary> The location storing the total amount of checks of all structures within the chunk, used in <see cref="IdentifyStructures(int3, float)"/>.
         /// See <see cref="Configuration.Generation.Structure.StructureData.CheckPoint"/> for more info. </summary>
         public int checkCounter;
-        /// <summary> The location storing the amount of structures after pruning all invalid checks, provided by <see cref="IdentifyStructures(Vector3, float)"/>. </summary>
+        /// <summary> The location storing the amount of structures after pruning all invalid checks, provided by <see cref="IdentifyStructures(int3, float)"/>. </summary>
         public int prunedCounter;
         /// <summary> The location storing the amount of enhanced structures aftr pruning </summary>
         public int ehStctCounter;
@@ -423,13 +424,13 @@ public class Creator
         public int mStructCounter;
         /// <summary>The location of a temporary multipurpose counter.</summary>
         public int tempCounter;
-        /// <summary> The location of the pruned structures, the structures that will actually be generated, provided by <see cref="IdentifyStructures(Vector3, float)"/>.</summary>
+        /// <summary> The location of the pruned structures, the structures that will actually be generated, provided by <see cref="IdentifyStructures(int3, float)"/>.</summary>
         public int prunedStart;
         /// <summary> The location of the raw structure origins provided by <see cref="SampleStructureLoD(int, int3, int3, int3)"/>. </summary>
         public int sampleStart;
-        /// <summary> The location of the structure generation information provided by <see cref="IdentifyStructures(Vector3, float)"/>. </summary>
+        /// <summary> The location of the structure generation information provided by <see cref="IdentifyStructures(int3, float)"/>. </summary>
         public int structureStart;
-        /// <summary> The location of the checks of all structures within the chunk, used in <see cref="IdentifyStructures(Vector3, float)"/>. </summary>
+        /// <summary> The location of the checks of all structures within the chunk, used in <see cref="IdentifyStructures(int3, float)"/>. </summary>
         public int checkStart;
         private int offsetStart; private int offsetEnd;
         /// <summary> The start of the buffer region that is used by the structure generator.

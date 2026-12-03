@@ -113,6 +113,7 @@ namespace Arterra.GamePlay.UI {
             SetInput(panel, false);
             OptionsHandler.SetInput(false);
             SelectionHandler.SetInput(false);
+            AccountHandler.SetInput(false);
             cameraTransition = StartCoroutine(MoveCamera(clip, reverse, group, callback));
         }
 
@@ -138,6 +139,7 @@ namespace Arterra.GamePlay.UI {
             SetInput(panel, view == MenuView.Main);
             OptionsHandler.OnCameraArrived(view);
             SelectionHandler.OnCameraArrived(view);
+            AccountHandler.SetInput(view == MenuView.Selection);
         }
 
         public static void EnterWorld(Action callback = null) {
@@ -145,7 +147,7 @@ namespace Arterra.GamePlay.UI {
             instance.StartCameraAction(instance.enterWorld, false, null, () => {
                 SetVisible(instance.panel, false);
                 OptionsHandler.Release();
-                SelectionHandler.OnCameraArrived(MenuView.Main);
+                SelectionHandler.Release();
                 callback?.Invoke();
             });
         }
@@ -154,6 +156,7 @@ namespace Arterra.GamePlay.UI {
             if (!instance || IsTransitioning) return;
             var owner = instance;
             await OptionsHandler.PrepareDisplayAsync(preserveExisting: true);
+            await SelectionHandler.PrepareDisplayAsync(preserveExisting: true);
             if (!owner || owner != instance) return;
             active = true;
             SetVisible(owner.panel, true);

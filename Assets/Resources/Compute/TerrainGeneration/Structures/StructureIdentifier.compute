@@ -23,7 +23,7 @@ struct biomeStructure{
 };
 
 struct structInfo{
-    float3 position;
+    int3 position;
     uint LoD; 
 };
 
@@ -77,6 +77,7 @@ uint bCOUNT_check;
 uint bCOUNT_struct;
 uint bCOUNT_prune;
 uint bCOUNT_ehStct;
+int3 planOrigin;
 
 inline bool HadRandYRot(uint config) { return (config & 0x1) != 0; }
 inline bool HadRandXRot(uint config) { return (config & 0x2) != 0; }
@@ -148,9 +149,9 @@ void Identify (uint3 id : SV_DispatchThreadID)
 //IDENTIFY STRUCTURE
     int structBiome = SampleBiome(structPlan.position);
 
-    //This is what makes this function deterministic, pointCoord is same no matter which chunk samples the poin
-    float3 pointCoord = structPlan.position + sOffset; 
-    uint seedStruct = Random(pointCoord); 
+    // Hash the same world voxel in every planning tile.
+    int3 pointCoord = structPlan.position + planOrigin;
+    uint seedStruct = Random(pointCoord);
     int structureIndex = determineStructure(structPlan.LoD, structBiome, RandomFloat(seedStruct));
 
     //No structure found
