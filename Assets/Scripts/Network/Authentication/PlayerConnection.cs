@@ -17,23 +17,38 @@ namespace Arterra.Core.Network.Authentication {
     public sealed class PlayerConnection : ITransportEventListener {
         private static readonly Guid Reference = new("2ff008b2-eccf-46b8-b02b-7d43f266177b");
         private const ushort Begin = 1, Accepted = 4, Rejected = 5, Ready = 6, Respawn = 7;
+        internal const int HostJoinIndex = 1;
 
         private static readonly PlayerConnection instance = new();
-        private readonly Dictionary<NetPeer, AccountId> accounts = new();
+        private readonly Dictionary<NetPeer, (AccountId Account, int JoinIndex)> admissions = new();
         private readonly Dictionary<NetPeer, NetworkSource> sources = new();
 
         private readonly HashSet<NetPeer> respawning = new();
+        private int lastJoinIndex = HostJoinIndex;
         private static string initialPlayerJson;
 
-        public static bool TryGetAccount(NetPeer peer, out AccountId account) => instance.accounts.TryGetValue(peer, out account);
+        public static bool TryGetAccount(NetPeer peer, out AccountId account) {
+            bool admitted = instance.admissions.TryGetValue(peer, out var admission);
+            account = admission.Account;
+            return admitted;
+        }
+
+        internal static int GetJoinIndex(NetPeer peer) =>
+            instance.admissions.TryGetValue(peer, out var admission) ? admission.JoinIndex : 0;
+
+        internal static void PublishHostJoinIndex() {
+            if (PlayerHandler.data is { active: true } player && player.Is(out PlayerIdentityBehavior identity))
+                identity.SetJoinIndex(HostJoinIndex);
+        }
 
         public static void Initialize() {
             var transport = TransportManager.Instance;
             transport.PeerDisconnected -= instance.Disconnected;
             transport.Stopped -= instance.Stopped;
-            instance.accounts.Clear();
+            instance.admissions.Clear();
             instance.sources.Clear();
             instance.respawning.Clear();
+            instance.lastJoinIndex = HostJoinIndex;
             initialPlayerJson = null;
 
             transport.Register(Reference, instance);
@@ -73,7 +88,7 @@ namespace Arterra.Core.Network.Authentication {
             if (message.EventId == Begin) SpawnAsync(message);
             else if (message.EventId == Respawn) RespawnAsync(message);
             else if (message.EventId == Ready) {
-                if (message.Payload.Length != 16 || !accounts.ContainsKey(message.Peer)
+                if (message.Payload.Length != 16 || !admissions.ContainsKey(message.Peer)
                     || PlayerHandler.GetPlayerId(message.Peer) != new Guid(message.Payload)) Reject(message);
             }
             else Reject(message);
@@ -82,17 +97,17 @@ namespace Arterra.Core.Network.Authentication {
         private async void SpawnAsync(TransportEvent message) {
             var transport = TransportManager.Instance;
             uint session = transport.SessionVersion;
-            if (!transport.TryGetUser(message.Peer, out var userId) || accounts.ContainsKey(message.Peer)) {
+            if (!transport.TryGetUser(message.Peer, out var userId) || admissions.ContainsKey(message.Peer)) {
                 Reject(message);
                 return;
             }
 
             var account = new AccountId("Arterra", NetworkManager.Service.BaseUrl + "/" + userId.ToString("D"));
-            if (accounts.Values.Contains(account) || userId == NetworkManager.Service.UserId) {
+            if (admissions.Values.Any(admission => admission.Account.Equals(account)) || userId == NetworkManager.Service.UserId) {
                 Reject(message);
                 return;
             }
-            accounts.Add(message.Peer, account);
+            admissions.Add(message.Peer, (account, ++lastJoinIndex));
 
             try {
                 var spawned = new TaskCompletionSource<BehaviorEntity.Animal>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -122,13 +137,13 @@ namespace Arterra.Core.Network.Authentication {
             }
 
             bool Current() => transport.IsRunning && transport.SessionVersion == session
-                && accounts.ContainsKey(message.Peer);
+                && admissions.ContainsKey(message.Peer);
         }
 
         private async void RespawnAsync(TransportEvent message) {
             var transport = TransportManager.Instance;
             uint session = transport.SessionVersion;
-            if (!accounts.ContainsKey(message.Peer) || message.Payload.Length != 16
+            if (!admissions.ContainsKey(message.Peer) || message.Payload.Length != 16
                 || PlayerHandler.GetPlayerId(message.Peer) != new Guid(message.Payload)
                 || !PlayerHandler.Players.TryGetValue(message.Peer, out var previous)
                 || !previous.Is(out VitalityBehavior vitality) || !vitality.IsDead
@@ -158,7 +173,7 @@ namespace Arterra.Core.Network.Authentication {
             } finally { respawning.Remove(message.Peer); }
 
             bool Current() => transport.IsRunning && transport.SessionVersion == session
-                && accounts.ContainsKey(message.Peer);
+                && admissions.ContainsKey(message.Peer);
         }
 
         private static void Reject(TransportEvent message) {
@@ -170,13 +185,13 @@ namespace Arterra.Core.Network.Authentication {
             respawning.Remove(peer);
             if (sources.Remove(peer, out var source)) source.Dispose();
 
-            if (!accounts.Remove(peer, out var account)) return;
+            if (!admissions.Remove(peer, out var admission)) return;
 
-            PlayerHandler.RemovePeer(peer, account);
+            PlayerHandler.RemovePeer(peer, admission.Account);
         }
 
         public static void DisconnectPlayers() {
-            foreach (var peer in instance.accounts.Keys.ToArray())
+            foreach (var peer in instance.admissions.Keys.ToArray())
                 TransportManager.Instance.Disconnect(peer);
         }
 
@@ -184,7 +199,8 @@ namespace Arterra.Core.Network.Authentication {
             if (ChunkGenerationDriver.Local?.Source is ClientSource source) source.Dispose();
             initialPlayerJson = null;
 
-            foreach (var peer in accounts.Keys.ToArray()) {
+            lastJoinIndex = HostJoinIndex;
+            foreach (var peer in admissions.Keys.ToArray()) {
                 try { Disconnected(peer); }
                 catch (Exception exception) { Debug.LogException(exception); }
             }

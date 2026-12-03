@@ -3,6 +3,8 @@
 ## Added
 - Proper sign-in auth flows for Unity and Google
 - Side panel on Select Screen to clearly show supported modes
+- Reload button on multiplayer select screen
+- Guest Ids for non-named players
 
 ## Changed
 - Friction now is proportional to timeStep making it tickrate independent

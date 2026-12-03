@@ -17,7 +17,8 @@ public class SelectionHandler : MonoBehaviour
     [SerializeField] private CanvasGroup panel;
     [SerializeField] private ScrollRect selectionsScroll;
     [SerializeField] private TextMeshProUGUI title;
-    [SerializeField] private Button addWorldButton;
+    [SerializeField] private GameObject addWorldButton;
+    [SerializeField] private GameObject reloadGalaxyButton;
     [SerializeField] private TextMeshProUGUI placeholderName;
     private static SelectionHandler instance;
     private static RectTransform infoContent;
@@ -44,7 +45,8 @@ public class SelectionHandler : MonoBehaviour
         if (!panel) panel = GetComponent<CanvasGroup>();
         if (!selectionsScroll) selectionsScroll = GetComponentInChildren<ScrollRect>(true);
         if (!title) title = transform.Find("Title")?.GetComponent<TextMeshProUGUI>();
-        if (!addWorldButton) addWorldButton = transform.Find("Add")?.GetComponent<Button>();
+        if (!addWorldButton) addWorldButton = transform.Find("Add")?.gameObject;
+        if (!reloadGalaxyButton) reloadGalaxyButton = transform.Find("Reload")?.gameObject;
         if (!placeholderName) placeholderName = transform.Find("Placeholder")?.GetComponent<TextMeshProUGUI>();
     }
 
@@ -107,7 +109,9 @@ public class SelectionHandler : MonoBehaviour
 
     private static void SetPlaceholders() {
         if (instance.addWorldButton != null)
-            instance.addWorldButton.interactable = GALAXY_TYPE == GalaxyType.Local;
+            instance.addWorldButton.SetActive(GALAXY_TYPE == GalaxyType.Local);
+        if (instance.reloadGalaxyButton != null)
+            instance.reloadGalaxyButton.SetActive(GALAXY_TYPE == GalaxyType.DirectWAN);
         if (instance.placeholderName == null) return;
         if (WORLD_SELECTION == null || WORLD_SELECTION.Count == 0) {
             instance.placeholderName.gameObject.SetActive(true);
@@ -166,27 +170,44 @@ public class SelectionHandler : MonoBehaviour
         callback?.Invoke();
     }
 
-    public static async void Return() { 
-        if(!active || MenuHandler.IsTransitioning) return;
+    public static async void Return() {
+        if (!active || MenuHandler.IsTransitioning) return;
+        HaltPendingTasks();
 
-        cancel = new CancellationTokenSource();
-        if (WORLD_SELECTION.Count == 0) {
-            await LoadGalaxy(GalaxyType.Local, cancel.Token);
-            CreateSelections();
+        var request = new CancellationTokenSource();
+        cancel = request;
+        try {
+            if (WORLD_SELECTION.Count == 0) {
+                await LoadGalaxy(GalaxyType.Local, request.Token);
+                request.Token.ThrowIfCancellationRequested();
+                if (!active || cancel != request) return;
+                CreateSelections();
+            }
+        } catch (OperationCanceledException) when (request.IsCancellationRequested) {
+            return;
+        } catch (Exception exception) {
+            CreateMessageScreen(request, "Could not load Private Worlds. Please try again.");
+            Debug.LogException(exception);
+            return;
+        } finally {
+            if (cancel == request) cancel = null;
+            request.Dispose();
         }
 
-        HaltPendingTasks();
-        Deactivate(() => MenuHandler.Activate()); 
+        Deactivate(() => MenuHandler.Activate());
     }
 
     // Unity UI event entry point; await resumes on Unity's main thread.
     public static void SwitchGalaxy() => SwitchGalaxy(NextGalaxy(GALAXY_TYPE));
+    public static void ReloadGalaxy() => SwitchGalaxy(GALAXY_TYPE);
 
     public static async void SwitchGalaxy(GalaxyType galaxy) {
         if (!active || MenuHandler.IsTransitioning) return;
         HaltPendingTasks();
         var request = new CancellationTokenSource();
         cancel = request;
+        CreateMessageScreen(request, "Loading Worlds");
+
         try {
             await LoadGalaxy(galaxy, request.Token);
             request.Token.ThrowIfCancellationRequested();
@@ -195,11 +216,20 @@ public class SelectionHandler : MonoBehaviour
         } catch (OperationCanceledException) when (request.IsCancellationRequested) {
             // A newer request or menu closure superseded this load.
         } catch (Exception exception) {
+            CreateMessageScreen(request, $"Encountered error: {exception} when trying to Load Worlds");
             Debug.LogException(exception);
         } finally {
             if (cancel == request) cancel = null;
             request.Dispose();
         }
+    }
+
+    public static void CreateMessageScreen(CancellationTokenSource request, string message) {
+        if (!ReferenceEquals(request, cancel) || !instance || !instance.placeholderName) return;
+
+        ReleaseSelectionInfo();
+        instance.placeholderName.gameObject.SetActive(true);
+        instance.placeholderName.text = message;
     }
 
     private static void ReleaseSelectionInfo(){
@@ -301,6 +331,6 @@ public class SelectionHandler : MonoBehaviour
     private static void HaltPendingTasks() {
         var pending = cancel;
         cancel = null;
-        pending?.Cancel(); // The owning SwitchGalaxy call disposes it in finally.
+        pending?.Cancel(); // The owning request disposes its source in finally.
     }
 }

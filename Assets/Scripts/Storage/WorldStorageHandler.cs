@@ -94,7 +94,7 @@ namespace Arterra.Core.Storage {
                     break;
                 default:
                     Debug.Log($"Galaxy type {galaxy} is not implemented yet.");
-                    newSelection = WORLD_SELECTION;
+                    newSelection = new LinkedList<WorldMeta>();
                     break;
             }
 

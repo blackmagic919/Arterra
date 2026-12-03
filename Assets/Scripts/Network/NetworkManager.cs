@@ -187,6 +187,7 @@ namespace Arterra.Core.Network {
                 await api.CompleteAsync(created.SessionId, token);
                 var ticket = await api.HostAsync(created.SessionId, token);
                 await TransportManager.Instance.StartAsync(created.SessionId, ticket, true, token);
+                PlayerConnection.PublishHostJoinIndex();
             } catch {
                 await TransportManager.Instance.StopAsync();
                 throw;

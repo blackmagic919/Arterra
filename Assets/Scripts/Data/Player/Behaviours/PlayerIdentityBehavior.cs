@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Arterra.Core.Events;
 using Arterra.Core.Network;
+using Arterra.Core.Network.Authentication;
 using Arterra.Core.Network.Service;
 using Arterra.Core.Storage;
 using Arterra.GamePlay;
@@ -14,6 +15,8 @@ using UnityEngine;
 namespace Arterra.Data.Entity.Behavior {
     public class PlayerIdentityBehavior : SpeciesBehavior {
         [JsonProperty] private NetworkVariable<PlayerProfile> profile = new("PlayerProfile", NetworkPermission.Server);
+        [JsonIgnore] private readonly NetworkVariable<int> joinIndex = new("PlayerJoinIndex", NetworkPermission.Server,
+            retainValueOnDisconnect: false);
         private CancellationTokenSource lifetime;
         private GameObject nameTag;
         private TMP_Text label;
@@ -23,6 +26,7 @@ namespace Arterra.Data.Entity.Behavior {
 
         [JsonIgnore] public PlayerProfile Profile => profile.HasValue ? profile.Value : null;
         [JsonIgnore] public Guid UserId => Profile?.UserId ?? Guid.Empty;
+        [JsonIgnore] public int JoinIndex => joinIndex.HasValue ? joinIndex.Value : 0;
 
         public override void Initialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, float3 coord) =>
             Bind(self);
@@ -33,12 +37,30 @@ namespace Arterra.Data.Entity.Behavior {
         private void Bind(BehaviorEntity.Animal self) {
             lifetime = new CancellationTokenSource();
             profile.Register(self);
+            joinIndex.Register(self);
             if (self.IsAuthority) {
+                BindJoinIndex(self);
                 if (!string.IsNullOrWhiteSpace(Profile?.DisplayName)) resolvedProfile = Profile;
                 self.eventCtrl.AddEventHandler(GameEvent.Entity_Respawn, TransferProfile);
                 identityPending = true;
             }
         }
+
+        private void BindJoinIndex(BehaviorEntity.Animal self) {
+            if (self.IsOwner) {
+                if (TransportManager.Instance.IsRunning) SetJoinIndex(PlayerConnection.HostJoinIndex);
+                return;
+            }
+
+            foreach (var player in PlayerHandler.Players) {
+                if (ReferenceEquals(player.Value, self)) {
+                    SetJoinIndex(PlayerConnection.GetJoinIndex(player.Key));
+                    return;
+                }
+            }
+        }
+
+        internal void SetJoinIndex(int value) => joinIndex.Value = value;
 
         private void TryResolveUser(BehaviorEntity.Animal self) {
             if (self.IsOwner) {
@@ -132,11 +154,14 @@ namespace Arterra.Data.Entity.Behavior {
             if (self.context == BehaviorEntity.UpdateContext.Sync && self.IsAuthority && identityPending)
                 TryResolveUser(self);
             if (self.context != BehaviorEntity.UpdateContext.Visual || nameTag == null) return;
-            string displayName = Profile?.DisplayName;
-            bool visible = NetworkManager.SessionId.HasValue && TransportManager.Instance.IsRunning
-                && !self.IsOwner && !string.IsNullOrWhiteSpace(displayName);
+            bool visible = NetworkManager.SessionId.HasValue && TransportManager.Instance.IsRunning && !self.IsOwner;
             nameTag.SetActive(visible);
             if (!visible) return;
+            string displayName = Profile?.DisplayName;
+            if (string.IsNullOrWhiteSpace(displayName)) {
+                int index = JoinIndex;
+                displayName = index > 0 ? $"Guest {index}" : "Guest";
+            }
             if (label.text != displayName) label.text = displayName;
             float3 top = self.origin + new float3(self.settings.collider.size.x / 2,
                 self.settings.collider.size.y, self.settings.collider.size.z / 2);
@@ -157,6 +182,7 @@ namespace Arterra.Data.Entity.Behavior {
             lifetime?.Dispose();
             lifetime = null;
             DisposeVisual(self);
+            joinIndex.Dispose();
             profile.Dispose();
         }
     }
