@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.2.15] - 2026-12-02
+
 ## Added
 - Proper sign-in auth flows for Unity and Google
 - Side panel on Select Screen to clearly show supported modes
