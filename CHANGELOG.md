@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.2.16] - 2026-12-04
+
 ## Changed
 - Moved network transport to work on a background thread so it doesn't stall game
 
