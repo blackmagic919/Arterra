@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;
 using System.IO;
@@ -10,6 +11,7 @@ using Newtonsoft.Json;
 using Unity.Mathematics;
 using LiteNetLib;
 using UnityEngine;
+using PendingMapSend = Arterra.Core.Storage.MapChangeAccumulator.PendingChangeFlusher.PendingSend;
 
 namespace Arterra.Core.Storage {
     /// <summary>One remote player's server-side driver. Requests allocate server-local shared chunks.</summary>
@@ -21,6 +23,7 @@ namespace Arterra.Core.Storage {
         private readonly Guid referenceId;
         private readonly ChunkGenerationDriver driver;
         private readonly VisualChunkGenerationDriver visualDriver;
+        private readonly ConcurrentDictionary<PendingMapSend, byte> pendingMapSends = new();
         private bool disposed;
 
         internal static Guid ReferenceFor(Guid playerId) =>
@@ -53,9 +56,13 @@ namespace Arterra.Core.Storage {
                 var map = await ReadVisualAsync(subscription);
                 if (disposed || !subscription.Active) return;
 
-                using var stream = new MemoryStream();
-                ChunkMapCodec.Write(stream, map);
-                TransportManager.Instance.SendEvent(peer, referenceId, VisualContent, stream.ToArray(), request.MessageId);
+                var transport = TransportManager.Instance;
+                FreezePendingMapSends();
+                transport.SendEvent(peer, referenceId, VisualContent, () => {
+                    using var stream = new MemoryStream();
+                    ChunkMapCodec.Write(stream, map);
+                    return stream.ToArray();
+                }, request.MessageId, token: subscription.Token, failureEventId: Failed);
             } catch (OperationCanceledException) { }
             catch (Exception exception) {
                 if (disposed) return;
@@ -74,8 +81,9 @@ namespace Arterra.Core.Storage {
 
                 // Capture anew for every request, including requests for an already loaded chunk.
                 var transfer = ChunkTransfer.Capture(subscription.Chunk);
-                byte[] bytes = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(transfer));
-                TransportManager.Instance.SendEvent(peer, referenceId, Content, bytes, request.MessageId);
+                FreezePendingMapSends();
+                TransportManager.Instance.SendEvent(peer, referenceId, Content, transfer.Encode,
+                    request.MessageId, failureEventId: Failed);
             } catch (Exception exception) {
                 if (disposed) return;
 
@@ -100,13 +108,31 @@ namespace Arterra.Core.Storage {
 
         void IChunkConsumer.ReflectChunk() { }
 
-        public override void ReflectChunk(int3 CCoord, IReadOnlyDictionary<uint, MapData> changes,
-            Func<byte[]> getEncodedChanges = null, Action abandoned = null) {
-            if (disposed) { abandoned?.Invoke(); return; }
+        private void FreezePendingMapSends() {
+            // Older queued deltas must stop collecting edits at the snapshot boundary.
+            foreach (var pending in pendingMapSends.Keys) pending.Freeze();
+        }
 
-            // The accumulator already keeps one pending encoder per chunk/source.
-            // Transport-level coalescing would incorrectly combine different chunks on this reference.
-            TransportManager.Instance.SendToSubscriber(peer, referenceId, MapChanges, getEncodedChanges, abandoned: abandoned);
+        internal override void QueueMapChanges(PendingMapSend pending) {
+            if (disposed) { pending.Abandon(); return; }
+
+            pendingMapSends.TryAdd(pending, 0);
+            try {
+                TransportManager.Instance.SendToSubscriber(peer, referenceId, MapChanges, Encode, abandoned: Abandon);
+            } catch {
+                Abandon();
+                throw;
+            }
+
+            byte[] Encode() {
+                try { return pending.Encode(); }
+                finally { pendingMapSends.TryRemove(pending, out _); }
+            }
+
+            void Abandon() {
+                pending.Abandon();
+                pendingMapSends.TryRemove(pending, out _);
+            }
         }
 
         public override void Dispose() {

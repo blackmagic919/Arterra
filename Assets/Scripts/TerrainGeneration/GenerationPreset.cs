@@ -169,8 +169,9 @@ public static class SystemProtocol{
         TryShutdown(() => TerrainUpdate.Release(), nameof(TerrainUpdate));
         TryShutdown(() => EntityManager.FlushPendingHandlers(), nameof(EntityManager));
         TryShutdown(() => PlayerConnection.DisconnectPlayers(), nameof(PlayerConnection));
-        // ReleaseAsync stops local networking immediately; remote session deletion can finish later.
-        Task networkShutdown = TryShutdownAsync(() => NetworkManager.ReleaseAsync(), nameof(NetworkManager));
+        // Finish disconnect callbacks while player saves and chunk subscriptions are still available.
+        await TryShutdownAsync(() => NetworkManager.StopLocalAsync(), nameof(NetworkManager));
+        Task networkShutdown = TryShutdownAsync(() => NetworkManager.DisableMultiplayer(), nameof(NetworkManager));
         TryShutdown(() => ChunkGenerationDriver.Local?.Source.Dispose(), nameof(ChunkSource));
         TryShutdown(() => VisualChunkGenerationDriver.Local?.Dispose(), nameof(VisualChunkGenerationDriver));
         TryShutdown(() => CPUMapManager.StopGeneration(), "Stop chunk generation");

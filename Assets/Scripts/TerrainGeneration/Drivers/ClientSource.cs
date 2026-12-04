@@ -15,8 +15,7 @@ using Unity.Mathematics;
 namespace Arterra.Core.Storage {
     /// <summary>Requests authoritative chunks; canceled replies have no effect on local generation.</summary>
     public sealed class ClientSource : ChunkSource, ITransportEventListener {
-        public override void ReflectChunk(int3 CCoord, IReadOnlyDictionary<uint, MapData> changes,
-            Func<byte[]> getEncodedChanges = null, Action abandoned = null) =>
+        public override void ReflectChunk(int3 CCoord, IReadOnlyDictionary<uint, MapData> changes) =>
             ChunkGenerationDriver.Local?.ReflectChunk(CCoord, changes);
 
         private readonly Guid referenceId;
@@ -72,8 +71,14 @@ namespace Arterra.Core.Storage {
             if (response.EventId != NetworkSource.VisualContent)
                 throw new IOException(Encoding.UTF8.GetString(response.Payload));
 
-            using var stream = new MemoryStream(response.Payload);
-            return ChunkMapCodec.Read(stream, Config.CURRENT.Quality.Terrain.value.mapChunkSize, 0, out _);
+            byte[] payload = response.Payload;
+            var map = await Task.Run(() => {
+                using var stream = new MemoryStream(payload);
+                int size = Config.CURRENT.Quality.Terrain.value.mapChunkSize;
+                return ChunkMapCodec.Read(stream, size, 0, out _);
+            }, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            return map;
         }
 
         public override void ReleaseVisual(int3 CCoord, int depth, ulong allocationId) {

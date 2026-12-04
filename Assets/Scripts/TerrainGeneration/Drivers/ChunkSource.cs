@@ -6,6 +6,7 @@ using Arterra.Data.Entity;
 using Arterra.Engine.Terrain;
 using Unity.Mathematics;
 using ChunkMapInfo = Arterra.Core.Storage.CPUMapManager.ChunkMapInfo;
+using PendingMapSend = Arterra.Core.Storage.MapChangeAccumulator.PendingChangeFlusher.PendingSend;
 
 namespace Arterra.Core.Storage {
     /// <summary>Supplies authoritative content/permissions. The driver owns generation and shared completion.</summary>
@@ -29,10 +30,8 @@ namespace Arterra.Core.Storage {
         public abstract void LeaveEntity(Guid entityId);
         public virtual bool DefersMapChanges => false;
 
-        // Local sources consume changes immediately; remote sources retain only the encoder.
-        // Encoded layout: int3 coordinate, voxel count, packed voxel entries, optional JSON metadata.
-        public abstract void ReflectChunk(int3 CCoord, IReadOnlyDictionary<uint, MapData> changes,
-            Func<byte[]> getEncodedChanges = null, Action abandoned = null);
+        public abstract void ReflectChunk(int3 CCoord, IReadOnlyDictionary<uint, MapData> changes);
+        internal virtual void QueueMapChanges(PendingMapSend pending) => pending.Abandon();
     }
 
 }

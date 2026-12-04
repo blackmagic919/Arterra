@@ -75,7 +75,7 @@ namespace Arterra.Core.Storage {
             if (chunksByDepth[depth].TryGetValue(CCoord, out var chunks))
                 foreach (var chunk in chunks) {
                     if (chunk.VisualSubscriptions.Add(subscription))
-                        CPUMapManager.MapChanges.AddSource(chunk.CCoord, Source);
+                        CPUMapManager.MapChanges.AddSource(chunk.CCoord, Source, visualOnly: true);
                 }
             previous?.Release();
             return subscription;
@@ -98,7 +98,7 @@ namespace Arterra.Core.Storage {
                     var subscription = driver.regions[depth][driver.Index(originCCoord, depth)];
                     if (subscription != null && subscription.CCoord.Equals(originCCoord)
                         && chunk.VisualSubscriptions.Add(subscription))
-                        CPUMapManager.MapChanges.AddSource(chunk.CCoord, subscription.Source);
+                        CPUMapManager.MapChanges.AddSource(chunk.CCoord, subscription.Source, visualOnly: true);
                 }
             });
         }
@@ -202,7 +202,7 @@ namespace Arterra.Core.Storage {
                 if (chunksByDepth[Depth].TryGetValue(CCoord, out var chunks))
                     foreach (var chunk in chunks) {
                         if (chunk.VisualSubscriptions.Remove(this))
-                            CPUMapManager.MapChanges.RemoveSource(chunk.CCoord, Source);
+                            CPUMapManager.MapChanges.RemoveSource(chunk.CCoord, Source, visualOnly: true);
                     }
                 int index = driver.Index(CCoord, Depth);
                 if (ReferenceEquals(driver.regions[Depth][index], this)) driver.regions[Depth][index] = null;

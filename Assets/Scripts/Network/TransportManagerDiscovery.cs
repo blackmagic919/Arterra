@@ -19,8 +19,8 @@ namespace Arterra.Core.Network {
         private readonly Dictionary<NetPeer, Guid> connectionIntroductions = new();
 
         internal bool TryGetUser(NetPeer peer, out Guid userId) {
-            userId = peer?.Tag is Guid id ? id : Guid.Empty;
-            return userId != Guid.Empty;
+            userId = Guid.Empty;
+            return peer != null && connectedUsers.TryGetValue(peer, out userId);
         }
 
         private void BeginDiscovery(Guid sessionId, ConnectionTicket ticket) {
@@ -55,7 +55,7 @@ namespace Arterra.Core.Network {
             switch (message.Type) {
                 case "hostReady" when IsServer && message.SessionId == discoverySession:
                     IsRunning = true;
-                    connected.TrySetResult(true);
+                    connected.TrySetResult(generation);
                     break;
                 case "introduction" when message.SessionId == discoverySession:
                     if (message.IntroductionId == Guid.Empty || message.RemoteUserId == Guid.Empty)
@@ -137,6 +137,7 @@ namespace Arterra.Core.Network {
         }
 
         private void ExpireIntroductions() {
+            if (introductions.Count == 0) return;
             foreach (var pair in new List<KeyValuePair<Guid, Introduction>>(introductions)) {
                 if (DateTime.UtcNow < pair.Value.Expires) continue;
                 RemoveIntroduction(pair.Key);

@@ -322,6 +322,7 @@ namespace Arterra.Data.Entity.Behavior {
             InputPoller.RemoveStackPoll("Frame:Inventory", "CursorLock");
             InputPoller.RemoveBinding("PlayerInventory:OPN", "3.5::Window");
             for (int i = 1; i <= 9; i++) InputPoller.RemoveBinding("PlayerInventory:HB" + i, "2.0::Subscene");
+            Primary.Display.Slots[SelectedIndex].GetComponent<Image>().color = settings.BaseColor;
             Primary.UnapplyHandles();
             Secondary.UnapplyHandles();
             Primary.ReleaseDisplay();

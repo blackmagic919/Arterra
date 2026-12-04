@@ -17,22 +17,30 @@ namespace Arterra.Core.Storage {
         public static void Write(Stream destination, CPUMapManager.ChunkMapInfo chunk,
             bool includeResolutions, bool includeMetadata) {
             // Localization must not rewrite the authoritative map when sending it to a subscriber.
-            var map = new MapData[chunk.Length];
-            NativeArray<MapData>.Copy(chunk.ChunkData, chunk.Offset, map, 0, map.Length);
-
-            WriteMap(destination, map, includeResolutions,
+            WriteMap(destination, CopyMap(chunk), includeResolutions,
                 includeMetadata ? chunk.MapMetaData.Select(entry => new KeyValuePair<uint, object>(entry.Key, entry.Value.Entries)).ToArray() : null);
         }
 
+        internal static MapData[] CopyMap(CPUMapManager.ChunkMapInfo chunk) {
+            var map = new MapData[chunk.Length];
+            NativeArray<MapData>.Copy(chunk.ChunkData, chunk.Offset, map, 0, map.Length);
+            return map;
+        }
+
         public static void Write(Stream destination, MapData[] map) =>
-            WriteMap(destination, (MapData[])map.Clone(), false, null);
+            WriteOwnedMap(destination, (MapData[])map.Clone());
+
+        // Localizes material indices in place. The caller gives up this copy of the map.
+        internal static void WriteOwnedMap(Stream destination, MapData[] map) =>
+            WriteMap(destination, map, false, null);
 
         private static void WriteMap(Stream destination, MapData[] map, bool includeResolutions,
             KeyValuePair<uint, object>[] metadata) {
+            var config = Config.CURRENT;
+            var registry = config.Generation.Materials.value.MaterialDictionary;
+            int size = config.Quality.Terrain.value.mapChunkSize;
             var materials = new Dictionary<int, int>();
             var names = new List<string>();
-
-            var registry = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
 
             for (int i = 0; i < map.Length; i++) {
                 int material = map[i].material;
@@ -51,7 +59,6 @@ namespace Arterra.Core.Storage {
                 MapEntryMetaData = metadata,
             };
 
-            int size = Config.CURRENT.Quality.Terrain.value.mapChunkSize;
             using var maps = new MemoryStream();
 
             for (int skip = 1; skip <= (includeResolutions ? size : 1); skip <<= 1) {
@@ -85,6 +92,7 @@ namespace Arterra.Core.Storage {
         }
 
         public static MapData[] Read(Stream source, int size, int depth, out Chunk.ChunkHeader header) {
+            var registry = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
             long start = source.Position;
             uint mapStart = ReadHeader(source, out header);
             if (depth != 0) mapStart += (uint)header.ResolutionOffsets[depth - 1];
@@ -97,7 +105,6 @@ namespace Arterra.Core.Storage {
             using (var zip = new GZipStream(source, CompressionMode.Decompress, true))
                 ReadFully(zip, buffer);
 
-            var registry = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
             int[] materials = new int[header.RegisterNames.Count];
             for (int i = 0; i < header.RegisterNames.Count; i++)
                 materials[i] = registry.RetrieveIndex(header.RegisterNames[i]);

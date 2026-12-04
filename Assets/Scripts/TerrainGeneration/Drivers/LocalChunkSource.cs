@@ -47,8 +47,7 @@ namespace Arterra.Core.Storage {
         //Default values for local chunk
         public override void EnterEntity(Entity entity) => entity.InitializeVisual();
 
-        public override void ReflectChunk(int3 CCoord, IReadOnlyDictionary<uint, MapData> changes,
-            Func<byte[]> getEncodedChanges = null, Action abandoned = null) {
+        public override void ReflectChunk(int3 CCoord, IReadOnlyDictionary<uint, MapData> changes) {
             ChunkGenerationDriver.Local?.ReflectChunk(CCoord, changes);
             VisualChunkGenerationDriver.Local?.ReflectChunk(CCoord, changes);
         }

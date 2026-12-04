@@ -1,9 +1,12 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Arterra.Configuration;
 using Arterra.Data.Entity;
 using Arterra.Engine.Terrain;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Arterra.Core.Storage {
     /// <summary>Initial chunk delivery. Map bytes include the localized material header; metadata travels separately.</summary>
@@ -12,20 +15,45 @@ namespace Arterra.Core.Storage {
         public List<Registerable<Entity>> EntityData;
         public KeyValuePair<uint, object>[] MapMetadata;
 
-        public static ChunkTransfer Capture(CPUMapManager.ChunkMapInfo chunk) {
-            byte[] mapData = null;
-            if (Config.CURRENT.System.Network.value.Authoritative || chunk.MapFlags != CPUMapManager.ChunkMapInfo.Flags.Clean) {
-                using var map = new MemoryStream();
-                ChunkMapCodec.Write(map, chunk, includeResolutions: false, includeMetadata: false);
-                mapData = map.ToArray();
+        internal static Snapshot Capture(CPUMapManager.ChunkMapInfo chunk) {
+            bool sendMap = Config.CURRENT.System.Network.value.Authoritative
+                || chunk.MapFlags != CPUMapManager.ChunkMapInfo.Flags.Clean;
+            var map = sendMap ? ChunkMapCodec.CopyMap(chunk) : null;
+
+            // Serialize live entities and metadata while the snapshot is taken on Unity's thread.
+            var entities = EntityManager.GetChunkEntities(chunk.CCoord)
+                .Select(entity => new Registerable<Entity>(entity)).ToList();
+            var metadata = chunk.MapMetaData
+                .Select(entry => new KeyValuePair<uint, object>(entry.Key, entry.Value.Entries)).ToArray();
+            return new Snapshot(map, JsonConvert.SerializeObject(entities), JsonConvert.SerializeObject(metadata));
+        }
+
+        internal sealed class Snapshot {
+            private readonly MapData[] map;
+            private readonly string entitiesJson;
+            private readonly string metadataJson;
+
+            public Snapshot(MapData[] map, string entitiesJson, string metadataJson) {
+                this.map = map;
+                this.entitiesJson = entitiesJson;
+                this.metadataJson = metadataJson;
             }
 
-            return new ChunkTransfer {
-                MapData = mapData,
-                EntityData = EntityManager.GetChunkEntities(chunk.CCoord)
-                    .Select(entity => new Registerable<Entity>(entity)).ToList(),
-                MapMetadata = chunk.MapMetaData.Select(entry => new KeyValuePair<uint, object>(entry.Key, entry.Value.Entries)).ToArray(),
-            };
+            // The queued reply encodes once and consumes the captured map.
+            public byte[] Encode() {
+                byte[] mapBytes = null;
+                if (map != null) {
+                    using var stream = new MemoryStream();
+                    ChunkMapCodec.WriteOwnedMap(stream, map);
+                    mapBytes = stream.ToArray();
+                }
+
+                return Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new {
+                    MapData = mapBytes,
+                    EntityData = new JRaw(entitiesJson),
+                    MapMetadata = new JRaw(metadataJson),
+                }));
+            }
         }
 
         public Chunk.ReadbackInfo Read() {

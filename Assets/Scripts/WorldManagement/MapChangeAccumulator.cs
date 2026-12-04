@@ -18,14 +18,14 @@ namespace Arterra.Core.Storage {
             if (ChunkGenerationDriver.Local != null) AddSource(CCoord, ChunkGenerationDriver.Local.Source);
         }
 
-        public void AddSource(int3 CCoord, ChunkSource source) {
+        public void AddSource(int3 CCoord, ChunkSource source, bool visualOnly = false) {
             if (PendingChanges.TryGetValue(CCoord, out var flusher))
-                flusher.AddSource(source);
+                flusher.AddSource(source, visualOnly);
         }
 
-        public void RemoveSource(int3 CCoord, ChunkSource source) {
+        public void RemoveSource(int3 CCoord, ChunkSource source, bool visualOnly = false) {
             if (PendingChanges.TryGetValue(CCoord, out var flusher))
-                flusher.RemoveSource(source);
+                flusher.RemoveSource(source, visualOnly);
         }
 
         public void RemoveChunk(CPUMapManager.ChunkMapInfo chunk) {
@@ -51,7 +51,7 @@ namespace Arterra.Core.Storage {
                 flusher.RegisterMetadata(index, value);
         }
 
-        // Producers only copy values into a queue. Everything else runs on the flush/transport thread.
+        // Producers copy values into a queue. The flush and send paths share only per-chunk batch state.
         public void TrackChange(int3 CCoord, uint MCoord, MapData data) {
             if (PendingChanges.TryGetValue(CCoord, out var flusher))
                 flusher.Register(MCoord, data);
@@ -94,11 +94,12 @@ namespace Arterra.Core.Storage {
         // Reference type: deferred callbacks and the chunk dictionary must share the same state.
         public sealed class PendingChangeFlusher {
             private readonly int3 CCoord;
+            private readonly object batchLock = new();
             private readonly ConcurrentQueue<(uint coord, MapData data)> pendingChanges = new();
             private readonly Dictionary<uint, Change<MapData>> activeChanges = new();
             private readonly ConcurrentQueue<(uint index, byte[] bytes)> pendingMetadata = new();
             private readonly Dictionary<uint, Change<byte[]>> activeMetadata = new();
-            private readonly Dictionary<ChunkSource, int> subscriberCounts = new();
+            private readonly Dictionary<ChunkSource, (int Total, int Real)> subscriberCounts = new();
             private readonly Dictionary<ChunkSource, int?> sources = new();
             private readonly Dictionary<int, ChunkSource> pendingSends = new();
             private readonly HashSet<int> AnsweredWindow = new();
@@ -117,68 +118,61 @@ namespace Arterra.Core.Storage {
                 pendingMetadata.Enqueue((index, bytes));
             }
 
-            public void AddSource(ChunkSource source) {
-                subscriberCounts.TryGetValue(source, out int count);
-                subscriberCounts[source] = count + 1;
-                if (count == 0 && source.DefersMapChanges) sources.Add(source, null);
+            public void AddSource(ChunkSource source, bool visualOnly = false) {
+                lock (batchLock) {
+                    subscriberCounts.TryGetValue(source, out var counts);
+                    subscriberCounts[source] = (counts.Total + 1, counts.Real + (visualOnly ? 0 : 1));
+                    if (counts.Total == 0 && source.DefersMapChanges) sources.Add(source, null);
+                }
             }
 
-            public void RemoveSource(ChunkSource source) {
-                if (!subscriberCounts.TryGetValue(source, out int count)) return;
-                if (count > 1) {
-                    subscriberCounts[source] = count - 1;
-                    return;
+            public void RemoveSource(ChunkSource source, bool visualOnly = false) {
+                lock (batchLock) {
+                    if (!subscriberCounts.TryGetValue(source, out var counts)) return;
+                    if (counts.Total > 1) {
+                        subscriberCounts[source] = (counts.Total - 1, counts.Real - (visualOnly ? 0 : 1));
+                        return;
+                    }
+                    subscriberCounts.Remove(source);
+                    if (sources.TryGetValue(source, out var generation) && generation.HasValue)
+                        CompleteGeneration(generation.Value);
+                    sources.Remove(source);
                 }
-
-                subscriberCounts.Remove(source);
-                if (sources.TryGetValue(source, out var generation) && generation.HasValue)
-                    CompleteGeneration(generation.Value);
-                sources.Remove(source);
             }
 
             public void FlushChanges() {
                 if (pendingChanges.IsEmpty && pendingMetadata.IsEmpty) return;
 
-                if (sources.Count == 0) { // Singleplayer/local reception: no generations, retained deltas, or serialization.
-                    var localChanges = DrainPendingEvents();
-                    if (localChanges.Count != 0)
-                        foreach (var source in subscriberCounts.Keys)
-                            source.ReflectChunk(CCoord, localChanges);
-                    return;
+                List<(ChunkSource Source, int Generation)> sends = null;
+                Dictionary<uint, MapData> changes;
+                lock (batchLock) {
+                    // Reserve every recipient before exposing the new batch to the worker.
+                    foreach (var pair in sources) {
+                        if (pair.Value.HasValue) continue;
+                        sends ??= new();
+                        sends.Add((pair.Key, NextSendGen));
+                        NextSendGen = unchecked(NextSendGen + 1);
+                    }
+                    if (sends != null) foreach (var send in sends) {
+                        sources[send.Source] = send.Generation;
+                        pendingSends.Add(send.Generation, send.Source);
+                    }
+                    changes = DrainPendingEvents();
                 }
 
-                // Reserve every recipient before any source can synchronously consume its callback.
-                var sends = new List<(ChunkSource source, int generation)>();
-                foreach (var pair in sources) {
-                    if (pair.Value.HasValue) continue;
-                    int generation = NextSendGen; 
-                    NextSendGen = unchecked(NextSendGen + 1);
-                    sends.Add((pair.Key, generation));
-                }
-
-                foreach (var send in sends) {
-                    sources[send.source] = send.generation;
-                    pendingSends.Add(send.generation, send.source);
-                }
-
-                var changes = DrainPendingEvents();
-                foreach (var source in subscriberCounts.Keys) {
-                    if (!source.DefersMapChanges && changes.Count != 0) 
-                        source.ReflectChunk(CCoord, changes);
-                }
-
-                for (int i = 0; i < sends.Count; i++) {
-                    var send = sends[i];
-                    int generation = send.generation;
-                    try {
-                        send.source.ReflectChunk(CCoord, changes,
-                            () => SendToPeer(generation),
-                            () => CompleteGeneration(generation)
-                        );
-                    } catch {
-                        // No callback was handed off successfully for the remaining sends.
-                        for (int j = i; j < sends.Count; j++) CompleteGeneration(sends[j].generation);
-                        throw;
+                int queued = 0;
+                try {
+                    if (changes.Count != 0) foreach (var source in subscriberCounts.Keys) {
+                        if (!source.DefersMapChanges) source.ReflectChunk(CCoord, changes);
+                    }
+                    if (sends == null) return;
+                    for (; queued < sends.Count; queued++) {
+                        var send = sends[queued];
+                        send.Source.QueueMapChanges(new PendingSend(this, send.Generation));
+                    }
+                } finally {
+                    if (sends != null && queued < sends.Count) lock (batchLock) {
+                        for (; queued < sends.Count; queued++) CompleteGeneration(sends[queued].Generation);
                     }
                 }
             }
@@ -206,59 +200,8 @@ namespace Arterra.Core.Storage {
                 return changes;
             }
 
-            public byte[] SendToPeer(int generation) {
-                pendingSends.TryGetValue(generation, out var source);
-                int count = 0;
-                if (source != null) {
-                    foreach (var change in activeChanges.Values)
-                        if (!Before(change.generation, generation))
-                            count++;
-                }
-
-                using var metadata = new MemoryStream();
-                if (HasRealChunkSubscription(source)) {
-                    foreach (var change in activeMetadata.Values) {
-                        if (Before(change.generation, generation)) continue;
-                        metadata.WriteByte(metadata.Length == 0 ? (byte)'[' : (byte)',');
-                        metadata.Write(change.data, 0, change.data.Length);
-                    }
-                }
-                if (metadata.Length != 0) metadata.WriteByte((byte)']');
-
-                byte[] bytes = new byte[checked(16 + count * 8 + (int)metadata.Length)];
-                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0, 4), CCoord.x);
-                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4, 4), CCoord.y);
-                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8, 4), CCoord.z);
-                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12, 4), count);
-                int offset = 16;
-                if (source != null) {
-                    foreach (var pair in activeChanges) {
-                        if (Before(pair.Value.generation, generation)) continue;
-                        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset, 4), pair.Key);
-                        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset + 4, 4), pair.Value.data.data);
-                        offset += 8;
-                    }
-                }
-
-                metadata.Position = 0;
-                metadata.Read(bytes, offset, (int)metadata.Length);
-
-                // Completion means captured into bytes, not acknowledged by the remote peer.
-                CompleteGeneration(generation);
-                return bytes;
-            }
-
-            // Visual-only subscribers need voxel changes, but not material-instance metadata.
-            private bool HasRealChunkSubscription(ChunkSource source) {
-                if (source == null || !CPUMapManager.TryGetChunkInfo(CCoord, out var chunk)) return false;
-                foreach (var driver in chunk.Generation.GetDriverSet()) {
-                    if (ReferenceEquals(driver.Source, source)) return true;
-                }
-                return false;
-            }
-
-            /// <summary>Also call when abandoning a deferred send without invoking its callback.</summary>
-            public void CompleteGeneration(int generation) {
+            // Call with batchLock held. The next flush may reserve this recipient once a batch is captured.
+            private void CompleteGeneration(int generation) {
                 if (!pendingSends.Remove(generation, out var source)) return;
                 sources[source] = null;
                 AnsweredWindow.Add(generation);
@@ -274,7 +217,7 @@ namespace Arterra.Core.Storage {
                 }
             }
 
-            public bool TryAdvanceGeneration() {
+            private bool TryAdvanceGeneration() {
                 int startingGen = AnsweredGen;
                 while (AnsweredWindow.Remove(AnsweredGen))
                     AnsweredGen = unchecked(AnsweredGen + 1);
@@ -282,13 +225,92 @@ namespace Arterra.Core.Storage {
             }
 
             public void Clear() {
-                foreach (int generation in new List<int>(pendingSends.Keys)) CompleteGeneration(generation);
-                sources.Clear();
-                subscriberCounts.Clear();
-                activeChanges.Clear();
-                activeMetadata.Clear();
-                while (pendingMetadata.TryDequeue(out _)) { }
-                while (pendingChanges.TryDequeue(out _)) { }
+                lock (batchLock) {
+                    pendingSends.Clear();
+                    sources.Clear();
+                    subscriberCounts.Clear();
+                    activeChanges.Clear();
+                    activeMetadata.Clear();
+                    AnsweredWindow.Clear();
+                    AnsweredGen = NextSendGen;
+                    while (pendingMetadata.TryDequeue(out _)) { }
+                    while (pendingChanges.TryDequeue(out _)) { }
+                }
+            }
+
+            internal sealed class PendingSend {
+                private readonly PendingChangeFlusher owner;
+                private readonly int generation;
+                private Batch batch;
+
+                internal PendingSend(PendingChangeFlusher owner, int generation) {
+                    this.owner = owner;
+                    this.generation = generation;
+                }
+
+                public void Freeze() => Capture();
+
+                public byte[] Encode() => Capture().Encode(owner.CCoord);
+
+                public void Abandon() {
+                    lock (owner.batchLock) owner.CompleteGeneration(generation);
+                }
+
+                private Batch Capture() {
+                    lock (owner.batchLock) {
+                        if (batch != null) return batch;
+                        var voxels = new List<KeyValuePair<uint, MapData>>();
+                        var metadata = new List<byte[]>();
+                        if (owner.pendingSends.TryGetValue(generation, out var source)) {
+                            foreach (var change in owner.activeChanges)
+                                if (!Before(change.Value.generation, generation))
+                                    voxels.Add(new(change.Key, change.Value.data));
+
+                            // Unity publishes the subscription counts. The worker never inspects live chunks.
+                            if (owner.subscriberCounts[source].Real != 0) {
+                                foreach (var change in owner.activeMetadata.Values)
+                                    if (!Before(change.generation, generation))
+                                        metadata.Add(change.data);
+                            }
+                            owner.CompleteGeneration(generation);
+                        }
+                        return batch = new Batch(voxels, metadata);
+                    }
+                }
+            }
+
+            private sealed class Batch {
+                private readonly List<KeyValuePair<uint, MapData>> voxels;
+                private readonly List<byte[]> metadata;
+
+                public Batch(List<KeyValuePair<uint, MapData>> voxels, List<byte[]> metadata) {
+                    this.voxels = voxels;
+                    this.metadata = metadata;
+                }
+
+                public byte[] Encode(int3 coord) {
+                    using var json = new MemoryStream();
+                    foreach (byte[] entry in metadata) {
+                        json.WriteByte(json.Length == 0 ? (byte)'[' : (byte)',');
+                        json.Write(entry, 0, entry.Length);
+                    }
+                    if (json.Length != 0) json.WriteByte((byte)']');
+
+                    byte[] bytes = new byte[checked(16 + voxels.Count * 8 + (int)json.Length)];
+                    BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0, 4), coord.x);
+                    BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4, 4), coord.y);
+                    BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8, 4), coord.z);
+                    BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12, 4), voxels.Count);
+                    int offset = 16;
+                    foreach (var voxel in voxels) {
+                        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset, 4), voxel.Key);
+                        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset + 4, 4), voxel.Value.data);
+                        offset += 8;
+                    }
+                    json.Position = 0;
+                    json.Read(bytes, offset, (int)json.Length);
+                    return bytes;
+                }
             }
 
             private static bool Before(int left, int right) => unchecked(left - right) < 0;

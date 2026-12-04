@@ -287,8 +287,7 @@ namespace Arterra.Utils {
             public void ReflectChunk() { }
             public override void EnterEntity(Entity entity) { }
             public override void LeaveEntity(Guid entityId) { }
-            public override void ReflectChunk(int3 CCoord, IReadOnlyDictionary<uint, MapData> changes,
-                Func<byte[]> getEncodedChanges = null, Action abandoned = null) { }
+            public override void ReflectChunk(int3 CCoord, IReadOnlyDictionary<uint, MapData> changes) { }
         }
 
         private static int3 PlayerBounds() {

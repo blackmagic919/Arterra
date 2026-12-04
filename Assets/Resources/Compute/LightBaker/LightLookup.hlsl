@@ -61,9 +61,15 @@ uint2 SampleRawLightAndDensity(int3 MCoord, uint address){
     uint solidDensity = (voxel >> 8) & 0xFFu;
     uint packedLight = _MatAtmosphericData[material].LightIntensity;
 
-    if (solidDensity >= IsoLevel)
-        return uint2(packedLight & 0x7FFFu, solidDensity);
-    return uint2((packedLight >> 16) & 0x7FFFu, 0xFFu);
+    float density = 0xFFu;
+    if (solidDensity < IsoLevel) {
+        packedLight >>= 16;
+        if((packedLight & 0x8000u) != 0) 
+            density = (voxel & 0xFFu) - solidDensity;
+    } else if ((packedLight & 0x8000u) != 0) density = solidDensity;
+    packedLight &= 0x7FFFu;
+
+    return uint2(packedLight, density);
 }
 
 uint3 SampleBaseLight(int3 MCoord, uint address){

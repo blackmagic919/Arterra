@@ -56,11 +56,6 @@ namespace Arterra.Core.Network {
             }
         }
 
-        private void Update() {
-            if (Instance == this) 
-                TransportManager.Instance.Update();
-        }
-
         private void OnDestroy() {
             if (Instance != this) return;
             Instance = null;
@@ -116,16 +111,19 @@ namespace Arterra.Core.Network {
         }
 
         public static async Task ReleaseAsync() {
+            await StopLocalAsync();
+            await DisableMultiplayer();
+        }
+
+        internal static async Task StopLocalAsync() {
             connecting?.Cancel();
             TransportManager.Instance.Stopped -= OnClientTransportStopped;
             if (initialized)
                 Config.CURRENT.System.RemoveHook(MultiplayerHook, ToggleMultiplayer);
 
             initialized = false;
-            // Local teardown must finish before a lifecycle/HTTP wait lets Unity unload the world.
             StopHostingRecovery();
             await TransportManager.Instance.StopAsync();
-            await DisableMultiplayer();
         }
 
         private static void ToggleMultiplayer(ref object rule) {

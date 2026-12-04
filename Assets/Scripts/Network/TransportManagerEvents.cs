@@ -43,23 +43,27 @@ namespace Arterra.Core.Network {
         private const int ControlHeaderBytes = sizeof(uint) + sizeof(ushort);
         private const int DataHeaderBytes = ControlHeaderBytes + sizeof(uint) + sizeof(byte);
         private enum MessageKind : byte { Event, Request, Reply }
+        private enum DeliveryMode { All, LatestPending, LatestAfterAck }
         // Keep overflow here, where variable updates can still be replaced. A fragmented
         // message is submitted whole, so it may temporarily exceed this soft queue limit.
         private const int MaxQueuedPackets = 1024;
         public static readonly TimeSpan DefaultEventTimeout = TimeSpan.FromSeconds(60);
         private Dictionary<Guid, ReferenceCommunication> references;
         private Dictionary<(NetPeer, uint), EventRequest> requests;
-        private ConcurrentQueue<(NetPeer peer, OutgoingEvent message)> pendingEvents;
+        // These are published handles for Unity callers. The worker owns the protocol dictionaries.
+        private readonly ConcurrentDictionary<Guid, ListenerRegistration> registrations = new();
+        private readonly ConcurrentDictionary<(NetPeer, Guid), byte> subscriptions = new();
+        private readonly object submission = new();
         private int nextMessageId;
         private readonly NetDataWriter messageWriter = new();
+        private readonly List<ReferenceCommunication> sendReferences = new();
         private SendTiming sendTiming;
 
-        internal void Initialize() {
+        private void InitializeEvents() {
             references = new();
             requests = new();
-            pendingEvents = new();
             connections = new();
-            nextMessageId = 0;
+            subscriptions.Clear();
             sendTiming = default;
             ++SessionVersion;
         }
@@ -68,13 +72,21 @@ namespace Arterra.Core.Network {
         public void Register(Guid referenceId, ITransportEventListener listener) {
             if (referenceId == Guid.Empty) throw new ArgumentException("Reference ID zero is reserved for transport control.", nameof(referenceId));
             if (listener == null) throw new ArgumentNullException(nameof(listener));
+            var registration = new ListenerRegistration(listener);
+            lock (submission) {
+                if (!registrations.TryAdd(referenceId, registration))
+                    throw new InvalidOperationException($"Reference {referenceId} is already registered.");
+                Post(() => RegisterReference(referenceId, registration));
+            }
+        }
+
+        private void RegisterReference(Guid referenceId, ListenerRegistration registration) {
             references.TryGetValue(referenceId, out var previous);
-            if (previous?.Listener != null) throw new InvalidOperationException($"Reference {referenceId} is already registered.");
-            references[referenceId] = new ReferenceCommunication(listener, previous?.Peers);
+            references[referenceId] = new ReferenceCommunication(registration, previous?.Peers);
             if (!IsRunning) return;
             foreach (var peer in peers) {
                 AnnounceReference(peer, referenceId);
-                if (IsServer && IsSubscribed(peer, referenceId)) listener.OnSubscribed(peer);
+                if (IsServer && IsSubscribed(peer, referenceId)) NotifySubscribed(peer, referenceId, registration);
             }
         }
 
@@ -88,14 +100,14 @@ namespace Arterra.Core.Network {
             var connection = connections[peer];
             var reference = references[referenceId];
             var state = reference.GetPipeline(peer);
-            if (state.RemoteStreamId != 0 && state.RemoteLatestOnly != reference.Listener.LatestOnly)
+            if (state.RemoteStreamId != 0 && state.RemoteLatestOnly != reference.Registration.LatestOnly)
                 throw new InvalidDataException("Reference ordering policies disagree.");
             if (state.ReceiveStreamId == 0) {
                 // Never reuse a stream ID within a connection, even after unregistering.
                 state.ReceiveStreamId = checked(++connection.NextStreamId);
                 connection.Receivers.Add(state.ReceiveStreamId, referenceId);
             }
-            SendSubscription(peer, referenceId, Subscribe, state.ReceiveStreamId, reference.Listener.LatestOnly, state.RemoteStreamId);
+            SendSubscription(peer, referenceId, Subscribe, state.ReceiveStreamId, reference.Registration.LatestOnly, state.RemoteStreamId);
         }
 
         private void SendSubscription(NetPeer peer, Guid referenceId, ushort operation, uint receiveStreamId, bool latestOnly = false, uint acknowledgedStreamId = 0) {
@@ -104,12 +116,22 @@ namespace Arterra.Core.Network {
             writer.Put(receiveStreamId);
             writer.Put(latestOnly);
             writer.Put(acknowledgedStreamId);
-            SendEvent(peer, Guid.Empty, operation, writer.CopyData());
+            EnqueueEvent(peer, new OutgoingEvent(Guid.Empty, null, MessageKind.Event, 0, DeliveryMode.All,
+                requiresSubscription: false, EventDeadline(), (operation, writer.CopyData())));
         }
 
-        public bool IsSubscribed(NetPeer peer, Guid referenceId) =>
-            references.TryGetValue(referenceId, out var reference)
-            && reference.Peers.TryGetValue(peer, out var pipeline) && pipeline.RemoteStreamId != 0;
+        public bool IsSubscribed(NetPeer peer, Guid referenceId) => subscriptions.ContainsKey((peer, referenceId));
+
+        private void NotifySubscribed(NetPeer peer, Guid referenceId, ListenerRegistration registration) {
+            int epoch = generation;
+            PostToUnity(() => {
+                if (epoch == generation && IsCurrentRegistration(referenceId, registration) && IsSubscribed(peer, referenceId))
+                    registration.Listener.OnSubscribed(peer);
+            });
+        }
+
+        private bool IsCurrentRegistration(Guid referenceId, ListenerRegistration registration) =>
+            registrations.TryGetValue(referenceId, out var current) && ReferenceEquals(current, registration);
 
         private void ReceiveSubscription(TransportEvent message) {
             if (message.ReplyTo != 0 || message.Payload.Length != ReferenceIdBytes + 2 * sizeof(uint) + sizeof(byte)
@@ -128,6 +150,7 @@ namespace Arterra.Core.Network {
             reference?.Peers.TryGetValue(message.Peer, out state);
             if (message.EventId == Unsubscribe) {
                 if (state == null || state.RemoteStreamId != receiveStreamId) return;
+                subscriptions.TryRemove((message.Peer, referenceId), out _);
                 state.CancelSubscriptionDeliveries();
                 if (state.ReceiveStreamId != 0 && acknowledgedStreamId != state.ReceiveStreamId) {
                     state.RemoteStreamId = 0;
@@ -156,15 +179,24 @@ namespace Arterra.Core.Network {
                 state.NextSendSequence = 0;
             }
             state.RemoteStreamId = receiveStreamId;
+            subscriptions.TryAdd((message.Peer, referenceId), 0);
             state.RemoteReady = ready;
             state.RemoteLatestOnly = latestOnly;
             if (reference.Listener == null) return;
             AnnounceReference(message.Peer, referenceId);
-            if (IsServer) reference.Listener.OnSubscribed(message.Peer);
+            if (IsServer) NotifySubscribed(message.Peer, referenceId, reference.Registration);
         }
 
         public void Unregister(Guid referenceId, ITransportEventListener listener) {
-            if (!references.TryGetValue(referenceId, out var reference) || !ReferenceEquals(reference.Listener, listener)) return;
+            lock (submission) {
+                if (!registrations.TryGetValue(referenceId, out var registration) || !ReferenceEquals(registration.Listener, listener)) return;
+                registrations.TryRemove(referenceId, out _);
+                Post(() => UnregisterReference(referenceId, registration));
+            }
+        }
+
+        private void UnregisterReference(Guid referenceId, ListenerRegistration registration) {
+            if (!references.TryGetValue(referenceId, out var reference) || !ReferenceEquals(reference.Registration, registration)) return;
             foreach (var pair in new List<KeyValuePair<NetPeer, PeerPipeline>>(reference.Peers)) {
                 var pipeline = pair.Value;
                 if (IsRunning && pipeline.ReceiveStreamId != 0)
@@ -183,6 +215,7 @@ namespace Arterra.Core.Network {
         }
 
         private void ForgetReference(NetPeer peer, Guid referenceId) {
+            subscriptions.TryRemove((peer, referenceId), out _);
             var reference = references[referenceId];
             if (reference.Peers.Remove(peer, out var pipeline)) {
                 connections[peer].Receivers.Remove(pipeline.ReceiveStreamId);
@@ -195,39 +228,52 @@ namespace Arterra.Core.Network {
         /// <summary>Queue a complete event. LiteNetLib owns fragmentation and packet delivery.</summary>
         public uint SendEvent(NetPeer peer, Guid referenceId, ushort eventId,
             byte[] payload, uint replyTo = 0, bool waitForDelivery = false, bool coalescePending = false) {
-            return QueueEvent(peer, referenceId, eventId, payload, replyTo, waitForDelivery: waitForDelivery,
-                coalescePending: coalescePending).Id;
+            return QueueEvent(peer, referenceId, (eventId, payload), replyTo,
+                GetDeliveryMode(waitForDelivery, coalescePending));
         }
 
         /// <summary>Queue a transient delivery, discarded if the peer is no longer subscribed when drained.</summary>
         public uint SendToSubscriber(NetPeer peer, Guid referenceId, ushort eventId, byte[] payload,
             bool waitForDelivery = false, bool coalescePending = false) {
-            return QueueEvent(peer, referenceId, eventId, payload, 0, waitForDelivery: waitForDelivery,
-                coalescePending: coalescePending, requireSubscription: true).Id;
+            return QueueEvent(peer, referenceId, (eventId, payload), 0,
+                GetDeliveryMode(waitForDelivery, coalescePending), requiresSubscription: true);
         }
 
-        /// <summary>Encode a subscriber delivery only on submission; invoke abandoned if discarded before encoding.</summary>
+        /// <summary>Prepare a subscriber delivery on the transport worker when it can be sent. Cleanup is worker-safe too.</summary>
         public uint SendToSubscriber(NetPeer peer, Guid referenceId, ushort eventId, Func<byte[]> getMessage,
-            bool waitForDelivery = false, bool coalescePending = false, Action abandoned = null) {
-            if (getMessage == null) throw new ArgumentNullException(nameof(getMessage));
-            return QueueEvent(peer, referenceId, eventId, null, 0, waitForDelivery: waitForDelivery,
-                coalescePending: coalescePending, getMessage: getMessage, abandoned: abandoned,
-                requireSubscription: true).Id;
-        }
+            bool waitForDelivery = false, bool coalescePending = false, Action abandoned = null) =>
+            SendToSubscriber(peer, referenceId, eventId, AsAsyncPayload(getMessage), waitForDelivery, coalescePending, abandoned);
+
+        public uint SendToSubscriber(NetPeer peer, Guid referenceId, ushort eventId, Func<ValueTask<byte[]>> getMessage,
+            bool waitForDelivery = false, bool coalescePending = false, Action abandoned = null) =>
+            QueueEvent(peer, referenceId, (eventId, null), 0, GetDeliveryMode(waitForDelivery, coalescePending),
+                requiresSubscription: true, deferred: new DeferredPayload(getMessage, abandoned));
 
         /// <summary>Encode on submission, after coalescing and delivery gates. Capture values safe to read then.</summary>
         public uint SendEvent(NetPeer peer, Guid referenceId, ushort eventId,
             Func<byte[]> getMessage, uint replyTo = 0, bool waitForDelivery = false, bool coalescePending = false,
-            Action abandoned = null) {
+            Action abandoned = null, CancellationToken token = default, ushort failureEventId = 0) =>
+            SendEvent(peer, referenceId, eventId, AsAsyncPayload(getMessage),
+                replyTo, waitForDelivery, coalescePending, abandoned, token, failureEventId);
+
+        /// <summary>The worker waits for the payload before sending. Callbacks must work without Unity or transport dispatch.</summary>
+        public uint SendEvent(NetPeer peer, Guid referenceId, ushort eventId,
+            Func<ValueTask<byte[]>> getMessage, uint replyTo = 0, bool waitForDelivery = false, bool coalescePending = false,
+            Action abandoned = null, CancellationToken token = default, ushort failureEventId = 0) =>
+            QueueEvent(peer, referenceId, (eventId, null), replyTo, GetDeliveryMode(waitForDelivery, coalescePending),
+                isCanceled: token.CanBeCanceled ? () => token.IsCancellationRequested : null,
+                deferred: new DeferredPayload(getMessage, abandoned, failureEventId));
+
+        private static Func<ValueTask<byte[]>> AsAsyncPayload(Func<byte[]> getMessage) {
             if (getMessage == null) throw new ArgumentNullException(nameof(getMessage));
-            return QueueEvent(peer, referenceId, eventId, null, replyTo, waitForDelivery: waitForDelivery,
-                coalescePending: coalescePending, getMessage: getMessage, abandoned: abandoned).Id;
+            return () => new ValueTask<byte[]>(getMessage());
         }
 
         public void Broadcast(Guid referenceId, ushort eventId, byte[] payload,
             NetPeer replyPeer = default, uint replyTo = 0, bool waitForDelivery = false, bool coalescePending = false) {
             if (!IsServer) throw new InvalidOperationException("Only the server can broadcast to its peers.");
-            QueueEvent(replyPeer, referenceId, eventId, payload, replyTo, broadcast: true, waitForDelivery: waitForDelivery, coalescePending: coalescePending);
+            QueueEvent(replyPeer, referenceId, (eventId, payload), replyTo,
+                GetDeliveryMode(waitForDelivery, coalescePending), broadcast: true);
         }
 
         /// <summary>Await a correlated reply. Cancellation stops waiting; it does not undo remote execution.</summary>
@@ -237,23 +283,24 @@ namespace Arterra.Core.Network {
             token.ThrowIfCancellationRequested();
             var duration = timeout ?? DefaultEventTimeout;
             ValidateTimeout(duration);
-            var queued = QueueEvent(peer, referenceId, eventId, payload, 0, isRequest: true);
             var request = new EventRequest(referenceId, responseReceived);
-            var key = (peer, queued.Id);
-            requests.Add(key, request);
+            uint id = QueueEvent(peer, referenceId, (eventId, payload), 0, DeliveryMode.All,
+                request: request, isCanceled: () => token.IsCancellationRequested || request.Response.Task.IsCompleted);
+            var key = (peer, id);
             using var timer = new CancellationTokenSource();
             try {
                 using var cancellation = token.Register(() => request.Response.TrySetCanceled());
                 var delay = Task.Delay(duration, timer.Token);
 
-                if (await Task.WhenAny(request.Response.Task, delay) != request.Response.Task)
+                if (await Task.WhenAny(request.Response.Task, delay) != request.Response.Task && request.Response.TrySetCanceled())
                     throw new TimeoutException($"Event request for reference {referenceId} timed out.");
                 return await request.Response.Task;
             } finally {
                 timer.Cancel();
-                requests.Remove(key);
-                // Cancel an unsent request; a submitted message already belongs to LiteNetLib.
-                queued.Cancel();
+                Post(() => {
+                    if (requests.TryGetValue(key, out var current) && ReferenceEquals(current, request))
+                        requests.Remove(key);
+                });
             }
         }
 
@@ -262,52 +309,57 @@ namespace Arterra.Core.Network {
                 throw new ArgumentOutOfRangeException(nameof(duration));
         }
 
-        // Copy eager payloads now; deferred payloads are encoded only when submitted.
-        private OutgoingEvent QueueEvent(NetPeer peer, Guid referenceId, ushort eventId,
-            byte[] payload, uint replyTo, bool broadcast = false, bool waitForDelivery = false, bool coalescePending = false,
-            bool isRequest = false, Func<byte[]> getMessage = null, Action abandoned = null, bool requireSubscription = false) {
-            if ((waitForDelivery || coalescePending) && replyTo != 0)
-                throw new ArgumentException("Correlated replies cannot be replaced.", nameof(waitForDelivery));
-            var pending = Volatile.Read(ref pendingEvents);
+        private static DeliveryMode GetDeliveryMode(bool waitForDelivery, bool coalescePending) =>
+            waitForDelivery ? DeliveryMode.LatestAfterAck : coalescePending ? DeliveryMode.LatestPending : DeliveryMode.All;
+
+        private uint QueueEvent(NetPeer peer, Guid referenceId, (ushort EventId, byte[] Bytes) payload,
+            uint replyTo, DeliveryMode delivery, bool broadcast = false, bool requiresSubscription = false,
+            EventRequest request = null, Func<bool> isCanceled = null, DeferredPayload deferred = null) {
+            if (delivery != DeliveryMode.All && replyTo != 0)
+                throw new ArgumentException("Correlated replies cannot be replaced.", nameof(delivery));
+            int epoch = generation;
             if (!IsRunning) throw new InvalidOperationException("Peer is not connected.");
-            if (eventId == 0) throw new ArgumentOutOfRangeException(nameof(eventId), "Event ID zero is reserved.");
-            if (payload == null && getMessage == null) throw new ArgumentNullException(nameof(payload));
+            if (payload.EventId == 0) throw new ArgumentOutOfRangeException(nameof(payload), "Event ID zero is reserved.");
+            if (payload.Bytes == null && deferred == null) throw new ArgumentNullException(nameof(payload));
+            if (payload.Bytes != null) payload.Bytes = (byte[])payload.Bytes.Clone();
             uint id;
             do { id = unchecked((uint)Interlocked.Increment(ref nextMessageId)); } while (id == 0);
-            references.TryGetValue(referenceId, out var sender);
-            var message = new OutgoingEvent {
-                ReferenceId = referenceId, EventId = eventId, Id = id, ReplyTo = replyTo, Sender = sender, IsRequest = isRequest,
-                Bytes = (byte[])payload?.Clone(), GetMessage = getMessage, Abandoned = abandoned,
-                WaitForDelivery = waitForDelivery, Coalesce = waitForDelivery || coalescePending, Broadcast = broadcast,
-                RequireSubscription = requireSubscription,
-                Deadline = Stopwatch.GetTimestamp() + (long)(DefaultEventTimeout.TotalSeconds * Stopwatch.Frequency)
-            };
-            pending.Enqueue((peer, message));
-            return message;
+            var kind = request != null ? MessageKind.Request : replyTo != 0 ? MessageKind.Reply : MessageKind.Event;
+            lock (submission) {
+                registrations.TryGetValue(referenceId, out var sender);
+                var message = new OutgoingEvent(referenceId, sender, kind, request != null ? id : replyTo,
+                    delivery, requiresSubscription, EventDeadline(), payload, isCanceled, deferred);
+                Post(() => QueueOutgoing(peer, message, epoch, request, broadcast));
+            }
+            return id;
         }
 
-        // Only Tick expands broadcasts and coalesces this update's outgoing batch.
-        private void DrainEvents() {
-            // Capture this update's batch; producers can continue queuing for the next update.
-            int count = pendingEvents.Count;
-            while (count-- > 0 && pendingEvents.TryDequeue(out var pending)) {
-                var message = pending.message;
-                if (message.Canceled || !IsCurrentSender(message)) { message.Cancel(); continue; }
-                if (message.Broadcast) {
-                    if (!IsServer) continue;
-                    foreach (var peer in peers) {
-                        if (!IsSubscribed(peer, message.ReferenceId) && !(peer == pending.peer && message.ReplyTo != 0)) continue;
-                        EnqueueEvent(peer, message.ForRecipient(peer == pending.peer));
-                    }
-                } else if (peers.Contains(pending.peer)) {
-                    EnqueueEvent(pending.peer, message);
-                } else message.Cancel();
+        private static long EventDeadline() => Stopwatch.GetTimestamp() + (long)(DefaultEventTimeout.TotalSeconds * Stopwatch.Frequency);
+
+        private void QueueOutgoing(NetPeer peer, OutgoingEvent message, int epoch, EventRequest request, bool broadcast) {
+            if (epoch != generation || !IsRunning || message.IsCanceled
+                || !IsCurrentSender(message) || (!broadcast && !peers.Contains(peer))) {
+                message.Cancel();
+                request?.Response.TrySetException(new IOException("The connection or reference is no longer active."));
+                return;
+            }
+            if (request != null) requests.Add((peer, message.CorrelationId), request);
+            if (!broadcast) {
+                EnqueueEvent(peer, message);
+                return;
+            }
+            if (!IsServer) return;
+            foreach (var recipient in peers) {
+                bool isReply = recipient == peer && message.Kind == MessageKind.Reply;
+                if (!isReply && !IsSubscribed(recipient, message.ReferenceId)) continue;
+                EnqueueEvent(recipient, message.ForBroadcastRecipient(isReply));
             }
         }
 
         private bool IsCurrentSender(OutgoingEvent message) => message.ReferenceId == Guid.Empty
             || (references.TryGetValue(message.ReferenceId, out var reference)
-                && reference.Listener != null && ReferenceEquals(reference, message.Sender));
+                && message.Sender != null && ReferenceEquals(reference.Registration, message.Sender)
+                && IsCurrentRegistration(message.ReferenceId, message.Sender));
 
         private void EnqueueEvent(NetPeer peer, OutgoingEvent message) {
             if (message.ReferenceId == Guid.Empty) {
@@ -317,7 +369,7 @@ namespace Arterra.Core.Network {
             var reference = references[message.ReferenceId];
             reference.Peers.TryGetValue(peer, out var pipeline);
             // Recheck on the transport tick: unsubscribe may have arrived after the producer queued this delivery.
-            if (message.SubscriptionDelivery && (pipeline == null || pipeline.RemoteStreamId == 0)) {
+            if (message.RequiresSubscription && (pipeline == null || pipeline.RemoteStreamId == 0)) {
                 message.Cancel();
                 return;
             }
@@ -329,12 +381,12 @@ namespace Arterra.Core.Network {
         }
 
         private void OnVariableDelivered(NetPeer peer, object userData) {
-            if (userData is OutgoingEvent delivered) delivered.Pipeline?.Delivered(delivered);
+            if (userData is ValueTuple<PeerPipeline, OutgoingEvent> receipt) receipt.Item1.Delivered(receipt.Item2);
         }
 
         private void UpdateEvents() {
+            if (connections.Count == 0) return;
             long started = Stopwatch.GetTimestamp();
-            DrainEvents();
             NetPeer sendingPeer = null;
             try {
                 foreach (var pair in connections) {
@@ -344,73 +396,74 @@ namespace Arterra.Core.Network {
                         pair.Value.Control.Dequeue();
                     }
                 }
-                var registered = new List<ReferenceCommunication>(references.Values);
+                sendReferences.Clear();
+                sendReferences.AddRange(references.Values);
                 foreach (var pair in connections) {
                     sendingPeer = pair.Key;
                     bool progressed;
                     do {
                         progressed = false;
                         int start = pair.Value.NextReference;
-                        for (int i = 0; i < registered.Count; i++) {
-                            int index = (start + i) % registered.Count;
-                            if (!registered[index].Peers.TryGetValue(sendingPeer, out var pipeline)) continue;
+                        for (int i = 0; i < sendReferences.Count; i++) {
+                            int index = (start + i) % sendReferences.Count;
+                            if (!sendReferences[index].Peers.TryGetValue(sendingPeer, out var pipeline)) continue;
                             if (!pipeline.TrySendNext(this, sendingPeer)) continue;
 
                             // Resume after the last successful submission when capacity returns.
-                            pair.Value.NextReference = (index + 1) % registered.Count;
+                            pair.Value.NextReference = (index + 1) % sendReferences.Count;
                             progressed = true;
                         }
                     } while (progressed && sendingPeer.GetPacketsCountInReliableQueue(false) < MaxQueuedPackets);
                 }
             } catch (IOException exception) {
                 UnityEngine.Debug.LogException(exception);
-                Disconnect(sendingPeer, exception);
+                DisconnectPeer(sendingPeer, exception);
             } finally {
+                sendReferences.Clear();
                 sendTiming.Record(started, peers);
             }
         }
 
         private bool SendMessage(NetPeer peer, OutgoingEvent message, PeerPipeline pipeline = null) {
             if (Stopwatch.GetTimestamp() >= message.Deadline)
-                throw new IOException($"Outgoing event {message.EventId}, message {message.Id}, reference {message.ReferenceId} to {peer} expired before submission (remoteReady={pipeline?.RemoteReady}).");
+                throw new IOException($"Outgoing event {message.Payload.EventId}, correlation {message.CorrelationId}, reference {message.ReferenceId} to {peer} expired before submission (remoteReady={pipeline?.RemoteReady}).");
             if (pipeline != null && !pipeline.RemoteReady) {
                 sendTiming.registrationBlocks++;
                 return false;
             }
-
             bool ordered = pipeline == null;
             var delivery = ordered ? DeliveryMethod.ReliableOrdered : DeliveryMethod.ReliableUnordered;
-            var kind = message.IsRequest ? MessageKind.Request : message.ReplyTo != 0 ? MessageKind.Reply : MessageKind.Event;
             int queued = peer.GetPacketsCountInReliableQueue(ordered);
             if (queued >= MaxQueuedPackets) {
                 sendTiming.capacityBlocks++;
                 return false;
             }
 
-            if (message.GetMessage != null) {
-                message.Bytes = message.GetMessage() ?? throw new InvalidDataException("Deferred event payload cannot be null.");
-                message.GetMessage = null;
-                message.Abandoned = null;
+            message.PreparePayload();
+            if (message.IsCanceled || !IsCurrentSender(message)) {
+                message.Cancel();
+                return true;
             }
 
             messageWriter.Reset();
             messageWriter.Put(pipeline?.RemoteStreamId ?? 0);
             if (pipeline != null) messageWriter.Put(pipeline.NextSendSequence);
-            messageWriter.Put(message.EventId);
+            var (eventId, bytes) = message.Payload;
+            messageWriter.Put(eventId);
             if (pipeline != null) {
-                messageWriter.Put((byte)kind);
-                if (kind != MessageKind.Event)
-                    messageWriter.Put(kind == MessageKind.Request ? message.Id : message.ReplyTo);
+                messageWriter.Put((byte)message.Kind);
+                if (message.Kind != MessageKind.Event)
+                    messageWriter.Put(message.CorrelationId);
             }
-            messageWriter.Put(message.Bytes);
-            if (message.WaitForDelivery) peer.SendWithDeliveryEvent(messageWriter, delivery, message);
-            else peer.Send(messageWriter, delivery);
-            message.Submitted = true;
+            messageWriter.Put(bytes);
+            if (pipeline != null && message.Delivery == DeliveryMode.LatestAfterAck) {
+                peer.SendWithDeliveryEvent(messageWriter, delivery, (pipeline, message));
+                pipeline.AwaitDelivery(message);
+            } else peer.Send(messageWriter, delivery);
             if (pipeline != null) pipeline.NextSendSequence = unchecked(pipeline.NextSendSequence + 1);
 
-            var listener = message.Sender?.Listener;
-            var gameEvent = listener?.GameEventTypeGetter?.Invoke(message.Bytes);
-            sendTiming.Count(listener?.GetType(), message.EventId, gameEvent, messageWriter.Length);
+            var gameEvent = message.Sender?.GameEventTypeGetter?.Invoke(bytes);
+            sendTiming.Count(message.Sender?.Listener.GetType(), eventId, gameEvent, messageWriter.Length);
             return true;
         }
 
@@ -444,7 +497,7 @@ namespace Arterra.Core.Network {
             bool isRequest = kind == MessageKind.Request;
             var message = new TransportEvent(peer, referenceId, eventId,
                 isRequest ? correlationId : 0, kind == MessageKind.Reply ? correlationId : 0, reader.GetRemainingBytes());
-            pipeline.Receive(this, reference.Listener.LatestOnly, sequence, message);
+            pipeline.Receive(this, reference.Registration.LatestOnly, sequence, message);
         }
 
         private void DispatchEvent(TransportEvent message, bool apply = true) {
@@ -456,23 +509,33 @@ namespace Arterra.Core.Network {
             requests.TryGetValue((peer, message.ReplyTo), out var request);
             // Ordinary writes/rejections have no correlation ID. Late replies to canceled
             // requests must not update a reference or revive the abandoned operation.
-            if (message.ReplyTo != 0 && request == null) return;
+            if (message.ReplyTo != 0 && (request == null || request.ReplyQueued || request.Response.Task.IsCompleted)) return;
             if (request != null && request.ReferenceId != message.ReferenceId)
                 throw new InvalidDataException("Reply targets the wrong reference.");
+            if (request != null) request.ReplyQueued = true;
+            references.TryGetValue(message.ReferenceId, out var reference);
+            var registration = reference?.Registration;
+            int epoch = generation;
             // Apply state before waking a caller awaiting this response.
-            try {
-                request?.ResponseReceived?.Invoke(message);
-                if (apply && references.TryGetValue(message.ReferenceId, out var listener)) listener.Listener?.OnEvent(message);
-                request?.Response.TrySetResult(message);
-            } catch (Exception exception) {
-                request?.Response.TrySetException(exception);
-                UnityEngine.Debug.LogException(exception);
-            }
+            PostToUnity(() => {
+                if (epoch != generation || !connectedUsers.ContainsKey(peer)
+                    || !IsCurrentRegistration(message.ReferenceId, registration)
+                    || request?.Response.Task.IsCompleted == true) return;
+                try {
+                    request?.ResponseReceived?.Invoke(message);
+                    if (apply && IsCurrentRegistration(message.ReferenceId, registration)) registration.Listener.OnEvent(message);
+                    request?.Response.TrySetResult(message);
+                } catch (Exception exception) {
+                    request?.Response.TrySetException(exception);
+                    UnityEngine.Debug.LogException(exception);
+                }
+            });
         }
 
         private void ForgetPeer(NetPeer peer, Exception reason) {
             connections.Remove(peer);
             foreach (var pair in new List<KeyValuePair<Guid, ReferenceCommunication>>(references)) {
+                subscriptions.TryRemove((peer, pair.Key), out _);
                 if (pair.Value.Peers.Remove(peer, out var pipeline)) pipeline.Clear();
                 if (pair.Value.Listener == null && pair.Value.Peers.Count == 0) references.Remove(pair.Key);
             }
@@ -485,15 +548,13 @@ namespace Arterra.Core.Network {
 
         private void ResetEvents(Exception reason) {
             if (references == null) return;
-            // Late producers keep the old queue, so their sends cannot enter a new session.
-            var discarded = Interlocked.Exchange(ref pendingEvents, new());
-            while (discarded.TryDequeue(out var pending)) pending.message.Cancel();
             foreach (var request in requests.Values) {
                 if (reason == null) request.Response.TrySetCanceled();
                 else request.Response.TrySetException(reason);
             }
             requests.Clear();
             connections.Clear();
+            subscriptions.Clear();
             foreach (var pair in new List<KeyValuePair<Guid, ReferenceCommunication>>(references)) {
                 foreach (var pipeline in pair.Value.Peers.Values) pipeline.Clear();
                 pair.Value.Peers.Clear();
@@ -502,7 +563,7 @@ namespace Arterra.Core.Network {
             sendTiming = default;
         }
 
-        // Aggregate once per second; this measures queue draining, packing and submission,
+        // Aggregate once per second; this measures polling, payload preparation and submission,
         // not LiteNetLib's background retransmissions or network delivery latency.
         private struct SendTiming {
             private long bytes;
@@ -584,13 +645,25 @@ namespace Arterra.Core.Network {
             }
         }
 
-        // The reference object also identifies a local registration lifetime for queued producers.
-        private sealed class ReferenceCommunication {
+        private sealed class ListenerRegistration {
             public readonly ITransportEventListener Listener;
+            public readonly bool LatestOnly;
+            public readonly Func<byte[], GameEvent?> GameEventTypeGetter;
+
+            public ListenerRegistration(ITransportEventListener listener) {
+                Listener = listener;
+                LatestOnly = listener.LatestOnly;
+                GameEventTypeGetter = listener.GameEventTypeGetter;
+            }
+        }
+
+        private sealed class ReferenceCommunication {
+            public readonly ListenerRegistration Registration;
+            public ITransportEventListener Listener => Registration?.Listener;
             public readonly Dictionary<NetPeer, PeerPipeline> Peers;
 
-            public ReferenceCommunication(ITransportEventListener listener = null, Dictionary<NetPeer, PeerPipeline> peers = null) {
-                Listener = listener;
+            public ReferenceCommunication(ListenerRegistration registration = null, Dictionary<NetPeer, PeerPipeline> peers = null) {
+                Registration = registration;
                 Peers = peers ?? new();
             }
 
@@ -615,42 +688,44 @@ namespace Arterra.Core.Network {
             public bool RemoteLatestOnly, RemoteReady;
             private Dictionary<uint, TransportEvent> buffered;
             private readonly Queue<OutgoingEvent> outgoing = new();
-            private OutgoingEvent currentVariable, pendingVariable;
+            private OutgoingEvent queuedLatest, awaitingDelivery, waitingLatest;
+
             public void Enqueue(OutgoingEvent message) {
-                message.Pipeline = this;
-                if (message.Coalesce) {
-                    if (currentVariable != null) {
-                        if (message.WaitForDelivery && currentVariable.Submitted) {
-                            pendingVariable?.Cancel();
-                            pendingVariable = message;
-                            return;
-                        }
-                        currentVariable.Cancel();
-                    }
-                    currentVariable = message;
+                if (message.Delivery == DeliveryMode.LatestAfterAck && awaitingDelivery != null) {
+                    waitingLatest?.Cancel();
+                    waitingLatest = message;
+                    return;
+                }
+                if (message.Delivery != DeliveryMode.All) {
+                    waitingLatest?.Cancel();
+                    waitingLatest = null;
+                    queuedLatest?.Cancel();
+                    queuedLatest = message;
                 }
                 outgoing.Enqueue(message);
             }
 
+            public void AwaitDelivery(OutgoingEvent message) => awaitingDelivery = message;
+
             public void Delivered(OutgoingEvent message) {
-                if (currentVariable != message) return;
-                currentVariable = null;
-                var pending = pendingVariable;
-                pendingVariable = null;
+                if (awaitingDelivery != message) return;
+                awaitingDelivery = null;
+                var pending = waitingLatest;
+                waitingLatest = null;
                 if (pending != null) Enqueue(pending);
             }
 
             public bool TrySendNext(TransportManager transport, NetPeer peer) {
                 while (outgoing.TryPeek(out var message)) {
-                    if (message.Canceled || !transport.IsCurrentSender(message)) {
+                    if (message.IsCanceled || !transport.IsCurrentSender(message)) {
                         outgoing.Dequeue();
                         message.Cancel();
+                        if (queuedLatest == message) queuedLatest = null;
                         continue;
                     }
                     if (!transport.SendMessage(peer, message, this)) return false;
                     outgoing.Dequeue();
-                    if (message.Coalesce && !message.WaitForDelivery && currentVariable == message)
-                        currentVariable = null;
+                    if (queuedLatest == message) queuedLatest = null;
                     return true;
                 }
                 return false;
@@ -678,23 +753,25 @@ namespace Arterra.Core.Network {
 
             public void CancelSubscriptionDeliveries() {
                 foreach (var message in outgoing)
-                    if (message.SubscriptionDelivery) message.Cancel();
-                if (pendingVariable?.SubscriptionDelivery == true) {
-                    pendingVariable.Cancel();
-                    pendingVariable = null;
+                    if (message.RequiresSubscription) message.Cancel();
+                if (queuedLatest?.RequiresSubscription == true) queuedLatest = null;
+                if (waitingLatest?.RequiresSubscription == true) {
+                    waitingLatest.Cancel();
+                    waitingLatest = null;
                 }
-                if (currentVariable?.SubscriptionDelivery == true) {
-                    currentVariable.Cancel();
-                    currentVariable = null;
+                if (awaitingDelivery?.RequiresSubscription == true) {
+                    awaitingDelivery.Cancel();
+                    Delivered(awaitingDelivery);
                 }
             }
 
             public void CancelOutgoing() {
                 while (outgoing.TryDequeue(out var message)) message.Cancel();
-                currentVariable?.Cancel();
-                pendingVariable?.Cancel();
-                currentVariable = null;
-                pendingVariable = null;
+                awaitingDelivery?.Cancel();
+                waitingLatest?.Cancel();
+                queuedLatest = null;
+                awaitingDelivery = null;
+                waitingLatest = null;
             }
 
             public void Clear() {
@@ -706,38 +783,92 @@ namespace Arterra.Core.Network {
         private sealed class EventRequest {
             public readonly Guid ReferenceId;
             public readonly Action<TransportEvent> ResponseReceived;
+            public bool ReplyQueued;
             public readonly TaskCompletionSource<TransportEvent> Response = new(TaskCreationOptions.RunContinuationsAsynchronously);
             public EventRequest(Guid referenceId, Action<TransportEvent> responseReceived) {
                 ReferenceId = referenceId;
                 ResponseReceived = responseReceived;
             }
         }
-        private sealed class OutgoingEvent {
-            public Guid ReferenceId;
-            public uint Id, ReplyTo;
-            public ushort EventId;
-            public byte[] Bytes;
-            public Func<byte[]> GetMessage;
-            public Action Abandoned;
-            public bool Canceled, Submitted, WaitForDelivery, Coalesce, Broadcast, IsRequest, RequireSubscription;
-            public bool SubscriptionDelivery => RequireSubscription || (Broadcast && ReplyTo == 0);
-            public ReferenceCommunication Sender;
-            public PeerPipeline Pipeline;
-            public long Deadline;
 
-            public void Cancel() {
-                Canceled = true;
-                GetMessage = null;
-                var abandoned = Abandoned;
-                Abandoned = null;
-                abandoned?.Invoke();
+        private sealed class OutgoingEvent {
+            public readonly Guid ReferenceId;
+            public readonly ListenerRegistration Sender;
+            public readonly MessageKind Kind;
+            public readonly uint CorrelationId;
+            public readonly DeliveryMode Delivery;
+            public readonly bool RequiresSubscription;
+            public readonly long Deadline;
+            public (ushort EventId, byte[] Bytes) Payload { get; private set; }
+
+            private readonly Func<bool> isCanceled;
+            private DeferredPayload deferred;
+            private bool canceled;
+            public bool IsCanceled => canceled || isCanceled?.Invoke() == true;
+
+            public OutgoingEvent(Guid referenceId, ListenerRegistration sender, MessageKind kind, uint correlationId,
+                DeliveryMode delivery, bool requiresSubscription, long deadline, (ushort EventId, byte[] Bytes) payload,
+                Func<bool> isCanceled = null, DeferredPayload deferred = null) {
+                ReferenceId = referenceId;
+                Sender = sender;
+                Kind = kind;
+                CorrelationId = correlationId;
+                Delivery = delivery;
+                RequiresSubscription = requiresSubscription;
+                Deadline = deadline;
+                Payload = payload;
+                this.isCanceled = isCanceled;
+                this.deferred = deferred;
             }
 
-            // Copy before enqueueing: each recipient owns its delivery state, but shares payload bytes.
-            public OutgoingEvent ForRecipient(bool replyRecipient) {
-                var copy = (OutgoingEvent)MemberwiseClone();
-                if (!replyRecipient) copy.ReplyTo = 0;
-                return copy;
+            public void PreparePayload() {
+                if (deferred == null) return;
+                Payload = deferred.Prepare(Payload.EventId);
+                deferred = null;
+            }
+
+            public void Cancel() {
+                canceled = true;
+                var pending = deferred;
+                deferred = null;
+                pending?.Abandon();
+            }
+
+            // Broadcasts carry an eager payload. Recipients share its bytes but can cancel independently.
+            public OutgoingEvent ForBroadcastRecipient(bool isReply) =>
+                new(ReferenceId, Sender, isReply ? MessageKind.Reply : MessageKind.Event, isReply ? CorrelationId : 0,
+                    Delivery, requiresSubscription: !isReply, Deadline, Payload);
+        }
+
+        private sealed class DeferredPayload {
+            private readonly Func<ValueTask<byte[]>> getMessage;
+            private Action abandon;
+            private readonly ushort failureEventId;
+
+            public DeferredPayload(Func<ValueTask<byte[]>> getMessage, Action abandon, ushort failureEventId = 0) {
+                this.getMessage = getMessage ?? throw new ArgumentNullException(nameof(getMessage));
+                this.abandon = abandon;
+                this.failureEventId = failureEventId;
+            }
+
+            public (ushort EventId, byte[] Bytes) Prepare(ushort eventId) {
+                try {
+                    var work = getMessage();
+                    // Keep send state on the dedicated worker even when the payload completes asynchronously.
+                    var bytes = work.IsCompletedSuccessfully ? work.Result : work.AsTask().GetAwaiter().GetResult();
+                    return (eventId, bytes ?? throw new InvalidDataException("Deferred event payload cannot be null."));
+                } catch (Exception exception) when (failureEventId != 0) {
+                    UnityEngine.Debug.LogException(exception);
+                    Abandon();
+                    return (failureEventId, Encoding.UTF8.GetBytes(exception.Message));
+                }
+            }
+
+            public void Abandon() {
+                var callback = abandon;
+                abandon = null;
+                try { callback?.Invoke(); }
+                catch (Exception exception) { UnityEngine.Debug.LogException(exception); }
             }
         }
     }

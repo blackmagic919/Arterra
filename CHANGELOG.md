@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## Changed
+- Moved network transport to work on a background thread so it doesn't stall game
+
+## Fixed
+- Fire not illuminating surroundings
+- Bug where accumulated change can be coalesced into old update before snapshot wipes it.
+- Hotbar Selected slot not clearing color when released.
+
 ## [0.2.15] - 2026-12-02
 
 ## Added
