@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## Added
+- In game chat feature
+
+## Fixed
+- Missing starbox in automated build
+
 ## [0.2.16] - 2026-12-04
 
 ## Changed

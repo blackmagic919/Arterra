@@ -39,6 +39,7 @@ namespace Arterra.Data.Entity.Behavior {
                 Behaviors.PlayerEffects,
                 Behaviors.PlayerIdentity,
                 Behaviors.PlayerStats,
+                Behaviors.PlayerChat,
                 Behaviors.PlayerRoot,
                 Behaviors.TimedDecay,
                 Behaviors.PlayerBaseLogicHandler,
@@ -83,6 +84,9 @@ namespace Arterra.Data.Entity.Behavior {
                     value = new PlayerEffectsSettings(),
                 },
                 new() {
+                    value = new PlayerChatSettings(),
+                },
+                new() {
                     value = new HungerSettings(),
                 },
                 new () {
@@ -114,6 +118,7 @@ namespace Arterra.Data.Entity.Behavior {
             hierarchy.TryAdd(Behaviors.Vitality, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerIdentity, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerStats, hierarchy.Count);
+            hierarchy.TryAdd(Behaviors.PlayerChat, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerInventories, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerCrafting, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerArmor, hierarchy.Count);

@@ -88,6 +88,7 @@ MonoBehaviour:
           - {fileID: 11400000, guid: f43ba0e016f9048f19d53360ecd7d0c6, type: 2}
           - {fileID: 11400000, guid: e4d7966289e5e4d3592416715aca0ce4, type: 2}
           - {fileID: 11400000, guid: 2fcf83b298d6d4ad69fa82f5c6b1a940, type: 2}
+          - {fileID: 11400000, guid: 0b3cf5c19a644915bdd38d28995736e0, type: 2}
         PlayerSettings:
           value:
             value:
@@ -102,7 +103,7 @@ MonoBehaviour:
                   y: 2
                   z: 1
               BehaviorList:
-                value: 050000000600000003000000ed03000001000000fa030000690000006a0000006b0000006c00000066000000650000006800000067000000020000006d0000006e00000064000000f3030000
+                value: 050000000600000003000000ed03000001000000fa030000690000006a0000006b0000006c00000066000000650000006800000067000000020000006d0000006e0000006f00000064000000f3030000
               Settings:
                 value:
                   value:
@@ -142,7 +143,10 @@ MonoBehaviour:
                   - value:
                       value:
                         rid: 5778504564777156723
-              _prevBehaviorCount: 19
+                  - value:
+                      value:
+                        rid: 6692794391710662657
+              _prevBehaviorCount: 20
         Gamemodes:
           value:
             Flight: 0
@@ -1056,3 +1060,10 @@ MonoBehaviour:
         StepDistance: 1.5
         TouchState: 0
         entityStepSound: 0
+    - rid: 6692794391710662657
+      type: {class: PlayerChatSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        HideChat: 0
+        ChatRefreshLength: 8
+        RetentionLength: -1
+        ReplayForNewConnections: 0

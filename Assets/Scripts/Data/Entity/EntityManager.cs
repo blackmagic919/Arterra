@@ -253,7 +253,10 @@ public static class EntityManager
         if (setting.Settings.Value == null)
             setting.Settings = PlayerBehavior.DefaultPlayerAnimalSetting.Settings;
         if (!setting.BehaviorList.value.Contains(Behaviors.Collider)
-            || !setting.Settings.Value.Any(option => option.Value is ColliderUpdateSettings))
+            || !setting.Settings.Value.Any(option => option.Value is ColliderUpdateSettings)
+            || (setting.BehaviorList.value.Contains(Behaviors.PlayerRoot)
+                && (!setting.BehaviorList.value.Contains(Behaviors.PlayerChat)
+                    || !setting.Settings.Value.Any(option => option.Value is PlayerChatSettings))))
             setting.OnValidate();
 
         // One support layer below the feet, then every sample bounding the collider.

@@ -10,6 +10,13 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 Assets/Resources/Prefabs/RealStarsSkybox/**
+# GameScene uses this material and its six textures.
+!Assets/Resources/Prefabs/RealStarsSkybox/StarSkybox04/
+!Assets/Resources/Prefabs/RealStarsSkybox/StarSkybox04.meta
+!Assets/Resources/Prefabs/RealStarsSkybox/StarSkybox04/StarSkybox04.mat
+!Assets/Resources/Prefabs/RealStarsSkybox/StarSkybox04/StarSkybox04.mat.meta
+!Assets/Resources/Prefabs/RealStarsSkybox/StarSkybox04/StarSkybox04[1-6].png
+!Assets/Resources/Prefabs/RealStarsSkybox/StarSkybox04/StarSkybox04[1-6].png.meta
 Assets/Real Stars Skybox/**
 Assets/Real Stars Skybox.meta
 

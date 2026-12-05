@@ -84,6 +84,7 @@ namespace Arterra.Data.Entity.Behavior {
         PlayerArmor = BehaviorTypes.Base + 108,
         PlayerIdentity = BehaviorTypes.Base + 109,
         PlayerStats = BehaviorTypes.Base + 110,
+        PlayerChat = BehaviorTypes.Base + 111,
 
         StateMachine = BehaviorTypes.Creature + 0,
         Attack = BehaviorTypes.Creature + 1,
@@ -181,6 +182,7 @@ namespace Arterra.Data.Entity.Behavior {
             { Behaviors.PlayerArmor, () => new PlayerArmorBehavior() },
             { Behaviors.PlayerIdentity, () => new PlayerIdentityBehavior() },
             { Behaviors.PlayerStats, () => new PlayerStatsBehavior() },
+            { Behaviors.PlayerChat, () => new PlayerChatBehavior() },
             { Behaviors.PlayerBaseLogicHandler, () => new PlayerBaseLogicHandler() },
 
             { Behaviors.StateMachine, () => new StateMachineManagerBehavior()},
@@ -316,6 +318,7 @@ namespace Arterra.Data.Entity.Behavior {
                 typeof(PlayerEffectsSettings),
                 typeof(PlayerInteractionSettings),
                 typeof(PlayerInventorySettings),
+                typeof(PlayerChatSettings),
                 typeof(StepSoundBehaviorSettings),
                 typeof(AnimalSoundBehaviorSettings)
             )]
@@ -563,6 +566,9 @@ namespace Arterra.Data.Entity.Behavior {
                 if (settings.BehaviorList.value.Contains(global::Arterra.Data.Entity.Behavior.Behaviors.PlayerIdentity)
                     && !Is(out PlayerIdentityBehavior identity))
                     AddBehavior(new PlayerIdentityBehavior());
+                if ((Is(out PlayerBehavior root) || settings.BehaviorList.value.Contains(global::Arterra.Data.Entity.Behavior.Behaviors.PlayerChat))
+                    && !Is(out PlayerChatBehavior chat))
+                    AddBehavior(new PlayerChatBehavior());
                 this.controller = new AnimalController(Controller, this);
                 GCoord = default;
 
