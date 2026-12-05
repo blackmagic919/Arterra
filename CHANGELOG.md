@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.2.17] - 2026-12-04
+
 ## Added
 - In game chat feature
 - Server configured guardrails on joining multiplayer sessions of unsupported versions
