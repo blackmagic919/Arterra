@@ -68,6 +68,7 @@ MonoBehaviour:
           - {fileID: 11400000, guid: c54a8eeceeee54fa5b319273e37306f5, type: 2}
           - {fileID: 11400000, guid: e4785cf28f7e44c6ba1021b4f7f747e4, type: 2}
           - {fileID: 11400000, guid: c08f7fbb82b4a4b51b587ce3f56c0863, type: 2}
+          - {fileID: 11400000, guid: 0b3cf5c19a644915bdd38d28995736e0, type: 2}
           - {fileID: 11400000, guid: ef97c2bbcda194eeca399ad75aa3d76f, type: 2}
           - {fileID: 11400000, guid: b2656699d49e94000bbc865b5086bf8b, type: 2}
           - {fileID: 11400000, guid: 8d9afdc5467fe4b3c97d0e027dd1badc, type: 2}
@@ -88,7 +89,6 @@ MonoBehaviour:
           - {fileID: 11400000, guid: f43ba0e016f9048f19d53360ecd7d0c6, type: 2}
           - {fileID: 11400000, guid: e4d7966289e5e4d3592416715aca0ce4, type: 2}
           - {fileID: 11400000, guid: 2fcf83b298d6d4ad69fa82f5c6b1a940, type: 2}
-          - {fileID: 11400000, guid: 0b3cf5c19a644915bdd38d28995736e0, type: 2}
         PlayerSettings:
           value:
             value:
@@ -142,10 +142,10 @@ MonoBehaviour:
                         rid: 6692794391710662656
                   - value:
                       value:
-                        rid: 5778504564777156723
+                        rid: 6692794391710662657
                   - value:
                       value:
-                        rid: 6692794391710662657
+                        rid: 5778504564777156723
               _prevBehaviorCount: 20
         Gamemodes:
           value:
@@ -366,7 +366,9 @@ MonoBehaviour:
             GridThickness: 2.5
         Network:
           value:
-            ServiceUrl: https://alpha.api.playarterra.com
+            ServiceUrl:
+              Enabled: 0
+              Value:
             Authoritative: 0
             MaxPlayers: 4
         StartupPlacement:
@@ -1052,7 +1054,7 @@ MonoBehaviour:
             policy: 0
             cost: 0.004
         startingPercent: 1.5
-        baseStarveRate: 0.0001
+        baseStarveRate: 0.00005
         feedMultiplier: 0.1
     - rid: 6692794391710662656
       type: {class: StepSoundBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}

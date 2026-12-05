@@ -295,6 +295,9 @@ namespace Arterra.Core.Storage {
                 public int? MaximumPlayers;
                 public string HostUserName;
                 public string SessionId;
+                public string GameVersion;
+                public string FirstSupportedVersion;
+                public string LastSupportedVersion;
             }
         }
 

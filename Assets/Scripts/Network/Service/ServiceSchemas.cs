@@ -48,6 +48,9 @@ namespace Arterra.Core.Network.Service {
         public ServiceEndpoint HostEndpoint;
         public string PreviewInfoUrl;
         public string DetailedInfoUrl;
+        public string GameVersion;
+        public string FirstSupportedVersion;
+        public string LastSupportedVersion;
     }
 
     public sealed class SessionList {

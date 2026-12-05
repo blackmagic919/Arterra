@@ -2,6 +2,8 @@
 
 ## Added
 - In game chat feature
+- Server configured guardrails on joining multiplayer sessions of unsupported versions
+- URL defaults depending on build version.
 
 ## Fixed
 - Missing starbox in automated build

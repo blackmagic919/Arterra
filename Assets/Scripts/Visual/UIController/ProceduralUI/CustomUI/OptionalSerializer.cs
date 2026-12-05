@@ -63,21 +63,31 @@ public class PageOptionalSerializer : PaginatedUIEditor.IConverter {
     }
 
     public void Serialize(GameObject page, GameObject parent, FieldInfo field, object value, ParentUpdate OnUpdate, Rule rule, HashSet<string> displayFlags) {
-        //Don't capture because multiple listeners can reaquire latest state 
         FieldInfo enabledField = value.GetType().GetField("Enabled");
+        FieldInfo valueField = value.GetType().GetField("Value");
         bool enabled = (bool)enabledField.GetValue(value);
         Toggle toggleField = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/PaginatedUI/Bool_Input"), parent.transform).GetComponent<Toggle>();
         toggleField.isOn = enabled;
         toggleField.interactable = rule != Rule.Disable;
-        toggleField.onValueChanged.AddListener((bool nState) => OnUpdate((ref object parent) => {
-            value = field.GetValue(parent);
+        toggleField.onValueChanged.AddListener(nState => {
             if (nState == enabled) return;
+            UpdateOptional((ref object optional) => {
+                enabledField.SetValue(optional, nState);
+                if (nState && valueField.FieldType == typeof(string) && valueField.GetValue(optional) == null)
+                    valueField.SetValue(optional, string.Empty);
+            });
             enabled = nState;
 
             if (enabled) SerializeOptionalPage();
             else ReleaseOptionalPage();
-        })); if (enabled) SerializeOptionalPage();
+        });
+        if (enabled) SerializeOptionalPage();
 
+        void UpdateOptional(ChildUpdate edit) => OnUpdate((ref object owner) => {
+            value = field.GetValue(owner);
+            edit(ref value);
+            field.SetValue(owner, value);
+        });
 
         void SerializeOptionalPage() {
             Button PaginateButton = parent.AddComponent<Button>();
@@ -91,7 +101,7 @@ public class PageOptionalSerializer : PaginatedUIEditor.IConverter {
                     page.SetActive(true);
                 });
 
-                CreatePageDisplay(value, newPage, OnUpdate, rule, displayFlags);
+                CreatePageDisplay(value, newPage, UpdateOptional, rule, displayFlags);
             });
         }
 
@@ -108,23 +118,33 @@ public class SegmentOptionalSerializer : SegmentedUIEditor.IConverter {
     public bool CanConvert(Type iType, Type fType) { return iType.IsGenericType && iType.GetGenericTypeDefinition() == typeof(Optional<>); }
 
     public void Serialize(GameObject parent, FieldInfo field, object value, ParentUpdate OnUpdate, Rule rule, HashSet<string> displayFlags) {
-        //Don't capture because multiple listeners can reaquire latest state 
         FieldInfo enabledField = value.GetType().GetField("Enabled");
+        FieldInfo valueField = value.GetType().GetField("Value");
         bool enabled = (bool)enabledField.GetValue(value);
         Toggle toggleField = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/SegmentedUI/Bool_Input"), parent.transform.GetChild(0)).GetComponent<Toggle>();
         toggleField.isOn = enabled;
         toggleField.interactable = rule != Rule.Disable;
-        toggleField.onValueChanged.AddListener((bool nState) => OnUpdate((ref object pObject) => {
-            value = field.GetValue(pObject);
+        toggleField.onValueChanged.AddListener(nState => {
             if (nState == enabled) return;
+            UpdateOptional((ref object optional) => {
+                enabledField.SetValue(optional, nState);
+                if (nState && valueField.FieldType == typeof(string) && valueField.GetValue(optional) == null)
+                    valueField.SetValue(optional, string.Empty);
+            });
             enabled = nState;
 
-            if (enabled) CreateOptionDisplay(value, parent, OnUpdate, rule, displayFlags);
+            if (enabled) CreateOptionDisplay(value, parent, UpdateOptional, rule, displayFlags);
             else ReleaseDisplay(parent);
             SegmentedUIEditor.ForceLayoutRefresh(parent.transform);
-        }));
+        });
 
-        if (enabled) CreateOptionDisplay(value, parent, OnUpdate, rule, displayFlags);
+        if (enabled) CreateOptionDisplay(value, parent, UpdateOptional, rule, displayFlags);
+
+        void UpdateOptional(ChildUpdate edit) => OnUpdate((ref object owner) => {
+            value = field.GetValue(owner);
+            edit(ref value);
+            field.SetValue(owner, value);
+        });
     }
 
     public void Deserialize(ref object destination, ref object source) { //Default Behavior

@@ -38,7 +38,7 @@ namespace Arterra.Core.Network {
         private static GameServiceClient service;
         internal static GameServiceClient Service {
             get {
-                string url = settings.ServiceUrl.TrimEnd('/');
+                string url = settings.ResolveServiceUrl();
                 if (service == null || (SessionId == null && service.BaseUrl != url))
                     service = new GameServiceClient(url);
                 return service;
@@ -178,7 +178,7 @@ namespace Arterra.Core.Network {
                 ? await File.ReadAllBytesAsync(imagePath, token) : Array.Empty<byte>();
 
             try {
-                var created = await api.CreateAsync(meta.Name, previewInfo, detailedInfo, settings.MaxPlayers, token);
+                var created = await api.CreateAsync(meta.Name, previewInfo, detailedInfo, settings.MaxPlayers, Application.version, token);
                 SessionId = created.SessionId;
                 await Task.WhenAll(GameServiceClient.UploadAsync(created.PreviewInfo, previewInfo, token),
                     GameServiceClient.UploadAsync(created.DetailedInfo, detailedInfo, token));
@@ -329,7 +329,10 @@ namespace Arterra.Core.Network {
                                 PreviewInfoUrl = session.PreviewInfoUrl,
                                 ConnectedPlayers = session.ConnectionCount,
                                 MaximumPlayers = session.MaxConnections,
-                                HostUserName = session.HostDisplayName
+                                HostUserName = session.HostDisplayName,
+                                GameVersion = session.GameVersion,
+                                FirstSupportedVersion = session.FirstSupportedVersion,
+                                LastSupportedVersion = session.LastSupportedVersion
                             }
                         });
                     }
@@ -343,6 +346,7 @@ namespace Arterra.Core.Network {
         }
 
         public static async Task<(Config Config, byte[] DisplayChunk)> LoadPreviewConfigAsync(World.WorldMeta meta, CancellationToken token) {
+            var serviceUrl = settings.ServiceUrl;
             var api = Service;
             var session = await api.GetAsync(meta.Remote.SessionId, token);
             byte[] bytes = await GameServiceClient.DownloadAsync(session.DetailedInfoUrl, token);
@@ -350,7 +354,9 @@ namespace Arterra.Core.Network {
             if (world?.Config == null) throw new InvalidDataException("Session has no world configuration.");
             meta.Id = world.Id;
             // Service selection belongs to this machine, not the downloaded world's settings.
-            world.Config.System.Network.value.ServiceUrl = api.BaseUrl;
+            var network = (NetworkSettings)world.Config.System.Network.value.Clone();
+            network.ServiceUrl = serviceUrl;
+            world.Config.System.Network.value = network;
             return (world.Config, world.DisplayChunk ?? Array.Empty<byte>());
         }
 

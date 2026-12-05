@@ -284,6 +284,18 @@ public class SelectionHandler : MonoBehaviour
         newSelection.GetComponent<Button>().onClick.AddListener(async () => {
             if (!active || MenuHandler.IsTransitioning) return;
             HaltPendingTasks();
+            if (meta.Type == GalaxyType.DirectWAN) {
+                string message = GetVersionMismatchMessage(meta.Remote, Application.version);
+                if (message != null) {
+                    if (PopupHandler.Instance) {
+                        PopupHandler.Instance.CreatePopup(new PopupHandler.TextPopupConfig {
+                            Text = message,
+                            Priority = PopupPriority.High
+                        });
+                    } else Debug.LogWarning(message);
+                    return;
+                }
+            }
             var request = new CancellationTokenSource();
             cancel = request;
             try {
@@ -304,6 +316,18 @@ public class SelectionHandler : MonoBehaviour
         });
         
         return newSelection;
+    }
+
+    private static string GetVersionMismatchMessage(WorldMeta.RemoteConfig remote, string localVersion) {
+        if (remote == null || !Version.TryParse(remote.GameVersion, out var host)
+            || !Version.TryParse(remote.FirstSupportedVersion, out var first)
+            || !Version.TryParse(remote.LastSupportedVersion, out var last)
+            || !Version.TryParse(localVersion, out var client) || first > last)
+            return null;
+
+        if (client < first) return $"This world is running Arterra {host}. Update to at least Arterra {first} to join.";
+        if (client > last) return $"This world is running Arterra {host}. Downgrade to Arterra {last} or earlier to join.";
+        return null;
     }
 
     private static async Task LoadPreviewImageAsync(string url, Image image, CancellationToken token) {

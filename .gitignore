@@ -9,6 +9,9 @@
 /[Bb]uilds/
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
+/steam_appid.txt
+/Assets/csc.rsp
+/Assets/csc.rsp.meta
 Assets/Resources/Prefabs/RealStarsSkybox/**
 # GameScene uses this material and its six textures.
 !Assets/Resources/Prefabs/RealStarsSkybox/StarSkybox04/

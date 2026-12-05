@@ -34,11 +34,12 @@ namespace Arterra.Core.Network.Service {
         public Task<SessionView> GetAsync(string id, CancellationToken token) =>
             RequestAsync<SessionView>(HttpMethod.Get, $"/sessions/{Guid.Parse(id)}", null, false, token);
 
-        public Task<CreatedSession> CreateAsync(string name, byte[] previewInfo, byte[] detailedInfo, int maxPlayers, CancellationToken token) =>
+        public Task<CreatedSession> CreateAsync(string name, byte[] previewInfo, byte[] detailedInfo, int maxPlayers, string gameVersion, CancellationToken token) =>
             RequestAsync<CreatedSession>(HttpMethod.Post, "/sessions", new {
                 name, previewInfoBytes = previewInfo.LongLength,
                 detailedInfoBytes = detailedInfo.LongLength,
                 maxConnections = maxPlayers,
+                gameVersion,
             }, true, token);
 
         public Task CompleteAsync(Guid id, CancellationToken token) =>

@@ -25,6 +25,9 @@ jobs:
         with:
           lfs: true
 
+      - name: Set release build define
+        run: echo '-define:ARTERRA_RELEASE_BUILD' >> Assets/csc.rsp
+
       - name: Cache Unity Library
         uses: actions/cache@v4
         with:
@@ -64,6 +67,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           lfs: true
+
+      - name: Set release build define
+        run: echo '-define:ARTERRA_RELEASE_BUILD' >> Assets/csc.rsp
 
       - name: Cache Unity Library
         uses: actions/cache@v4
