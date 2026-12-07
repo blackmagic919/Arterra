@@ -38,6 +38,7 @@ namespace Arterra.Engine.Rendering
         const int GEO_TRI_STRIDE = 3 * 3;
         const int GEN_TRI_STRIDE = 3 * 3 + 1;
         const int TRI_STRIDE_WORD = 3;
+        const int SUBCHUNK_COUNT_WORD = 3;
         public static void PresetData()
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
@@ -78,6 +79,7 @@ namespace Arterra.Engine.Rendering
             kernel = subChunkInfo.FindKernel("CollectSubChunkSizes");
             gpuContext.SetBuffer(subChunkInfo, kernel, "SubChunkInfo", gpuContext.Work.Scratch);
             gpuContext.SetBuffer(subChunkInfo, kernel, "SubChunkRegions", gpuContext.Work.Transfer);
+            gpuContext.SetInt(subChunkInfo, "subChunkCountStart", offsets.subChunkCountStart);
             kernel = subChunkInfo.FindKernel("SetSubChunkAddress");
             gpuContext.SetBuffer(subChunkInfo, kernel, "SubChunkInfo", gpuContext.Work.Scratch);
             gpuContext.SetBuffer(subChunkInfo, kernel, "SubChunkRegions", gpuContext.Work.Transfer);
@@ -156,7 +158,8 @@ namespace Arterra.Engine.Rendering
             kernel = shaderDrawArgs.FindKernel("FromPrefix");
             gpuContext.SetBuffer(shaderDrawArgs, kernel, "_IndirectArgsBuffer", gpuContext.Args.DrawArgs.Get());
             kernel = shaderDrawArgs.FindKernel("FromSubChunks");
-            gpuContext.SetBuffer(shaderDrawArgs, kernel, "SubChunkRegions", gpuContext.Work.Transfer);
+            gpuContext.SetBuffer(shaderDrawArgs, kernel, "SubChunkCounts", gpuContext.Work.Scratch);
+            gpuContext.SetInt(shaderDrawArgs, "subChunkCountStart", offsets.subChunkCountStart);
             gpuContext.SetBuffer(shaderDrawArgs, kernel, "_IndirectArgsBuffer", gpuContext.Args.DrawArgs.Get());
 
             for (int i = 0; i < rSettings.Categories.Reg.Count; i++)
@@ -302,9 +305,9 @@ namespace Arterra.Engine.Rendering
                 for (int j = 0; j < subChunks.Length; j++)
                 {
                     allocs[j][i].x = memory.AllocateMemory(
-                        gpuContext.Work.Transfer,
+                        gpuContext.Work.Scratch,
                         GEO_TRI_STRIDE,
-                        j * 3 + 2
+                        (offsets.subChunkCountStart + j) * SUBCHUNK_COUNT_WORD + 2
                     );
                     scAddrInfo[j].z = (int)allocs[j][i].x;
                     allocs[j][i].y = gpuContext.Args.DrawArgs.Allocate();
@@ -626,7 +629,7 @@ namespace Arterra.Engine.Rendering
         }
 
         /* Gen Buffer Organization
-        [ baseGeoCounter(4b) | matSizeCounters(20b) |  shadGeoCounters(20b) | subchunkLUT(256b) | triIndDict(5.25 mb) | filteredBaseGeo(5.25mb) | GeoShaderGeometry(rest of buffer)]
+        [ baseGeoCounter | matSizeCounters | shadGeoCounters | subchunkLUT | subchunkCounts | triIndDict | filteredBaseGeo | GeoShaderGeometry ]
         */
         public struct GeoShaderOffsets : BufferOffsets
         {
@@ -636,6 +639,7 @@ namespace Arterra.Engine.Rendering
             public int shadGeoCStart;
             public int triIndDictStart;
             public int subChunkInfoStart;
+            public int subChunkCountStart;
             public int fBaseGeoStart;
             public int shadGeoStart;
             private int offsetStart; private int offsetEnd;
@@ -658,7 +662,10 @@ namespace Arterra.Engine.Rendering
                 matSizeCStart = 1 + baseGeoOffset;
                 shadGeoCStart = (maxShaderCount + 1) + matSizeCStart;
                 subChunkInfoStart = (maxShaderCount + 1) + shadGeoCStart; ;
-                triIndDictStart = numSubChunks + subChunkInfoStart;
+                int SubChunkInfoEndInd_W = subChunkInfoStart + numSubChunks;
+                subChunkCountStart = Mathf.CeilToInt((float)SubChunkInfoEndInd_W / SUBCHUNK_COUNT_WORD);
+                int SubChunkCountEndInd_W = (subChunkCountStart + numSubChunks) * SUBCHUNK_COUNT_WORD;
+                triIndDictStart = SubChunkCountEndInd_W;
                 fBaseGeoStart = numOfTris + triIndDictStart;
                 shadGeoStart = Mathf.CeilToInt(((float)numOfTris + fBaseGeoStart) / GEN_TRI_STRIDE);
                 this.offsetEnd = (shadGeoStart + numOfTris) * GEN_TRI_STRIDE;

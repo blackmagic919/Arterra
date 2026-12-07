@@ -6,8 +6,9 @@
 
 StructuredBuffer<uint2> _AddressDict;
 RWStructuredBuffer<uint> SubChunkInfo;
-RWStructuredBuffer<int3> SubChunkRegions;
+StructuredBuffer<int3> SubChunkRegions;
 uint bSTART_sChunkI;
+uint subChunkCountStart;
 uint numSubChunkRegions;
 
 [numthreads(4, 1, 1)]
@@ -29,7 +30,8 @@ void CollectSubChunkSizes(uint3 id : SV_DispatchThreadID){
     for(int i = info.x; i < info.y; i++){
         size += SubChunkInfo[bSTART_sChunkI + i];
     }
-    SubChunkRegions[id.x].z = size;
+    // SubChunkCounts reads this Scratch region as int3 records, with the count in z.
+    SubChunkInfo[(subChunkCountStart + id.x) * 3 + 2] = size;
 }
 
 [numthreads(4, 1, 1)]

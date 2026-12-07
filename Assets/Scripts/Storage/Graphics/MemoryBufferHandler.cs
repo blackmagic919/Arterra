@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Profiling;
@@ -156,8 +157,10 @@ namespace Arterra.Configuration.Quality {
         /// <param name="count">A buffer containing the amount of objects of size stride to be allocated. The count must be a 4-byte integer aligned within the buffer. <seealso cref="AllocateMemoryDirect(int, int)"/></param>
         /// <param name="stride"><see cref="AllocateMemoryDirect(int, int)"/></param>
         /// <param name="countOffset">The 4-byte offset within the buffer of the count.</param>
+        /// <param name="caller">The method requesting the allocation, captured for diagnostics.</param>
         /// <returns> <see cref="AllocateMemoryDirect(int, int)"/> </returns>
-        public virtual uint AllocateMemory(ComputeBuffer count, int stride, int countOffset = 0) {
+        public virtual uint AllocateMemory(ComputeBuffer count, int stride, int countOffset = 0,
+            [CallerMemberName] string caller = null) {
             if (!initialized) return 0;
 
             uint addressIndex = _AddressBuffer.Allocate();

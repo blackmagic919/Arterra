@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Arterra.Utils;
 using Unity.Mathematics;
 using UnityEngine;
@@ -105,7 +106,8 @@ namespace Arterra.Configuration.Quality {
             var sizes = request.GetData<uint2>();
             var callbacks = new List<(uint address, int blockIndex, Action<ComputeBuffer> action)>();
             for (int i = 0; i < count; i++) {
-                uint addressIndex = oppToAddressIndex[i].addressIndex;
+                PendingOperation operation = oppToAddressIndex[i];
+                uint addressIndex = operation.addressIndex;
                 Allocation allocation = addressBuffers[addressIndex];
                 // The CPU may have released and reused the logical address.
                 if (allocation.operationIndex != i) continue;
@@ -124,7 +126,11 @@ namespace Arterra.Configuration.Quality {
                     continue;
                 }
                 if (size.y == 0) {
-                    Debug.LogError($"GPU heap could not allocate {size.x} entries for allocation {addressIndex}.");
+                    long requestedWords = ((long)size.x + 1) * operation.stride + 3;
+                    Debug.LogError($"GPU heap could not allocate {size.x} entries for allocation {addressIndex}. " +
+                        $"Caller: {operation.caller}, count word: {operation.countOffset}, " +
+                        $"stride: {operation.stride} words, requested: {requestedWords} words including heap overhead, " +
+                        $"heap capacity: {settings.StorageSize} words.");
                     var failedCallback = oppToAddressIndex[i].onRebind;
                     if (failedCallback != null) callbacks.Add((addressIndex, allocation.bufferIndex, failedCallback));
                     continue;
@@ -330,20 +336,22 @@ namespace Arterra.Configuration.Quality {
             return currentOperation++;
         }
 
-        private uint FinishAllocation(uint addressIndex, int operationIndex) {
-            addressBuffers[addressIndex] = new Allocation {
-                bufferIndex = -1, operationIndex = operationIndex
-            };
-            oppToAddressIndex.Add(new PendingOperation { addressIndex = addressIndex });
-            return addressIndex;
-        }
-
-        public override uint AllocateMemory(ComputeBuffer count, int stride, int countOffset = 0) {
+        public override uint AllocateMemory(ComputeBuffer count, int stride, int countOffset = 0,
+            [CallerMemberName] string caller = null) {
             if (!initialized) return 0;
             int operationIndex = BeginAllocation();
             GraphicsContext.SetInt(AllocateShader, "operationIndex", operationIndex);
-            return FinishAllocation(base.AllocateMemory(count, stride, countOffset),
-                operationIndex);
+            uint addressIndex = base.AllocateMemory(count, stride, countOffset, caller);
+            addressBuffers[addressIndex] = new Allocation {
+                bufferIndex = -1, operationIndex = operationIndex
+            };
+            oppToAddressIndex.Add(new PendingOperation {
+                addressIndex = addressIndex,
+                caller = caller,
+                countOffset = countOffset,
+                stride = stride
+            });
+            return addressIndex;
         }
 
         public override uint AllocateMemoryDirect(int count, int stride) {
@@ -393,6 +401,9 @@ namespace Arterra.Configuration.Quality {
 
         private struct PendingOperation {
             public uint addressIndex;
+            public string caller;
+            public int countOffset;
+            public int stride;
             public Action<ComputeBuffer> onRebind;
         }
 

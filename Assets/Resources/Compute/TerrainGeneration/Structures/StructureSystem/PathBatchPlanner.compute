@@ -7,14 +7,11 @@
 
 const static uint INVALID_BATCH = 0xFFFFFFFFu;
 const static int CLEAR_THREADS = 256;
-const static uint DISPATCH_STAGES_PER_BATCH = 2u;
-const static uint DISPATCH_ARGS_WORD = 3u;
 
 uint bCOUNT_paths;
 uint bSTART_endpts;
 uint bSTART_pathPrefix;
 uint bSTART_batchPrefix;
-uint bSTART_dispatchArgs;
 uint bSTART_batchRanges;
 uint bSTART_batchPathList;
 uint bSTART_pathMeet;
@@ -24,8 +21,6 @@ int connectRadius;
 uint maxBatchCount;
 uint maxVisitedNodesPerBatch;
 uint maxPathsPerBatch;
-uint pathfindDispatchDivisor;
-uint backtrackDispatchDivisor;
 uint clearNodeCount;
 
 StructuredBuffer<pathEnds> endPoints;
@@ -33,16 +28,9 @@ RWStructuredBuffer<int> counters;
 RWStructuredBuffer<uint3> pathPrefix;
 RWStructuredBuffer<uint2> batchPrefix;
 RWStructuredBuffer<uint2> batchRanges;
-RWStructuredBuffer<uint> dispatchArgs;
 RWStructuredBuffer<int> batchPathList;
 RWStructuredBuffer<uint2> pathMeet;
 RWStructuredBuffer<PathNode> batchVisit;
-
-struct IndirectDispatchArgs {
-    uint threadGroupsX;
-    uint threadGroupsY;
-    uint threadGroupsZ;
-};
 
 uint BatchRangeBase(uint batch) {
     return bSTART_batchRanges + batch;
@@ -51,30 +39,6 @@ uint BatchRangeBase(uint batch) {
 void WriteBatchRange(uint batch, uint2 range) {
     uint baseIndex = BatchRangeBase(batch);
     batchRanges[baseIndex] = range;
-}
-
-uint DispatchArgsBase(uint slot) {
-    return bSTART_dispatchArgs + slot * DISPATCH_ARGS_WORD;
-}
-
-uint DivideRoundUp(uint value, uint divisor) {
-    return (value + divisor - 1u) / divisor;
-}
-
-IndirectDispatchArgs MakeDispatchArgs(uint itemCount, uint divisor) {
-    IndirectDispatchArgs args;
-    uint safeDivisor = max(divisor, 1u);
-    args.threadGroupsX = DivideRoundUp(itemCount, safeDivisor);
-    args.threadGroupsY = 1u;
-    args.threadGroupsZ = 1u;
-    return args;
-}
-
-void WriteDispatchArgs(uint slot, IndirectDispatchArgs args) {
-    uint baseIndex = DispatchArgsBase(slot);
-    dispatchArgs[baseIndex + 0u] = args.threadGroupsX;
-    dispatchArgs[baseIndex + 1u] = args.threadGroupsY;
-    dispatchArgs[baseIndex + 2u] = args.threadGroupsZ;
 }
 
 bool IsNoEnds(pathEnds value) {
@@ -192,8 +156,6 @@ void FinalizePathPlanner(uint3 id : SV_DispatchThreadID)
         uint currentCount = batchPrefix[bSTART_batchPrefix + batch].x;
         uint batchCount = currentCount - prevCount;
         WriteBatchRange(batch, uint2(prevCount, batchCount));
-        WriteDispatchArgs(batch * DISPATCH_STAGES_PER_BATCH + 0u, MakeDispatchArgs(batchCount, pathfindDispatchDivisor));
-        WriteDispatchArgs(batch * DISPATCH_STAGES_PER_BATCH + 1u, MakeDispatchArgs(batchCount, backtrackDispatchDivisor));
         prevCount = currentCount;
     }
 }

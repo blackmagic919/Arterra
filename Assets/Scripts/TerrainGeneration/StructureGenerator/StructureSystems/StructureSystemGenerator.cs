@@ -43,9 +43,6 @@ namespace Arterra.Engine.Terrain.Structure.Jigsaw {
 // phases to match the new pipeline shape.
 
 public static class Generator {
-    private static int plannerPathfindDispatchDivisor = 1;
-    private static int plannerBacktrackDispatchDivisor = 1;
-
     public static SSystemOffsets offsets;
     private static ComputeShader AnchorSampler;
     private static ComputeShader GraphConnector;
@@ -56,10 +53,6 @@ public static class Generator {
     private static ComputeShader StructurePostProcess;
 
     private static StructureSystem jigsaw => Config.CURRENT.Generation.Structures.value.StructureSystemSettings;
-
-    private static uint GetPlannerDispatchArgsOffsetBytes(int batchIndex, int stageIndex) {
-        return (uint)((offsets.batchDispatchArgsStart + (batchIndex * SSystemOffsets.PLANNER_DISPATCH_ARGS_PER_BATCH + stageIndex) * SSystemOffsets.DISPATCH_ARGS_WORD) * sizeof(int));
-    }
 
     static Generator() {
         AnchorSampler = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureSystem/SampleAnchors");
@@ -209,16 +202,6 @@ public static class Generator {
         gpuContext.SetInt(StructurePathfinder, "bCOUNT_struct", offsets.intermediateStructCounter);
         gpuContext.SetInt(StructurePathfinder, "bSTART_struct", offsets.intermediateStructStart);
 
-        int pathfindKernel = StructurePathfinder.FindKernel("BatchPathfind");
-        StructurePathfinder.GetKernelThreadGroupSizes(pathfindKernel, out _, out _, out _);
-
-        int backtrackKernel = PathSetupRetriever.FindKernel("BacktrackGridPath");
-        PathSetupRetriever.GetKernelThreadGroupSizes(backtrackKernel, out uint backtrackThreadsX, out _, out _);
-
-        // BatchPathfind indexes paths by SV_GroupID.x, so it is one path per workgroup by design.
-        plannerPathfindDispatchDivisor = 1;
-        plannerBacktrackDispatchDivisor = Mathf.Max(1, (int)backtrackThreadsX);
-
         kernel = PathBatchPlanner.FindKernel("CountPathSizes");
         gpuContext.SetBuffer(PathBatchPlanner, kernel, "counters", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(PathBatchPlanner, kernel, "endPoints", gpuContext.Work.Scratch);
@@ -235,17 +218,13 @@ public static class Generator {
         gpuContext.SetBuffer(PathBatchPlanner, kernel, "pathPrefix", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(PathBatchPlanner, kernel, "batchPrefix", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(PathBatchPlanner, kernel, "batchRanges", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "dispatchArgs", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(PathBatchPlanner, kernel, "batchPathList", gpuContext.Work.Scratch);
         gpuContext.SetInt(PathBatchPlanner, "bCOUNT_paths", offsets.anchorPathCounter);
         gpuContext.SetInt(PathBatchPlanner, "bSTART_pathPrefix", offsets.pathPrefixStart);
         gpuContext.SetInt(PathBatchPlanner, "bSTART_batchPrefix", offsets.batchPrefixStart);
         gpuContext.SetInt(PathBatchPlanner, "bSTART_batchRanges", offsets.batchRangesStart);
-        gpuContext.SetInt(PathBatchPlanner, "bSTART_dispatchArgs", offsets.batchDispatchArgsStart);
         gpuContext.SetInt(PathBatchPlanner, "bSTART_batchPathList", offsets.batchPathStart);
         gpuContext.SetInt(PathBatchPlanner, "maxBatchCount", offsets.maxBatchesPerChunk);
-        gpuContext.SetInt(PathBatchPlanner, "pathfindDispatchDivisor", plannerPathfindDispatchDivisor);
-        gpuContext.SetInt(PathBatchPlanner, "backtrackDispatchDivisor", plannerBacktrackDispatchDivisor);
 
         kernel = PathBatchPlanner.FindKernel("ClearVisitedPathIds");
         gpuContext.SetBuffer(PathBatchPlanner, kernel, "batchVisit", gpuContext.Work.Scratch);
@@ -510,16 +489,20 @@ public static class Generator {
         int clearGroups = Mathf.CeilToInt(offsets.maxVisitedNodesPerBatch / (float)clearThreads);
         gpuContext.Dispatch(PathBatchPlanner, kernel, clearGroups, 1, 1);
 
+        int pathfindKernel = StructurePathfinder.FindKernel("BatchPathfind");
+        int backtrackKernel = PathSetupRetriever.FindKernel("BacktrackGridPath");
         for (int index = 0; index < plannerBatchCount; index++) {
-            kernel = StructurePathfinder.FindKernel("BatchPathfind");
-            gpuContext.SetInt(StructurePathfinder, "batchIndex", index);
-            uint pathArgsOffsetBytes = GetPlannerDispatchArgsOffsetBytes(index, 0);
-            gpuContext.DispatchIndirect(StructurePathfinder, kernel, gpuContext.Work.Scratch, pathArgsOffsetBytes);
+            // Each batch range stores the first path followed by the path count.
+            int countOffset = (offsets.batchRangesStart + index) * SSystemOffsets.BATCH_RANGE_WORD + 1;
 
-            kernel = PathSetupRetriever.FindKernel("BacktrackGridPath");
+            gpuContext.SetInt(StructurePathfinder, "batchIndex", index);
+            // BatchPathfind uses one workgroup per path.
+            ComputeBuffer args1 = gpuContext.Args.CountToArgs(1, gpuContext.Work.Scratch, countOffset);
+            gpuContext.DispatchIndirect(StructurePathfinder, pathfindKernel, args1);
+
             gpuContext.SetInt(PathSetupRetriever, "batchIndex", index);
-            uint backtrackArgsOffsetBytes = GetPlannerDispatchArgsOffsetBytes(index, 1);
-            gpuContext.DispatchIndirect(PathSetupRetriever, kernel, gpuContext.Work.Scratch, backtrackArgsOffsetBytes);
+            args1 = gpuContext.Args.CountToArgs(PathSetupRetriever, gpuContext.Work.Scratch, countOffset, backtrackKernel);
+            gpuContext.DispatchIndirect(PathSetupRetriever, backtrackKernel, args1);
         }
 
         gpuContext.Work.SetSampleData(SanitateBatches, (float3)planOrigin, 1);
@@ -604,7 +587,6 @@ public static class Generator {
         public int frontierStart;
         public int pathPrefixStart;
         public int batchPrefixStart;
-        public int batchDispatchArgsStart;
         public int batchRangesStart;
         public int binHeadsStart;
         public int binListStart;
@@ -634,9 +616,7 @@ public static class Generator {
         const int FRONTIER_NODE_WORD = 1;
         const int PATH_PREFIX_WORD = 3;
         const int BATCH_PREFIX_WORD = 2;
-        public const int DISPATCH_ARGS_WORD = 3;
         public const int BATCH_RANGE_WORD = 2;
-        public const int PLANNER_DISPATCH_ARGS_PER_BATCH = 2;
         const int BIN_HEAD_WORD = 1;
         const int BIN_LIST_NODE_WORD = 2;
 
@@ -714,10 +694,7 @@ public static class Generator {
             batchPrefixStart = Mathf.CeilToInt((float)AnchorConnectionEndInd_W / BATCH_PREFIX_WORD);
             int BatchPrefixEndInd_W = (batchPrefixStart + maxBatchesPerChunk) * BATCH_PREFIX_WORD;
 
-            batchDispatchArgsStart = BatchPrefixEndInd_W;
-            int BatchDispatchArgsEndInd_W = batchDispatchArgsStart + maxBatchesPerChunk * PLANNER_DISPATCH_ARGS_PER_BATCH * DISPATCH_ARGS_WORD;
-
-            batchRangesStart = Mathf.CeilToInt((float)BatchDispatchArgsEndInd_W / BATCH_RANGE_WORD);
+            batchRangesStart = Mathf.CeilToInt((float)BatchPrefixEndInd_W / BATCH_RANGE_WORD);
             int BatchRangesEndInd_W = (batchRangesStart + maxBatchesPerChunk) * BATCH_RANGE_WORD;
 
             int prefixEndInd_W = BatchRangesEndInd_W;
@@ -800,7 +777,6 @@ public static class Generator {
                 "Frontier",
                 "PathPrefix",
                 "BatchPrefix",
-                "BatchDispatchArgs",
                 "BatchRanges",
                 "BinHeads",
                 "BinList",
@@ -825,7 +801,6 @@ public static class Generator {
                 maxVisitedNodesPerBatch * FRONTIER_NODE_WORD,
                 maxPathsPerChunk * PATH_PREFIX_WORD,
                 maxBatchesPerChunk * BATCH_PREFIX_WORD,
-                maxBatchesPerChunk * PLANNER_DISPATCH_ARGS_PER_BATCH * DISPATCH_ARGS_WORD,
                 maxBatchesPerChunk * BATCH_RANGE_WORD,
                 maxBinsPerChunk * BIN_HEAD_WORD,
                 maxBinListNodes * BIN_LIST_NODE_WORD,
