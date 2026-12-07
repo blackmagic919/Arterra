@@ -48,10 +48,8 @@ namespace Arterra.Core.Storage {
             } else count = AppendCount;
             GraphicsResourceContext ctx = SharedResourceManager.Graphics(context);
 
-            int kernel = indirectCopy.FindKernel("CopyCount");
-            ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Source, source);
+            int kernel = ComputeBindings.BindCopy(ctx, indirectCopy, "CopyCount", source, count);
             ctx.SetInt(indirectCopy, ShaderIDProps.ReadOffset, readOffset);
-            ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Destination, count);
             ctx.SetInt(indirectCopy, ShaderIDProps.WriteOffset, writeOffset);
             ctx.Dispatch(indirectCopy, kernel, 1, 1, 1);
 
@@ -76,8 +74,9 @@ namespace Arterra.Core.Storage {
             return args;
         }
 
-        public ComputeBuffer PrefixCountToArgs(ComputeShader shader, ComputeBuffer count, int countOffset = 0, Queue<ComputeBuffer> bufferQueue = null) {
-            shader.GetKernelThreadGroupSizes(0, out uint threadGroupSize, out _, out _);
+        public ComputeBuffer PrefixCountToArgs(ComputeShader shader, ComputeBuffer count, int countOffset = 0,
+            Queue<ComputeBuffer> bufferQueue = null, int kernel = 0) {
+            shader.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out _, out _);
             return PrefixCountToArgs((int)threadGroupSize, count, countOffset, bufferQueue);
         }
         public ComputeBuffer PrefixCountToArgs(int threadGroupSize, ComputeBuffer count, int countOffset = 0, Queue<ComputeBuffer> bufferQueue = null) {
@@ -219,15 +218,13 @@ namespace Arterra.Core.Storage {
         }
 
         private void CopyIndirectFromStorage(ComputeBuffer sourceStorage, GraphicsBuffer addressDict, uint addrIndex, int writeOffset, int countOffset, int stride) {
-            int kernel = indirectCopy.FindKernel("CopyFromStorage");
             GraphicsResourceContext ctx = SharedResourceManager.Graphics(context);
-            ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Source, Scratch);
+            int kernel = ComputeBindings.BindCopy(ctx, indirectCopy, "CopyFromStorage", Scratch, Scratch);
             ctx.SetInt(indirectCopy, ShaderIDProps.Count, countOffset);
             ctx.SetInt(indirectCopy, ShaderIDProps.Stride, stride);
             ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.SourceMemory, sourceStorage);
             ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.AddressDict, addressDict);
             ctx.SetInt(indirectCopy, ShaderIDProps.AddressIndex, (int)addrIndex);
-            ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Destination, Scratch);
             ctx.SetInt(indirectCopy, ShaderIDProps.WriteOffset, writeOffset);
 
             ComputeBuffer args = ctx.Args.CountToArgs(
@@ -243,11 +240,9 @@ namespace Arterra.Core.Storage {
             if ((long)source.count * source.stride / 4 < readOffset + words) return false;
             if ((long)dest.count * dest.stride / 4 < writeOffset + words) return false;
 
-            int kernel = indirectCopy.FindKernel("CopyBuffer");
             GraphicsResourceContext ctx = graphicsContext ?? SharedResourceManager.Graphics(context);
-            ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Source, source);
+            int kernel = ComputeBindings.BindCopy(ctx, indirectCopy, "CopyBuffer", source, dest);
             ctx.SetInt(indirectCopy, ShaderIDProps.ReadOffset, readOffset);
-            ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Destination, dest);
             ctx.SetInt(indirectCopy, ShaderIDProps.WriteOffset, writeOffset);
             ctx.SetInt(indirectCopy, ShaderIDProps.Count, count);
             ctx.SetInt(indirectCopy, ShaderIDProps.Stride, stride);
@@ -284,11 +279,9 @@ namespace Arterra.Core.Storage {
             if (countOffset < 0) return false;
             if (source == null || dest == null) return false;
 
-            int kernel = indirectCopy.FindKernel("CopyIndirect");
             GraphicsResourceContext ctx = SharedResourceManager.Graphics(context);
-            ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Source, source);
+            int kernel = ComputeBindings.BindCopy(ctx, indirectCopy, "CopyIndirect", source, dest);
             ctx.SetInt(indirectCopy, ShaderIDProps.ReadOffset, readOffset);
-            ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Destination, dest);
             ctx.SetInt(indirectCopy, ShaderIDProps.WriteOffset, writeOffset);
             ctx.SetInt(indirectCopy, ShaderIDProps.Count, countOffset);
             ctx.SetInt(indirectCopy, ShaderIDProps.Stride, stride);

@@ -2,6 +2,18 @@
 #pragma kernel GetRealEndpoints
 #pragma kernel CountAnchorConnections
 #pragma kernel FilterPathAnchors
+#pragma kernel SelectAnchorPiecesTyped DTYPE_BINDINGS
+#pragma kernel GetRealEndpointsTyped DTYPE_BINDINGS
+#pragma kernel CountAnchorConnectionsTyped DTYPE_BINDINGS
+#pragma kernel FilterPathAnchorsTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define SelectAnchorPieces SelectAnchorPiecesTyped
+#define GetRealEndpoints GetRealEndpointsTyped
+#define CountAnchorConnections CountAnchorConnectionsTyped
+#define FilterPathAnchors FilterPathAnchorsTyped
+#endif
+
 #pragma disable_fastmath
 
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -28,8 +40,7 @@ StructuredBuffer<checkData> _StructureChecks;
 
 StructuredBuffer<sysInfo> _SystemInfo;
 
-StructuredBuffer<int> anchorDict;
-RWStructuredBuffer<anchor> anchors;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/SanitatePathBatches.hlsl"
 
 bool VerifyChecks(uint index, uint3 rot, float3 origin) {
     settings structureSettings = _StructureSettings[index];
@@ -51,10 +62,10 @@ bool VerifyChecks(uint index, uint3 rot, float3 origin) {
 
 [numthreads(numThreads,1,1)]
 void SelectAnchorPieces (uint3 id : SV_DispatchThreadID){
-    if (id.x >= counters[bCOUNT_dict]) return;
+    if (id.x >= LoadCounters(bCOUNT_dict)) return;
     
-    int index = anchorDict[id.x + bSTART_dict];
-    anchor self = anchors[index + bSTART_anchors];
+    int index = LoadAnchorDict(id.x + bSTART_dict);
+    anchor self = LoadAnchors(index + bSTART_anchors);
     if (self.system == -1) return;
 
     int bestStructure = -1;
@@ -80,9 +91,9 @@ void SelectAnchorPieces (uint3 id : SV_DispatchThreadID){
 
     // Structure placement is deferred until post-path filtering.
     if (bestStructure == -1)
-        anchors[index + bSTART_anchors].stct = -1;
+        StoreAnchorsStct(index + bSTART_anchors, -1);
     else
-        anchors[index + bSTART_anchors].stct = ConcatStct(bestRotation, bestStructure);
+        StoreAnchorsStct(index + bSTART_anchors, ConcatStct(bestRotation, bestStructure));
 }
 
 
@@ -92,17 +103,13 @@ uint bCOUNT_paths;
 uint bSTART_pathMeet;
 uint bSTART_anchorConnections;
 
-RWStructuredBuffer<uint3> anchorPaths;
-RWStructuredBuffer<pathEnds> endPoints;
-StructuredBuffer<uint2> pathMeet;
-RWStructuredBuffer<uint> anchorConnections;
 
 [numthreads(numThreads,1,1)]
 void GetRealEndpoints (uint3 id : SV_DispatchThreadID){
-    if (id.x >= counters[bCOUNT_paths]) return;
-    uint3 path = anchorPaths[id.x + bSTART_paths];
-    anchor start = anchors[path.x + bSTART_anchors];
-    anchor end = anchors[path.y + bSTART_anchors];
+    if (id.x >= LoadCounters(bCOUNT_paths)) return;
+    uint3 path = LoadAnchorPaths(id.x + bSTART_paths);
+    anchor start = LoadAnchors(path.x + bSTART_anchors);
+    anchor end = LoadAnchors(path.y + bSTART_anchors);
     uint2 dirs = GetFaceDirs(path.z);
 
     pathEnds endPt;
@@ -120,50 +127,49 @@ void GetRealEndpoints (uint3 id : SV_DispatchThreadID){
             endPt.end = GetSocketObjectPosition(end.pos, stctInfo.y, stctInfo.x, dirs.y);
     }
     
-    endPoints[id.x + bSTART_endpts] = endPt;
+    StoreEndPoints(id.x + bSTART_endpts, endPt);
 }
 
 uint capCapacity;
-RWStructuredBuffer<uint3> SocketCaps; 
 uint bSTART_capCounts; 
 uint bSTART_caps; 
 
 bool EnqueueCapShared(uint3 capMeta)
 {
     int slot;
-    InterlockedAdd(counters[bSTART_capCounts], 1, slot);
+    InterlockedAddCountersWithOriginal(bSTART_capCounts, 1, slot);
     if ((uint)slot >= capCapacity)
         return false;
 
-    SocketCaps[bSTART_caps + (uint)slot] = capMeta;
+    StoreSocketCaps(bSTART_caps + (uint)slot, capMeta);
     return true;
 }
 
 [numthreads(numThreads,1,1)]
 void CountAnchorConnections(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x >= counters[bCOUNT_paths])
+    if (id.x >= LoadCounters(bCOUNT_paths))
         return;
 
-    uint2 meetData = pathMeet[id.x + bSTART_pathMeet];
+    uint2 meetData = LoadPathMeet(id.x + bSTART_pathMeet);
     if (meetData.x == INVALID_PATH)
         return;
 
-    uint3 path = anchorPaths[id.x + bSTART_paths];
+    uint3 path = LoadAnchorPaths(id.x + bSTART_paths);
     uint2 dirs = GetFaceDirs(path.z);
 
-    InterlockedOr(anchorConnections[bSTART_anchorConnections + path.x], FaceBit(dirs.x));
-    InterlockedOr(anchorConnections[bSTART_anchorConnections + path.y], FaceBit(dirs.y));
+    InterlockedOrAnchorConnections(bSTART_anchorConnections + path.x, FaceBit(dirs.x));
+    InterlockedOrAnchorConnections(bSTART_anchorConnections + path.y, FaceBit(dirs.y));
 }
 
 [numthreads(numThreads,1,1)]
 void FilterPathAnchors(uint3 id : SV_DispatchThreadID)
 {
-    if (id.x >= counters[bCOUNT_dict])
+    if (id.x >= LoadCounters(bCOUNT_dict))
         return;
 
-    int anchorIndex = anchorDict[id.x + bSTART_dict];
-    anchor self = anchors[anchorIndex + bSTART_anchors];
+    int anchorIndex = LoadAnchorDict(id.x + bSTART_dict);
+    anchor self = LoadAnchors(anchorIndex + bSTART_anchors);
     if (self.system == -1 || self.stct == -1)
         return;
 
@@ -171,7 +177,7 @@ void FilterPathAnchors(uint3 id : SV_DispatchThreadID)
     SystemStructure selected = _SystemStructures[stct.y];
     uint rotatedPorts = GetRotatedPortMask(selected.basePorts, stct.x);
 
-    uint connectedMask = anchorConnections[bSTART_anchorConnections + anchorIndex] & SOCKET_USED_MASK;
+    uint connectedMask = LoadAnchorConnections(bSTART_anchorConnections + anchorIndex) & SOCKET_USED_MASK;
     uint connectedCount = countbits(rotatedPorts & connectedMask);
     bool cullIsolated = _SystemInfo[self.system].cullIsolatedAnchors != 0u;
     if (cullIsolated && connectedCount == 0u)

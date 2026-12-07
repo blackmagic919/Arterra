@@ -60,9 +60,7 @@ struct mapData{
 };
 
 RWStructuredBuffer<mapData> BaseMap;
-RWStructuredBuffer<uint> BiomeMap;
 uint bSTART_map;
-uint bSTART_biome;
 
 [numthreads(numThreads, numThreads, numThreads)]
 void Generate (uint3 id : SV_DispatchThreadID)
@@ -70,7 +68,6 @@ void Generate (uint3 id : SV_DispatchThreadID)
     if (id.x >= numPointsPerAxis || id.y >= numPointsPerAxis || id.z >= numPointsPerAxis ) {
         return;
     }
-    uint index = indexFromCoord(id);
     surfData data = ReadSurfData(id.xz);
     float actualHeight = id.y * skipInc + sOffset.y;
     float groundHeight = actualHeight - data.terrain;
@@ -95,7 +92,7 @@ void Generate (uint3 id : SV_DispatchThreadID)
         if(groundHeight > 0) treeOff = _BSkyStart;
         if(actualHeight > surfaceBase && actualHeight < waterHeight) treeOff = _BSeaStart;
         biome = GetBiome(rawMaps, treeOff); 
-    } BiomeMap[index + bSTART_biome] = biome;
+    }
 
     float coarseMatNoise = GetNoise(id, coarseMatSampler);
     float fineMatNoise = GetNoise(id, fineMatSampler);
@@ -109,7 +106,7 @@ void Generate (uint3 id : SV_DispatchThreadID)
         ColumnDensityTerm(float3(data.atmosphere, data.atmosphereGradientX, data.atmosphereGradientZ)),
         actualHeight, IsoLevel, atmoStrength);
 
-    index = indexFromCoord(id) + bSTART_map;
+    uint index = indexFromCoord(id) + bSTART_map;
     //Get Material
     int2 bounds;
     float height = groundHeight > 0 ? groundHeight / data.InfMax : groundHeight / SurfaceInfluenceMinimum;

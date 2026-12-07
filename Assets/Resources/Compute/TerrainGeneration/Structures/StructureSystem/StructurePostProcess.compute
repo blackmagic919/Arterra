@@ -3,6 +3,20 @@
 #pragma kernel BuildStructureBins
 #pragma kernel CalculateMinDepths
 #pragma kernel EmitFinalStructures
+#pragma kernel InitStructurePruneStateTyped DTYPE_BINDINGS
+#pragma kernel InitDepthTablesTyped DTYPE_BINDINGS
+#pragma kernel BuildStructureBinsTyped DTYPE_BINDINGS
+#pragma kernel CalculateMinDepthsTyped DTYPE_BINDINGS
+#pragma kernel EmitFinalStructuresTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define InitStructurePruneState InitStructurePruneStateTyped
+#define InitDepthTables InitDepthTablesTyped
+#define BuildStructureBins BuildStructureBinsTyped
+#define CalculateMinDepths CalculateMinDepthsTyped
+#define EmitFinalStructures EmitFinalStructuresTyped
+#endif
+
 #pragma disable_fastmath
 
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -21,13 +35,7 @@ struct BinNode {
     int structIndex;
 };
 
-RWStructuredBuffer<int> counters;
-StructuredBuffer<intermediateStructureData> intermediateStructures;
-RWStructuredBuffer<structureData> finalStructures;
-RWStructuredBuffer<int> binHeads;
-RWStructuredBuffer<BinNode> binList;
-RWStructuredBuffer<int> maxDepths;
-RWStructuredBuffer<uint2> danglingDepths;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/StructurePostProcess.hlsl"
 StructuredBuffer<settings> _StructureSettings;
 StructuredBuffer<uint2> _StructureIndexes;
 StructuredBuffer<checkData> _StructureChecks;
@@ -64,7 +72,7 @@ uint StructurePriority(structureData structure) {
 }
 
 bool GetBounds(int structIndex, out int3 minBounds, out int3 maxBounds) {
-    intermediateStructureData entry = intermediateStructures[bSTART_intermediate + structIndex];
+    intermediateStructureData entry = LoadIntermediateStructures(bSTART_intermediate + structIndex);
     structureData structure = entry.structure;
     uint structureIndex;
     uint rotMeta;
@@ -117,22 +125,22 @@ bool IntersectsChunkBounds(int3 minBounds, int3 maxBounds) {
 
 void AddStructureToBin(int binIndex, int structIndex) {
     int newIndex;
-    InterlockedAdd(counters[bCOUNT_binList], 1, newIndex);
+    InterlockedAddCountersWithOriginal(bCOUNT_binList, 1, newIndex);
     if (newIndex >= binListCapacity)
         return;
 
-    int oldValue = binHeads[bSTART_binHeads + binIndex];
+    int oldValue = LoadBinHeads(bSTART_binHeads + binIndex);
     int replaced;
     [loop]
     while (true) {
-        InterlockedCompareExchange(binHeads[bSTART_binHeads + binIndex], oldValue, newIndex, replaced);
+        InterlockedCompareExchangeBinHeadsWithOriginal(bSTART_binHeads + binIndex, oldValue, newIndex, replaced);
         if (replaced == oldValue)
             break;
         oldValue = replaced;
     }
 
-    binList[bSTART_binList + newIndex].prev = oldValue;
-    binList[bSTART_binList + newIndex].structIndex = structIndex;
+    StoreBinListPrev(bSTART_binList + newIndex, oldValue);
+    StoreBinListStructIndex(bSTART_binList + newIndex, structIndex);
 }
 
 [numthreads(THREADS_3D, THREADS_3D, THREADS_3D)]
@@ -142,28 +150,28 @@ void InitStructurePruneState(uint3 id : SV_DispatchThreadID)
         return;
 
     uint binIndex = indexFromCoordManual(id, (uint)numBinsPerAxis);
-    binHeads[bSTART_binHeads + binIndex] = NO_LINES;
+    StoreBinHeads(bSTART_binHeads + binIndex, NO_LINES);
 
     if (all(id == 0u)) {
-        counters[bCOUNT_binList] = 0;
-        counters[bCOUNT_final] = 0;
+        StoreCounters(bCOUNT_binList, 0);
+        StoreCounters(bCOUNT_final, 0);
     }
 }
 
 [numthreads(THREADS_1D, 1, 1)]
 void InitDepthTables(uint3 id : SV_DispatchThreadID)
 {
-    uint pathCount = (uint)max(counters[bCOUNT_paths], 0);
+    uint pathCount = (uint)max(LoadCounters(bCOUNT_paths), 0);
     if (id.x >= pathCount)
         return;
 
-    maxDepths[bSTART_maxDepths + id.x] = MAX_DEPTH_VALUE;
+    StoreMaxDepths(bSTART_maxDepths + id.x, MAX_DEPTH_VALUE);
 }
 
 [numthreads(THREADS_1D, 1, 1)]
 void BuildStructureBins(uint3 id : SV_DispatchThreadID)
 {
-    uint structCount = (uint)max(counters[bCOUNT_intermediate], 0);
+    uint structCount = (uint)max(LoadCounters(bCOUNT_intermediate), 0);
     if (id.x >= structCount)
         return;
 
@@ -196,19 +204,19 @@ void BuildStructureBins(uint3 id : SV_DispatchThreadID)
 [numthreads(THREADS_1D, 1, 1)]
 void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
 {
-    uint structCount = (uint)max(counters[bCOUNT_intermediate], 0);
+    uint structCount = (uint)max(LoadCounters(bCOUNT_intermediate), 0);
     if (id.x >= structCount)
         return;
 
-    intermediateStructureData selfEntry = intermediateStructures[bSTART_intermediate + id.x];
+    intermediateStructureData selfEntry = LoadIntermediateStructures(bSTART_intermediate + id.x);
     uint2 info = selfEntry.info;
     uint depth = StructInfoDepth(info);
     uint ownerPath = StructInfoOwnerPath(info);
     if (depth == 0u || ownerPath == INVALID_OWNER_ID)
         return;
 
-    uint pathCount = (uint)max(counters[bCOUNT_paths], 0);
-    uint capCount = min((uint)max(counters[bSTART_capCounts], 0), (uint)capCapacity);
+    uint pathCount = (uint)max(LoadCounters(bCOUNT_paths), 0);
+    uint capCount = min((uint)max(LoadCounters(bSTART_capCounts), 0), (uint)capCapacity);
     bool isCap = StructInfoIsCap(info);
     if (isCap) {
         if (ownerPath >= capCount)
@@ -227,8 +235,8 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
 
     structureData selfStructure = selfEntry.structure;
     if (!VerifyPathBounds(selfStructure)) {
-        if (isCap) InterlockedMin(danglingDepths[bSTART_danglingDepths + ownerPath].x, depth);
-        else InterlockedMin(maxDepths[bSTART_maxDepths + ownerPath], (int)depth);
+        if (isCap) InterlockedMinDanglingDepthsX(bSTART_danglingDepths + ownerPath, depth);
+        else InterlockedMinMaxDepths(bSTART_maxDepths + ownerPath, (int)depth);
         return;
     }
 
@@ -249,11 +257,11 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
 
         int3 binCoord = binMin + local;
         int binIndex = (int)indexFromCoordManual((uint3)binCoord, (uint)numBinsPerAxis);
-        int nodeIndex = binHeads[bSTART_binHeads + binIndex];
+        int nodeIndex = LoadBinHeads(bSTART_binHeads + binIndex);
         int stepCount = 0;
 
         while (nodeIndex != NO_LINES && stepCount < binListCapacity) {
-            BinNode node = binList[bSTART_binList + nodeIndex];
+            BinNode node = LoadBinList(bSTART_binList + nodeIndex);
             int otherIndex = node.structIndex;
             nodeIndex = node.prev;
             stepCount++;
@@ -261,7 +269,7 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
             if (otherIndex == (int)id.x)
                 continue;
 
-            intermediateStructureData otherEntry = intermediateStructures[bSTART_intermediate + otherIndex];
+            intermediateStructureData otherEntry = LoadIntermediateStructures(bSTART_intermediate + otherIndex);
             uint2 otherInfo = otherEntry.info;
             uint otherDepth = StructInfoDepth(otherInfo);
             bool otherIsCap = StructInfoIsCap(otherInfo);
@@ -292,9 +300,9 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
                 continue;
 
             if (isCap) {
-                InterlockedMin(danglingDepths[bSTART_danglingDepths + ownerPath].x, depth);
+                InterlockedMinDanglingDepthsX(bSTART_danglingDepths + ownerPath, depth);
             } else {
-                InterlockedMin(maxDepths[bSTART_maxDepths + ownerPath], (int)depth);
+                InterlockedMinMaxDepths(bSTART_maxDepths + ownerPath, (int)depth);
             }
             return;
         }
@@ -304,11 +312,11 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
 [numthreads(THREADS_1D, 1, 1)]
 void EmitFinalStructures(uint3 id : SV_DispatchThreadID)
 {
-    uint structCount = (uint)max(counters[bCOUNT_intermediate], 0);
+    uint structCount = (uint)max(LoadCounters(bCOUNT_intermediate), 0);
     if (id.x >= structCount)
         return;
 
-    intermediateStructureData entry = intermediateStructures[bSTART_intermediate + id.x];
+    intermediateStructureData entry = LoadIntermediateStructures(bSTART_intermediate + id.x);
     structureData structure = entry.structure;
     uint2 info = entry.info;
     uint ownerPath = StructInfoOwnerPath(info);
@@ -321,8 +329,8 @@ void EmitFinalStructures(uint3 id : SV_DispatchThreadID)
     if (!IntersectsChunkBounds(minBounds, maxBounds))
         return;
 
-    uint pathCount = (uint)max(counters[bCOUNT_paths], 0);
-    uint capCount = min((uint)max(counters[bSTART_capCounts], 0), (uint)capCapacity);
+    uint pathCount = (uint)max(LoadCounters(bCOUNT_paths), 0);
+    uint capCount = min((uint)max(LoadCounters(bSTART_capCounts), 0), (uint)capCapacity);
     bool keep = true;
 
     if (ownerPath != INVALID_OWNER_ID) {
@@ -330,14 +338,14 @@ void EmitFinalStructures(uint3 id : SV_DispatchThreadID)
             if (ownerPath >= capCount)
                 return;
 
-            uint2 capInfo = danglingDepths[bSTART_danglingDepths + ownerPath];
+            uint2 capInfo = LoadDanglingDepths(bSTART_danglingDepths + ownerPath);
             int capDepth = (int)capInfo.x;
             uint parentPath = capInfo.y;
             keep = depth < (uint)max(capDepth, 0);
 
             if (keep && parentPath != INVALID_OWNER_ID) {
                 if (parentPath < pathCount) {
-                    int parentDepth = maxDepths[bSTART_maxDepths + parentPath];
+                    int parentDepth = LoadMaxDepths(bSTART_maxDepths + parentPath);
                     keep = StructInfoParentDepth(info) < (uint)max(parentDepth, 0);
                 } else {
                     keep = false;
@@ -347,7 +355,7 @@ void EmitFinalStructures(uint3 id : SV_DispatchThreadID)
             if (ownerPath >= pathCount)
                 return;
 
-            int maxDepth = maxDepths[bSTART_maxDepths + ownerPath];
+            int maxDepth = LoadMaxDepths(bSTART_maxDepths + ownerPath);
             keep = depth < (uint)max(maxDepth, 0);
         }
     }
@@ -356,6 +364,6 @@ void EmitFinalStructures(uint3 id : SV_DispatchThreadID)
         return;
 
     int appendIndex;
-    InterlockedAdd(counters[bCOUNT_final], 1, appendIndex);
-    finalStructures[bSTART_final + appendIndex] = structure;
+    InterlockedAddCountersWithOriginal(bCOUNT_final, 1, appendIndex);
+    StoreFinalStructures(bSTART_final + appendIndex, structure);
 }

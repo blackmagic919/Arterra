@@ -17,11 +17,15 @@ public class Creator {
     static ComputeShader dMeshGenerator;
     static ComputeShader transVoxelGenerator;
     static ComputeShader meshInfoCollector;
+    private static readonly int marchKernel;
+    private static readonly int transitionKernel;
 
     static Creator() {
         dMeshGenerator = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/CMarchingCubes");
         meshInfoCollector = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/BaseMapCollector");
         transVoxelGenerator = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/MarchTransitionCells");
+        marchKernel = ComputeBindings.FindKernel(dMeshGenerator, "March");
+        transitionKernel = ComputeBindings.FindKernel(transVoxelGenerator, "MarchTransition");
     }
 
     public Creator(GraphicsContextId graphicsContext = GraphicsContextId.Rendering) {
@@ -67,16 +71,12 @@ public class Creator {
         GenerateMesh(chunkSize, IsoLevel, false);
         if (neighborDepths != 0) GenerateTransition(neighborDepths, chunkSize, IsoLevel);
     }
+
     public static void PresetData(GraphicsContextId graphicsContext = GraphicsContextId.Rendering) {
         GraphicsResourceContext gpuContext = Graphics(graphicsContext);
         Configuration.Quality.Terrain rSettings = Config.CURRENT.Quality.Terrain;
         Map.Creator.GeoGenOffsets bufferOffsets = Map.Creator.bufferOffsets;
-        //They're all the same buffer lol
-        gpuContext.SetBuffer(dMeshGenerator, 0, "MapData", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(dMeshGenerator, 0, "vertexes", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(dMeshGenerator, 0, "triangles", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(dMeshGenerator, 0, "triangleDict", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(dMeshGenerator, 0, "counter", gpuContext.Work.Scratch);
+        BindMeshScratch(gpuContext, dMeshGenerator, marchKernel);
         gpuContext.SetInts(dMeshGenerator, "counterInd", new int[3]{bufferOffsets.vertexCounter, bufferOffsets.baseTriCounter, bufferOffsets.waterTriCounter});
         gpuContext.SetInt(dMeshGenerator, "meshSkipInc", 1); //we are only dealing with same size chunks in this model
 
@@ -86,12 +86,8 @@ public class Creator {
         gpuContext.SetInt(dMeshGenerator, "bSTART_baseT", bufferOffsets.baseTriStart);
         gpuContext.SetInt(dMeshGenerator, "bSTART_waterT", bufferOffsets.waterTriStart);
 
-        gpuContext.SetBuffer(transVoxelGenerator, 0, "MapData", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(transVoxelGenerator, 0, "vertexes", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(transVoxelGenerator, 0, "triangles", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(transVoxelGenerator, 0, "triangleDict", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(transVoxelGenerator, 0, "counter", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(transVoxelGenerator, 0, "FaceProperty", gpuContext.Work.Transfer);
+        BindMeshScratch(gpuContext, transVoxelGenerator, transitionKernel);
+        gpuContext.SetBuffer(transVoxelGenerator, transitionKernel, "FaceProperty", gpuContext.Work.Transfer);
         gpuContext.SetInts(transVoxelGenerator, "counterInd", new int[3]{bufferOffsets.vertexCounter, bufferOffsets.baseTriCounter, bufferOffsets.waterTriCounter});
 
         gpuContext.SetInt(transVoxelGenerator, "bSTART_map", bufferOffsets.mapStart);
@@ -113,6 +109,19 @@ public class Creator {
         gpuContext.SetInt(meshInfoCollector, "bSTART_map", bufferOffsets.mapStart);
 
         CustomModelRenderer.PresetData(graphicsContext);
+    }
+
+    private static void BindMeshScratch(GraphicsResourceContext context, ComputeShader shader, int kernel) {
+        ComputeBuffer scratch = context.Work.Scratch;
+        if (ComputeBindings.SupportsDynamicTypedBindings) {
+            context.SetBuffer(shader, kernel, "MapData", scratch);
+            context.SetBuffer(shader, kernel, "counter", scratch);
+            context.SetBuffer(shader, kernel, "vertexes", scratch);
+            context.SetBuffer(shader, kernel, "triangles", scratch);
+            context.SetBuffer(shader, kernel, "triangleDict", scratch);
+        } else {
+            context.SetBuffer(shader, kernel, "MeshScratch", scratch);
+        }
     }
     /// <summary> Collects the map data for a <see cref="TerrainChunk.RealChunk">real chunk</see>. Retrieves the map data stored in a hashmap by <see cref="GPUMapManager"/>
     /// and copies it into <see cref="GraphicsGeneration.Work.Scratch">working memory</see> where it can be accessed easier.
@@ -187,10 +196,10 @@ public class Creator {
         gpuContext.SetInt(dMeshGenerator, ShaderIDProps.NumCubesPerAxis, numCubesAxes);
         gpuContext.SetInt(dMeshGenerator, ShaderIDProps.NumPointsPerAxis, numPointsAxes);
 
-        dMeshGenerator.GetKernelThreadGroupSizes(0, out uint threadGroupSize, out _, out _);
+        dMeshGenerator.GetKernelThreadGroupSizes(marchKernel, out uint threadGroupSize, out _, out _);
         int numThreadsPerAxis = Mathf.CeilToInt(numPointsAxes / (float)threadGroupSize);
 
-        gpuContext.Dispatch(dMeshGenerator, 0, numThreadsPerAxis, numThreadsPerAxis, numThreadsPerAxis);
+        gpuContext.Dispatch(dMeshGenerator, marchKernel, numThreadsPerAxis, numThreadsPerAxis, numThreadsPerAxis);
     }
 
     /// <summary> Generates the transition mesh for a chunk based off the map data stored in the <see cref="GraphicsGeneration.Work.Scratch">working buffer</see>
@@ -215,15 +224,14 @@ public class Creator {
             gpuContext.Work.Transfer,
             transFaces, 0, 0, numTransFaces);
 
-        int kernel = transVoxelGenerator.FindKernel("MarchTransition");
         gpuContext.SetFloat(transVoxelGenerator, ShaderIDProps.IsoLevel, IsoLevel);
         gpuContext.SetInt(transVoxelGenerator, ShaderIDProps.NumCubesPerAxis, numCubesAxis);
         gpuContext.SetInt(transVoxelGenerator, ShaderIDProps.NumPointsPerAxis, numPointsAxis);
         gpuContext.SetInt(transVoxelGenerator, ShaderIDProps.NumTransFaces, numTransFaces);
-        transVoxelGenerator.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out _, out _);
+        transVoxelGenerator.GetKernelThreadGroupSizes(transitionKernel, out uint threadGroupSize, out _, out _);
         //Only half the threads are used because each grid covers 2^2 faces
         int numThreadsPerAxis = Mathf.CeilToInt(numPointsAxis / ((float)threadGroupSize * 2));
-        gpuContext.Dispatch(transVoxelGenerator, kernel, numThreadsPerAxis, numThreadsPerAxis, numTransFaces);
+        gpuContext.Dispatch(transVoxelGenerator, transitionKernel, numThreadsPerAxis, numThreadsPerAxis, numTransFaces);
     }
 
     private TransFaceInfo[] GetNeighborFaces(uint neighborDepths, int numPointsAxes){

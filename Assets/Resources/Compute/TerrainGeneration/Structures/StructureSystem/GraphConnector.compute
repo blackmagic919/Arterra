@@ -1,6 +1,16 @@
 #pragma kernel ClearSockets
 #pragma kernel SetSocketConnections
 #pragma kernel ConnectGraph
+#pragma kernel ClearSocketsTyped DTYPE_BINDINGS
+#pragma kernel SetSocketConnectionsTyped DTYPE_BINDINGS
+#pragma kernel ConnectGraphTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define ClearSockets ClearSocketsTyped
+#define SetSocketConnections SetSocketConnectionsTyped
+#define ConnectGraph ConnectGraphTyped
+#endif
+
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -24,11 +34,8 @@ struct sysInfo {
 
 StructuredBuffer<sysInfo> _SystemInfo;
 
-RWStructuredBuffer<int> counters;
-StructuredBuffer<int> anchorDict;
-StructuredBuffer<anchor> anchors;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/GraphConnector.hlsl"
 
-RWStructuredBuffer<uint3> anchorPaths;
 
 int cellSize;
 int connectRadius;
@@ -44,12 +51,12 @@ uint bCOUNT_paths;
 
 [numthreads(numThreads,1,1)]
 void ClearSockets (uint3 id : SV_DispatchThreadID){
-    if (id.x >= counters[bCOUNT_dict]) return;
+    if (id.x >= LoadCounters(bCOUNT_dict)) return;
 
-    int rtInd = anchorDict[id.x + bSTART_dict];
+    int rtInd = LoadAnchorDict(id.x + bSTART_dict);
     [unroll]
     for (uint face = 0u; face < 6u; face++) {
-        socketUsage[bSTART_sockets + rtInd * 6 + face] = 0u;
+        StoreSocketUsage(bSTART_sockets + rtInd * 6 + face, 0u);
     }
 }
 
@@ -57,14 +64,14 @@ uint csum(uint3 v) { return dot(v, float3(1,1,1));}
 
 [numthreads(numThreads,1,1)]
 void SetSocketConnections (uint3 id : SV_DispatchThreadID){
-    if (id.x >= counters[bCOUNT_dict]) return;
+    if (id.x >= LoadCounters(bCOUNT_dict)) return;
     
     int searchRad = ceil((float)connectRadius / cellSize);
     
     int3 rtCoord;
-    int rtInd = anchorDict[id.x + bSTART_dict];
+    int rtInd = LoadAnchorDict(id.x + bSTART_dict);
 
-    anchor self = anchors[rtInd + bSTART_anchors];
+    anchor self = LoadAnchors(rtInd + bSTART_anchors);
     if (self.system == -1) return;
     sysInfo system = _SystemInfo[self.system];
 
@@ -79,7 +86,7 @@ void SetSocketConnections (uint3 id : SV_DispatchThreadID){
         if (any(coord < 0) || any(coord >= numPointsPerAxis)) continue;
 
         int index = indexFromCoord(coord);
-        anchor neighbor = anchors[index + bSTART_anchors];
+        anchor neighbor = LoadAnchors(index + bSTART_anchors);
         if (neighbor.kept == 0 || neighbor.system != self.system) continue;
 
         //To avoid duplicate edges, nodes only consider edges in the positive direction
@@ -101,14 +108,14 @@ void SetSocketConnections (uint3 id : SV_DispatchThreadID){
 
 [numthreads(numThreads,1,1)]
 void ConnectGraph (uint3 id : SV_DispatchThreadID){
-    if (id.x >= counters[bCOUNT_dict]) return;
+    if (id.x >= LoadCounters(bCOUNT_dict)) return;
     
     int searchRad = ceil((float)connectRadius / cellSize);
     
     int3 rtCoord;
-    int rtInd = anchorDict[id.x + bSTART_dict];
+    int rtInd = LoadAnchorDict(id.x + bSTART_dict);
 
-    anchor self = anchors[rtInd + bSTART_anchors];
+    anchor self = LoadAnchors(rtInd + bSTART_anchors);
     if (self.system == -1) return;
     sysInfo system = _SystemInfo[self.system];
 
@@ -123,7 +130,7 @@ void ConnectGraph (uint3 id : SV_DispatchThreadID){
         if (any(coord < 0) || any(coord >= numPointsPerAxis)) continue;
 
         int index = indexFromCoord(coord);
-        anchor neighbor = anchors[index + bSTART_anchors];
+        anchor neighbor = LoadAnchors(index + bSTART_anchors);
         if (neighbor.kept == 0 || neighbor.system != self.system) continue;
 
         //To avoid duplicate edges, nodes only consider edges in the positive direction
@@ -143,8 +150,8 @@ void ConnectGraph (uint3 id : SV_DispatchThreadID){
         if (connection == 0) continue;
 
         int appendInd;
-        InterlockedAdd(counters[bCOUNT_paths], 1, appendInd);
-        anchorPaths[appendInd + bSTART_paths] = uint3(rtInd, index, connection);
+        InterlockedAddCountersWithOriginal(bCOUNT_paths, 1, appendInd);
+        StoreAnchorPaths(appendInd + bSTART_paths, uint3(rtInd, index, connection));
     }
     }
     }

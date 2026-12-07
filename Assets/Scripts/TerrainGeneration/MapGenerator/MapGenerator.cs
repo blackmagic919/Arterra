@@ -16,6 +16,7 @@ public class Creator
     static ComputeShader baseGenCompute;
     static ComputeShader biomeGenCompute;
     static ComputeShader mapCompressor;
+    static readonly int compressKernel;
 
     public static GeoGenOffsets bufferOffsets;
 
@@ -23,6 +24,7 @@ public class Creator
         baseGenCompute = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/ChunkDataGen");
         biomeGenCompute = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/FullBiomeSampler");
         mapCompressor = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/MapCompressor");
+        compressKernel = ComputeBindings.FindKernel(mapCompressor, "CSMain");
     }
 
     public Creator(GraphicsContextId graphicsContext = GraphicsContextId.Generation) {
@@ -110,10 +112,8 @@ public class Creator
         gpuContext.SetFloat(baseGenCompute, "densityDistanceBand", mesh.DensityDistanceBand);
         gpuContext.SetFloat(baseGenCompute, "waterHeight", mesh.waterHeight);
 
-        gpuContext.SetBuffer(baseGenCompute, 0, "BiomeMap", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(baseGenCompute, 0, "BaseMap", gpuContext.Work.Scratch);
         gpuContext.SetInt(baseGenCompute, "bSTART_map", bufferOffsets.rawMapStart);
-        gpuContext.SetInt(baseGenCompute, "bSTART_biome", bufferOffsets.biomeMapStart);
 
         gpuContext.SetBuffer(biomeGenCompute, 0, "_SurfAddressDict", gpuContext.Memory.Address);
         gpuContext.SetInt(biomeGenCompute, "caveSizeSampler", mesh.CaveSizeIndex);
@@ -126,8 +126,7 @@ public class Creator
         gpuContext.SetInt(biomeGenCompute, "bSTART_biome", bufferOffsets.biomeMapStart);
         gpuContext.SetFloat(biomeGenCompute, "waterHeight", mesh.waterHeight);
 
-        gpuContext.SetBuffer(mapCompressor, 0, "rawData", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(mapCompressor, 0, "chunkData", gpuContext.Work.Scratch);
+        ComputeBindings.BindShared(gpuContext, mapCompressor, compressKernel, gpuContext.Work.Scratch, "rawData", "chunkData");
         gpuContext.SetInt(mapCompressor, "bSTART_raw", bufferOffsets.rawMapStart);
         gpuContext.SetInt(mapCompressor, "bSTART_chunk", bufferOffsets.mapStart);
     }
@@ -179,16 +178,16 @@ public class Creator
         int numPoints = numPointsAxes * numPointsAxes * numPointsAxes;
 
         gpuContext.SetInt(mapCompressor, ShaderIDProps.NumPoints, numPoints);
-        mapCompressor.GetKernelThreadGroupSizes(0, out uint threadGroupSize, out _, out _);
+        mapCompressor.GetKernelThreadGroupSizes(compressKernel, out uint threadGroupSize, out _, out _);
         int numThreadsAxis = Mathf.CeilToInt(numPoints / (float)threadGroupSize);
-        gpuContext.Dispatch(mapCompressor, 0, numThreadsAxis, 1, 1);
+        gpuContext.Dispatch(mapCompressor, compressKernel, numThreadsAxis, 1, 1);
     }
 
     internal void PackRegion(ComputeBuffer destination, int destinationStart, int destinationSize,
         int3 destinationOffset, int sourceSize, int3 copySize) {
         var context = GetGraphicsContext();
-        int kernel = mapCompressor.FindKernel("PackRegion");
-        context.SetBuffer(mapCompressor, kernel, "rawData", context.Work.Scratch);
+        int kernel = ComputeBindings.FindKernel(mapCompressor, "PackRegion");
+        ComputeBindings.BindShared(context, mapCompressor, kernel, context.Work.Scratch, "rawData");
         context.SetBuffer(mapCompressor, kernel, "regionData", destination);
         context.SetInt(mapCompressor, "bSTART_raw", bufferOffsets.rawMapStart);
         context.SetInt(mapCompressor, "regionStart", destinationStart);

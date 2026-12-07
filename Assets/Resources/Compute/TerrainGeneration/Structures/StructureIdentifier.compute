@@ -1,6 +1,16 @@
 #pragma kernel Identify
 #pragma kernel Check
 #pragma kernel Prune
+#pragma kernel IdentifyTyped DTYPE_BINDINGS
+#pragma kernel CheckTyped DTYPE_BINDINGS
+#pragma kernel PruneTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define Identify IdentifyTyped
+#define Check CheckTyped
+#define Prune PruneTyped
+#endif
+
 #pragma disable_fastmath
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
@@ -63,15 +73,12 @@ StructuredBuffer<checkData> _StructureChecks;
 StructuredBuffer<settings> _StructureSettings; //settings for structure
 
 //All 3 of these buffers are the same entity assigned with different bindings
-StructuredBuffer<structInfo> structurePlan;
-RWStructuredBuffer<checkInfo> structureChecks;
-RWStructuredBuffer<structureData> genStructures;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureIdentifier.hlsl"
 uint bSTART_plan;
 uint bSTART_check;
 uint bSTART_struct;
 uint bSTART_prune;
 
-RWStructuredBuffer<uint> counter;
 uint bCOUNT_plan;
 uint bCOUNT_check;
 uint bCOUNT_struct;
@@ -141,10 +148,10 @@ int determineStructure(uint LoD, int biome, float seed){
 void Identify (uint3 id : SV_DispatchThreadID)
 {
     //Note, operations are better if ordered from less expensive to more
-    if(id.x >= counter[bCOUNT_plan])
+    if(id.x >= LoadCounter(bCOUNT_plan))
         return;
     
-    structInfo structPlan = structurePlan[id.x + bSTART_plan];
+    structInfo structPlan = LoadStructurePlan(id.x + bSTART_plan);
 
 //IDENTIFY STRUCTURE
     int structBiome = SampleBiome(structPlan.position);
@@ -184,8 +191,8 @@ void Identify (uint3 id : SV_DispatchThreadID)
         | ((IsEnhanced(structureSettings.config) ? 1u : 0u) << 6)| (structureIndex << 7);
 
     int appendInd = 0;
-    InterlockedAdd(counter[bCOUNT_struct], 1, appendInd);
-    genStructures[appendInd + bSTART_struct] = newStructure;
+    InterlockedAddCounterWithOriginal(bCOUNT_struct, 1, appendInd);
+    StoreGenStructures(appendInd + bSTART_struct, newStructure);
 
 //ADD STRUCTURE CHECKS
     checkInfo newCheck;
@@ -196,8 +203,8 @@ void Identify (uint3 id : SV_DispatchThreadID)
 
     for(uint i = checkStart; i < checkEnd; i++){
         newCheck.checkIndex = i;
-        InterlockedAdd(counter[bCOUNT_check], 1, appendInd);
-        structureChecks[appendInd + bSTART_check] = newCheck;
+        InterlockedAddCounterWithOriginal(bCOUNT_check, 1, appendInd);
+        StoreStructureChecks(appendInd + bSTART_check, newCheck);
     }
 }
 
@@ -205,11 +212,11 @@ void Identify (uint3 id : SV_DispatchThreadID)
 [numthreads(numThreads,1,1)]
 void Check (uint3 id : SV_DispatchThreadID)
 {
-    if(id.x >= counter[bCOUNT_check])
+    if(id.x >= LoadCounter(bCOUNT_check))
         return;
     
-    checkInfo check = structureChecks[id.x + bSTART_check];
-    structureData structure = genStructures[check.structureIndex + bSTART_struct];
+    checkInfo check = LoadStructureChecks(id.x + bSTART_check);
+    structureData structure = LoadGenStructures(check.structureIndex + bSTART_struct);
 
     if(structure.meta == asuint(-1)) return; //some other thread already invalidated this structure
     uint structureIndex = GetStructureIndex(structure.meta);
@@ -220,24 +227,24 @@ void Check (uint3 id : SV_DispatchThreadID)
     checkData data = _StructureChecks[check.checkIndex];
     float3 checkPosition = StructureCheckPosition(structure.structurePos, structureSettings.size, rotMatrix, data.position);
     if(!InBounds(SampleTerrain(checkPosition), data.bounds)) 
-        genStructures[check.structureIndex + bSTART_struct].meta = asuint(-1);
+        StoreGenStructuresMeta(check.structureIndex + bSTART_struct, asuint(-1));
 }
 
 [numthreads(numThreads,1,1)]
 void Prune(uint3 id : SV_DispatchThreadID)
 {
-    if(id.x >= counter[bCOUNT_struct])
+    if(id.x >= LoadCounter(bCOUNT_struct))
         return;
 
-    structureData structure = genStructures[id.x + bSTART_struct];
+    structureData structure = LoadGenStructures(id.x + bSTART_struct);
     if(structure.meta == asuint(-1)) return;
 
     uint appendInd = 0;
-    InterlockedAdd(counter[bCOUNT_prune], 1, appendInd);
-    genStructures[appendInd + bSTART_prune] = structure;
+    InterlockedAddCounterWithOriginal(bCOUNT_prune, 1, appendInd);
+    StoreGenStructures(appendInd + bSTART_prune, structure);
 
     if (!HasMetaData(structure.meta)) return;
 
     appendInd = 0;
-    InterlockedAdd(counter[bCOUNT_ehStct], 1, appendInd);
+    InterlockedAddCounterWithOriginal(bCOUNT_ehStct, 1, appendInd);
 }

@@ -1,4 +1,10 @@
 #pragma kernel March
+#pragma kernel MarchTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define March MarchTyped
+#endif
+
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MarchingTables.hlsl"
 #include "Assets/Resources/Compute/CGeometry/RegionMarch/MapDataSampler.hlsl"
@@ -59,13 +65,10 @@ const static int numThreads = 8;
 */
 
 //Output
-RWStructuredBuffer<uint> counter;
+#include "Assets/Resources/Compute/Bindings/Dynamic/CGeometry/RegionMarch/MarchingCubes.hlsl"
 uint3 counterInd; //x -> vertex, y -> baseTri, z -> waterTri
 
-RWStructuredBuffer<vertex> vertexes;
 
-RWStructuredBuffer<pInfo> triangles;
-RWStructuredBuffer<uint> triangleDict;
 uint bSTART_dict;
 uint bSTART_verts;
 uint bSTART_baseT;
@@ -123,11 +126,11 @@ void AddVertices(int3 coord, int caseIndex, uint state, in MarchCube cube){
 
         //Append Vertex
         int appendInd = 0;
-        InterlockedAdd(counter[counterInd.x], 1, appendInd);
-        vertexes[bSTART_verts + appendInd] = newVert;
+        InterlockedAddCounterWithOriginal(counterInd.x, 1, appendInd);
+        StoreVertexes(bSTART_verts + appendInd, newVert);
 
         //Set To Dictionary
-        triangleDict[3 * indexFromCoordIrregular(coord, numCubesPerAxis.yz + 1) + pInd.z + bSTART_dict] = appendInd;
+        StoreTriangleDict(3 * indexFromCoordIrregular(coord, numCubesPerAxis.yz + 1) + pInd.z + bSTART_dict, appendInd);
     }
 }
 
@@ -144,8 +147,8 @@ void AddTriangulation(int caseIndex, int3 coord, int2 info){
 
         //Append Base Triangle
         int appendInd = 0;
-        InterlockedAdd(counter[info.y], 1, appendInd);
-        triangles[info.x + appendInd] = baseTri;
+        InterlockedAddCounterWithOriginal(info.y, 1, appendInd);
+        StoreTriangles(info.x + appendInd, baseTri);
     }
 }
 

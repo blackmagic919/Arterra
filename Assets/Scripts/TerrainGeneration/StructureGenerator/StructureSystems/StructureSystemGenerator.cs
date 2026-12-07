@@ -91,8 +91,8 @@ public static class Generator {
         offsets = new SSystemOffsets(maxChunkSize, jigsaw.MaxConnectionDist, jigsaw.StructureColoringBinSize, 0, AnchorAxisCapacity(maxChunkSize, rSettings.mapChunkSize));
         int capSectionCapacity = offsets.maxCapsPerBatch * offsets.maxBatchesPerChunk;
 
-        int kernel = AnchorSampler.FindKernel("SamplePoints");
-        gpuContext.SetBuffer(AnchorSampler, kernel, "anchors", gpuContext.Work.Scratch);
+        int kernel = ComputeBindings.FindKernel(AnchorSampler, "SamplePoints");
+        ComputeBindings.BindShared(gpuContext, AnchorSampler, kernel, gpuContext.Work.Scratch, "anchors");
         gpuContext.SetInt(AnchorSampler, "coarseSSystemNoise", jigsaw.CoarseSSystemNoise);
         gpuContext.SetInt(AnchorSampler, "fineSSystemNoise", jigsaw.FineSSystemNoise);
         gpuContext.SetInt(AnchorSampler, "cellSize", jigsaw.CellSize);
@@ -100,47 +100,38 @@ public static class Generator {
         gpuContext.SetInt(AnchorSampler, "anchorGridOffset", originOffset);
         structureCreator.SetStructIDSettings(AnchorSampler);
 
-        kernel = AnchorSampler.FindKernel("PoissonPrune");
-        gpuContext.SetBuffer(AnchorSampler, kernel, "anchors", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(AnchorSampler, kernel, "anchorDict", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(AnchorSampler, kernel, "counters", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(AnchorSampler, "PoissonPrune");
+        ComputeBindings.BindShared(gpuContext, AnchorSampler, kernel, gpuContext.Work.Scratch,
+            "anchors", "anchorDict", "counters");
         gpuContext.SetInt(AnchorSampler, "bCOUNT_dict", offsets.anchorDictCounter);
         gpuContext.SetInt(AnchorSampler, "bSTART_dict", offsets.anchorDictStart);
 
-        kernel = GraphConnector.FindKernel("ClearSockets");
-        gpuContext.SetBuffer(GraphConnector, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(GraphConnector, kernel, "anchorDict", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(GraphConnector, kernel, "socketUsage", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(GraphConnector, "ClearSockets");
+        ComputeBindings.BindShared(gpuContext, GraphConnector, kernel, gpuContext.Work.Scratch,
+            "counters", "anchorDict", "socketUsage");
         gpuContext.SetInt(GraphConnector, "bCOUNT_dict", offsets.anchorDictCounter);
         gpuContext.SetInt(GraphConnector, "bSTART_dict", offsets.anchorDictStart);
         gpuContext.SetInt(GraphConnector, "bSTART_sockets", offsets.socketUsageStart);
 
-        kernel = GraphConnector.FindKernel("SetSocketConnections");
-        gpuContext.SetBuffer(GraphConnector, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(GraphConnector, kernel, "anchorDict", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(GraphConnector, kernel, "socketUsage", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(GraphConnector, kernel, "anchors", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(GraphConnector, "SetSocketConnections");
+        ComputeBindings.BindShared(gpuContext, GraphConnector, kernel, gpuContext.Work.Scratch,
+            "counters", "anchorDict", "socketUsage", "anchors");
         gpuContext.SetInt(GraphConnector, "cellSize", jigsaw.CellSize);
         gpuContext.SetInt(GraphConnector, "connectRadius", jigsaw.MaxConnectionDist);
         gpuContext.SetInt(GraphConnector, "bSTART_anchors", offsets.anchorsStart);
 
-        kernel = GraphConnector.FindKernel("ConnectGraph");
-        gpuContext.SetBuffer(GraphConnector, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(GraphConnector, kernel, "anchorDict", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(GraphConnector, kernel, "socketUsage", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(GraphConnector, kernel, "anchors", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(GraphConnector, kernel, "anchorPaths", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(GraphConnector, "ConnectGraph");
+        ComputeBindings.BindShared(gpuContext, GraphConnector, kernel, gpuContext.Work.Scratch,
+            "counters", "anchorDict", "socketUsage", "anchors", "anchorPaths");
         gpuContext.SetInt(GraphConnector, "cellSize", jigsaw.CellSize);
         gpuContext.SetInt(GraphConnector, "connectRadius", jigsaw.MaxConnectionDist);
         gpuContext.SetInt(GraphConnector, "bCOUNT_paths", offsets.anchorPathCounter);
         gpuContext.SetInt(GraphConnector, "bSTART_anchors", offsets.anchorsStart);
         gpuContext.SetInt(GraphConnector, "bSTART_paths", offsets.anchorPathStart);
 
-        kernel = SanitateBatches.FindKernel("SelectAnchorPieces");
-        gpuContext.SetBuffer(SanitateBatches, kernel, "anchors", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "anchorDict", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "socketUsage", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "counters", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(SanitateBatches, "SelectAnchorPieces");
+        ComputeBindings.BindShared(gpuContext, SanitateBatches, kernel, gpuContext.Work.Scratch,
+            "anchors", "anchorDict", "socketUsage", "counters");
         gpuContext.SetInt(SanitateBatches, "bCOUNT_dict", offsets.anchorDictCounter);
         gpuContext.SetInt(SanitateBatches, "bSTART_dict", offsets.anchorDictStart);
         gpuContext.SetInt(SanitateBatches, "bSTART_anchors", offsets.anchorsStart);
@@ -154,40 +145,26 @@ public static class Generator {
         gpuContext.SetInt(SanitateBatches, "bSTART_struct", offsets.intermediateStructStart);
         structureCreator.SetStructIDSettings(SanitateBatches);
 
-        kernel = SanitateBatches.FindKernel("GetRealEndpoints");
-        gpuContext.SetBuffer(SanitateBatches, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "anchors", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "anchorPaths", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "endPoints", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(SanitateBatches, "GetRealEndpoints");
+        ComputeBindings.BindShared(gpuContext, SanitateBatches, kernel, gpuContext.Work.Scratch,
+            "counters", "anchors", "anchorPaths", "endPoints");
 
-        kernel = SanitateBatches.FindKernel("CountAnchorConnections");
-        gpuContext.SetBuffer(SanitateBatches, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "anchorPaths", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "pathMeet", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "anchorConnections", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(SanitateBatches, "CountAnchorConnections");
+        ComputeBindings.BindShared(gpuContext, SanitateBatches, kernel, gpuContext.Work.Scratch,
+            "counters", "anchorPaths", "pathMeet", "anchorConnections");
 
-        kernel = SanitateBatches.FindKernel("FilterPathAnchors");
-        gpuContext.SetBuffer(SanitateBatches, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "anchorDict", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "anchors", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "SocketCaps", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "anchorConnections", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(SanitateBatches, kernel, "genStructures", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(SanitateBatches, "FilterPathAnchors");
+        ComputeBindings.BindShared(gpuContext, SanitateBatches, kernel, gpuContext.Work.Scratch,
+            "counters", "anchorDict", "anchors", "SocketCaps", "anchorConnections", "genStructures");
         gpuContext.SetInt(SanitateBatches, "oCellOffset", originOffset);
         gpuContext.SetInt(SanitateBatches, "capCapacity", capSectionCapacity);
         gpuContext.SetInt(SanitateBatches, "bSTART_capCounts", offsets.batchSocketCapCounter);
         gpuContext.SetInt(SanitateBatches, "bSTART_caps", offsets.batchSocketCapStart);
 
-        kernel = StructurePathfinder.FindKernel("BatchPathfind");
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "batchRanges", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "batchPathList", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "endPoints", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "anchors", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "anchorPaths", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "batchVisit", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "pathMeet", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "frontierBuffer", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "pathPrefix", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(StructurePathfinder, "BatchPathfind");
+        ComputeBindings.BindShared(gpuContext, StructurePathfinder, kernel, gpuContext.Work.Scratch,
+            "batchRanges", "batchPathList", "endPoints", "anchors", "anchorPaths", "batchVisit",
+            "pathMeet", "frontierBuffer", "pathPrefix");
         gpuContext.SetInt(StructurePathfinder, "bSTART_batchPathList", offsets.batchPathStart);
         gpuContext.SetInt(StructurePathfinder, "bSTART_batchRanges", offsets.batchRangesStart);
         gpuContext.SetInt(StructurePathfinder, "bSTART_endpts", offsets.pathEndsStart);
@@ -198,27 +175,21 @@ public static class Generator {
         gpuContext.SetInt(StructurePathfinder, "bSTART_frontier", offsets.frontierStart);
         gpuContext.SetInt(StructurePathfinder, "bSTART_pathPrefix", offsets.pathPrefixStart);
 
-        gpuContext.SetBuffer(StructurePathfinder, kernel, "genStructures", gpuContext.Work.Scratch);
         gpuContext.SetInt(StructurePathfinder, "bCOUNT_struct", offsets.intermediateStructCounter);
         gpuContext.SetInt(StructurePathfinder, "bSTART_struct", offsets.intermediateStructStart);
 
-        kernel = PathBatchPlanner.FindKernel("CountPathSizes");
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "endPoints", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "pathPrefix", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "pathMeet", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(PathBatchPlanner, "CountPathSizes");
+        ComputeBindings.BindShared(gpuContext, PathBatchPlanner, kernel, gpuContext.Work.Scratch,
+            "counters", "endPoints", "pathPrefix", "pathMeet");
         gpuContext.SetInt(PathBatchPlanner, "bCOUNT_paths", offsets.anchorPathCounter);
         gpuContext.SetInt(PathBatchPlanner, "bSTART_endpts", offsets.pathEndsStart);
         gpuContext.SetInt(PathBatchPlanner, "bSTART_pathPrefix", offsets.pathPrefixStart);
         gpuContext.SetInt(PathBatchPlanner, "bSTART_pathMeet", offsets.pathMeetStart);
         gpuContext.SetInt(PathBatchPlanner, "connectRadius", jigsaw.MaxConnectionDist);
 
-        kernel = PathBatchPlanner.FindKernel("FinalizePathPlanner");
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "pathPrefix", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "batchPrefix", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "batchRanges", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "batchPathList", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(PathBatchPlanner, "FinalizePathPlanner");
+        ComputeBindings.BindShared(gpuContext, PathBatchPlanner, kernel, gpuContext.Work.Scratch,
+            "counters", "pathPrefix", "batchPrefix", "batchRanges", "batchPathList");
         gpuContext.SetInt(PathBatchPlanner, "bCOUNT_paths", offsets.anchorPathCounter);
         gpuContext.SetInt(PathBatchPlanner, "bSTART_pathPrefix", offsets.pathPrefixStart);
         gpuContext.SetInt(PathBatchPlanner, "bSTART_batchPrefix", offsets.batchPrefixStart);
@@ -226,22 +197,13 @@ public static class Generator {
         gpuContext.SetInt(PathBatchPlanner, "bSTART_batchPathList", offsets.batchPathStart);
         gpuContext.SetInt(PathBatchPlanner, "maxBatchCount", offsets.maxBatchesPerChunk);
 
-        kernel = PathBatchPlanner.FindKernel("ClearVisitedPathIds");
-        gpuContext.SetBuffer(PathBatchPlanner, kernel, "batchVisit", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(PathBatchPlanner, "ClearVisitedPathIds");
+        ComputeBindings.BindShared(gpuContext, PathBatchPlanner, kernel, gpuContext.Work.Scratch, "batchVisit");
         gpuContext.SetInt(PathBatchPlanner, "bSTART_visited", offsets.batchVistStart);
 
-        kernel = PathSetupRetriever.FindKernel("BacktrackGridPath");
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "batchRanges", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "batchPathList", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "pathPrefix", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "batchVisit", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "endPoints", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "SocketCaps", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "genStructures", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "anchorPaths", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "anchors", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "pathMeet", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(PathSetupRetriever, "BacktrackGridPath");
+        ComputeBindings.BindShared(gpuContext, PathSetupRetriever, kernel, gpuContext.Work.Scratch,
+            "batchRanges", "batchPathList", "pathPrefix", "batchVisit", "endPoints", "SocketCaps", "genStructures", "counters", "anchorPaths", "anchors", "pathMeet");
         gpuContext.SetInt(PathSetupRetriever, "bSTART_batchPathList", offsets.batchPathStart);
         gpuContext.SetInt(PathSetupRetriever, "bSTART_batchRanges", offsets.batchRangesStart);
         gpuContext.SetInt(PathSetupRetriever, "bSTART_pathPrefix", offsets.pathPrefixStart);
@@ -257,36 +219,31 @@ public static class Generator {
         gpuContext.SetInt(PathSetupRetriever, "bSTART_pathMeet", offsets.pathMeetStart);
         gpuContext.SetInt(PathSetupRetriever, "oCellOffset", originOffset);
 
-        kernel = PathSetupRetriever.FindKernel("CapDanglingSockets");
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "SocketCaps", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "genStructures", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(PathSetupRetriever, kernel, "danglingDepths", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(PathSetupRetriever, "CapDanglingSockets");
+        ComputeBindings.BindShared(gpuContext, PathSetupRetriever, kernel, gpuContext.Work.Scratch,
+            "counters", "SocketCaps", "genStructures", "danglingDepths");
         gpuContext.SetInt(PathSetupRetriever, "bSTART_danglingDepths", offsets.danglingDepthsStart);
 
-        kernel = StructurePostProcess.FindKernel("InitStructurePruneState");
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "binHeads", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(StructurePostProcess, "InitStructurePruneState");
+        ComputeBindings.BindShared(gpuContext, StructurePostProcess, kernel, gpuContext.Work.Scratch,
+            "counters", "binHeads");
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_final", offsets.finalStructsCounter);
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_binList", offsets.binListCounter);
         gpuContext.SetInt(StructurePostProcess, "bSTART_binHeads", offsets.binHeadsStart);
         gpuContext.SetInt(StructurePostProcess, "binSize", jigsaw.StructureColoringBinSize);
 
-        kernel = StructurePostProcess.FindKernel("InitDepthTables");
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "maxDepths", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "danglingDepths", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(StructurePostProcess, "InitDepthTables");
+        ComputeBindings.BindShared(gpuContext, StructurePostProcess, kernel, gpuContext.Work.Scratch,
+            "counters", "maxDepths", "danglingDepths");
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_paths", offsets.anchorPathCounter);
         gpuContext.SetInt(StructurePostProcess, "bSTART_capCounts", offsets.batchSocketCapCounter);
         gpuContext.SetInt(StructurePostProcess, "capCapacity", capSectionCapacity);
         gpuContext.SetInt(StructurePostProcess, "bSTART_maxDepths", offsets.maxDepthsStart);
         gpuContext.SetInt(StructurePostProcess, "bSTART_danglingDepths", offsets.danglingDepthsStart);
 
-        kernel = StructurePostProcess.FindKernel("BuildStructureBins");
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "intermediateStructures", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "binHeads", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "binList", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(StructurePostProcess, "BuildStructureBins");
+        ComputeBindings.BindShared(gpuContext, StructurePostProcess, kernel, gpuContext.Work.Scratch,
+            "counters", "intermediateStructures", "binHeads", "binList");
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_intermediate", offsets.intermediateStructCounter);
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_binList", offsets.binListCounter);
         gpuContext.SetInt(StructurePostProcess, "bSTART_intermediate", offsets.intermediateStructStart);
@@ -294,13 +251,9 @@ public static class Generator {
         gpuContext.SetInt(StructurePostProcess, "bSTART_binList", offsets.binListStart);
         gpuContext.SetInt(StructurePostProcess, "oCellOffset", originOffset);
 
-        kernel = StructurePostProcess.FindKernel("CalculateMinDepths");
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "intermediateStructures", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "binHeads", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "binList", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "maxDepths", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "danglingDepths", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(StructurePostProcess, "CalculateMinDepths");
+        ComputeBindings.BindShared(gpuContext, StructurePostProcess, kernel, gpuContext.Work.Scratch,
+            "counters", "intermediateStructures", "binHeads", "binList", "maxDepths", "danglingDepths");
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_paths", offsets.anchorPathCounter);
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_intermediate", offsets.intermediateStructCounter);
         gpuContext.SetInt(StructurePostProcess, "bSTART_capCounts", offsets.batchSocketCapCounter);
@@ -311,12 +264,9 @@ public static class Generator {
         gpuContext.SetInt(StructurePostProcess, "bSTART_maxDepths", offsets.maxDepthsStart);
         gpuContext.SetInt(StructurePostProcess, "bSTART_danglingDepths", offsets.danglingDepthsStart);
 
-        kernel = StructurePostProcess.FindKernel("EmitFinalStructures");
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "counters", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "intermediateStructures", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "finalStructures", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "maxDepths", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructurePostProcess, kernel, "danglingDepths", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(StructurePostProcess, "EmitFinalStructures");
+        ComputeBindings.BindShared(gpuContext, StructurePostProcess, kernel, gpuContext.Work.Scratch,
+            "counters", "intermediateStructures", "finalStructures", "maxDepths", "danglingDepths");
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_paths", offsets.anchorPathCounter);
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_intermediate", offsets.intermediateStructCounter);
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_final", offsets.finalStructsCounter);
@@ -373,12 +323,12 @@ public static class Generator {
         gpuContext.SetInt(AnchorSampler, "numPointsPerAxis", numCellsPerAxis);
         gpuContext.Work.SetSampleData(AnchorSampler, (float3)planOrigin, 1);
 
-        int kernel = AnchorSampler.FindKernel("SamplePoints");
+        int kernel = ComputeBindings.FindKernel(AnchorSampler, "SamplePoints");
         AnchorSampler.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out uint _, out _);
         int numGroupsPerAxis = Mathf.CeilToInt(numCellsPerAxis / (float)threadGroupSize);
 
         gpuContext.Dispatch(AnchorSampler, kernel, numGroupsPerAxis, numGroupsPerAxis, numGroupsPerAxis);
-        kernel = AnchorSampler.FindKernel("PoissonPrune");
+        kernel = ComputeBindings.FindKernel(AnchorSampler, "PoissonPrune");
         gpuContext.Dispatch(AnchorSampler, kernel, numGroupsPerAxis, numGroupsPerAxis, numGroupsPerAxis);
     }
 
@@ -388,15 +338,15 @@ public static class Generator {
             firstAnchorGridPosition.x, firstAnchorGridPosition.y, firstAnchorGridPosition.z);
         gpuContext.SetInt(GraphConnector, "numPointsPerAxis", numCellsPerAxis);
 
-        int kernel = GraphConnector.FindKernel("ClearSockets");
+        int kernel = ComputeBindings.FindKernel(GraphConnector, "ClearSockets");
         ComputeBuffer args = gpuContext.Args.CountToArgs(GraphConnector, gpuContext.Work.Scratch, offsets.anchorDictCounter, kernel);
         gpuContext.DispatchIndirect(GraphConnector, kernel, args);
 
-        kernel = GraphConnector.FindKernel("SetSocketConnections");
+        kernel = ComputeBindings.FindKernel(GraphConnector, "SetSocketConnections");
         args = gpuContext.Args.CountToArgs(GraphConnector, gpuContext.Work.Scratch, offsets.anchorDictCounter, kernel);
         gpuContext.DispatchIndirect(GraphConnector, kernel, args);
 
-        kernel = GraphConnector.FindKernel("ConnectGraph");
+        kernel = ComputeBindings.FindKernel(GraphConnector, "ConnectGraph");
         args = gpuContext.Args.CountToArgs(GraphConnector, gpuContext.Work.Scratch, offsets.anchorDictCounter, kernel);
         gpuContext.DispatchIndirect(GraphConnector, kernel, args);
     }
@@ -405,11 +355,11 @@ public static class Generator {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
         gpuContext.Work.SetSampleData(SanitateBatches, (float3)planOrigin, 1);
 
-        int kernel = SanitateBatches.FindKernel("SelectAnchorPieces");
+        int kernel = ComputeBindings.FindKernel(SanitateBatches, "SelectAnchorPieces");
         ComputeBuffer args = gpuContext.Args.CountToArgs(SanitateBatches, gpuContext.Work.Scratch, offsets.anchorDictCounter, kernel);
         gpuContext.DispatchIndirect(SanitateBatches, kernel, args);
 
-        kernel = SanitateBatches.FindKernel("GetRealEndpoints");
+        kernel = ComputeBindings.FindKernel(SanitateBatches, "GetRealEndpoints");
         args = gpuContext.Args.CountToArgs(SanitateBatches, gpuContext.Work.Scratch, offsets.anchorPathCounter, kernel);
         gpuContext.DispatchIndirect(SanitateBatches, kernel, args);
     }
@@ -421,11 +371,11 @@ public static class Generator {
         gpuContext.SetInt(PathBatchPlanner, "maxPathsPerBatch", offsets.maxPathsPerBatch);
         gpuContext.SetInt(PathBatchPlanner, "numVoxelsPerChunk", worldChunkSize);
 
-        int kernel = PathBatchPlanner.FindKernel("CountPathSizes");
+        int kernel = ComputeBindings.FindKernel(PathBatchPlanner, "CountPathSizes");
         ComputeBuffer args = gpuContext.Args.CountToArgs(PathBatchPlanner, gpuContext.Work.Scratch, offsets.anchorPathCounter, kernel);
         gpuContext.DispatchIndirect(PathBatchPlanner, kernel, args);
 
-        kernel = PathBatchPlanner.FindKernel("FinalizePathPlanner");
+        kernel = ComputeBindings.FindKernel(PathBatchPlanner, "FinalizePathPlanner");
         gpuContext.Dispatch(PathBatchPlanner, kernel, 1, 1, 1);
     }
 
@@ -483,14 +433,14 @@ public static class Generator {
         gpuContext.SetInt(PathSetupRetriever, "numVoxelsPerChunk", worldChunkSize);
         gpuContext.SetInt(StructurePathfinder, "numVoxelsPerChunk", worldChunkSize);
 
-        int kernel = PathBatchPlanner.FindKernel("ClearVisitedPathIds");
+        int kernel = ComputeBindings.FindKernel(PathBatchPlanner, "ClearVisitedPathIds");
         gpuContext.SetInt(PathBatchPlanner, "clearNodeCount", offsets.maxVisitedNodesPerBatch);
         PathBatchPlanner.GetKernelThreadGroupSizes(kernel, out uint clearThreads, out uint _, out _);
         int clearGroups = Mathf.CeilToInt(offsets.maxVisitedNodesPerBatch / (float)clearThreads);
         gpuContext.Dispatch(PathBatchPlanner, kernel, clearGroups, 1, 1);
 
-        int pathfindKernel = StructurePathfinder.FindKernel("BatchPathfind");
-        int backtrackKernel = PathSetupRetriever.FindKernel("BacktrackGridPath");
+        int pathfindKernel = ComputeBindings.FindKernel(StructurePathfinder, "BatchPathfind");
+        int backtrackKernel = ComputeBindings.FindKernel(PathSetupRetriever, "BacktrackGridPath");
         for (int index = 0; index < plannerBatchCount; index++) {
             // Each batch range stores the first path followed by the path count.
             int countOffset = (offsets.batchRangesStart + index) * SSystemOffsets.BATCH_RANGE_WORD + 1;
@@ -509,15 +459,15 @@ public static class Generator {
         gpuContext.SetInt(SanitateBatches, "numPointsPerAxis", 1);
         gpuContext.SetInt(SanitateBatches, "numVoxelsPerChunk", worldChunkSize);
 
-        kernel = SanitateBatches.FindKernel("CountAnchorConnections");
+        kernel = ComputeBindings.FindKernel(SanitateBatches, "CountAnchorConnections");
         ComputeBuffer args = gpuContext.Args.CountToArgs(SanitateBatches, gpuContext.Work.Scratch, offsets.anchorPathCounter, kernel);
         gpuContext.DispatchIndirect(SanitateBatches, kernel, args);
 
-        kernel = SanitateBatches.FindKernel("FilterPathAnchors");
+        kernel = ComputeBindings.FindKernel(SanitateBatches, "FilterPathAnchors");
         args = gpuContext.Args.CountToArgs(SanitateBatches, gpuContext.Work.Scratch, offsets.anchorDictCounter, kernel);
         gpuContext.DispatchIndirect(SanitateBatches, kernel, args);
 
-        kernel = PathSetupRetriever.FindKernel("CapDanglingSockets");
+        kernel = ComputeBindings.FindKernel(PathSetupRetriever, "CapDanglingSockets");
         ComputeBuffer capArgs = gpuContext.Args.CountToArgs(PathSetupRetriever, gpuContext.Work.Scratch, offsets.batchSocketCapCounter, kernel);
         gpuContext.DispatchIndirect(PathSetupRetriever, kernel, capArgs);
         //
@@ -539,24 +489,24 @@ public static class Generator {
         gpuContext.SetInt(StructurePostProcess, "binListCapacity", binListCapacity);
         gpuContext.SetInts(StructurePostProcess, "planOrigin", planOrigin.x, planOrigin.y, planOrigin.z);
 
-        int kernel = StructurePostProcess.FindKernel("InitStructurePruneState");
+        int kernel = ComputeBindings.FindKernel(StructurePostProcess, "InitStructurePruneState");
         StructurePostProcess.GetKernelThreadGroupSizes(kernel, out uint binThreads, out uint _, out _);
         int binGroupsPerAxis = Mathf.CeilToInt(numBinsPerAxis / (float)binThreads);
         gpuContext.Dispatch(StructurePostProcess, kernel, binGroupsPerAxis, binGroupsPerAxis, binGroupsPerAxis);
 
-        kernel = StructurePostProcess.FindKernel("InitDepthTables");
+        kernel = ComputeBindings.FindKernel(StructurePostProcess, "InitDepthTables");
         ComputeBuffer args = gpuContext.Args.CountToArgs(StructurePostProcess, gpuContext.Work.Scratch, offsets.anchorPathCounter, kernel);
         gpuContext.DispatchIndirect(StructurePostProcess, kernel, args);
 
-        kernel = StructurePostProcess.FindKernel("BuildStructureBins");
+        kernel = ComputeBindings.FindKernel(StructurePostProcess, "BuildStructureBins");
         args = gpuContext.Args.CountToArgs(StructurePostProcess, gpuContext.Work.Scratch, offsets.intermediateStructCounter, kernel);
         gpuContext.DispatchIndirect(StructurePostProcess, kernel, args);
 
-        kernel = StructurePostProcess.FindKernel("CalculateMinDepths");
+        kernel = ComputeBindings.FindKernel(StructurePostProcess, "CalculateMinDepths");
         args = gpuContext.Args.CountToArgs(StructurePostProcess, gpuContext.Work.Scratch, offsets.intermediateStructCounter, kernel);
         gpuContext.DispatchIndirect(StructurePostProcess, kernel, args);
 
-        kernel = StructurePostProcess.FindKernel("EmitFinalStructures");
+        kernel = ComputeBindings.FindKernel(StructurePostProcess, "EmitFinalStructures");
         args = gpuContext.Args.CountToArgs(StructurePostProcess, gpuContext.Work.Scratch, offsets.intermediateStructCounter, kernel);
         gpuContext.DispatchIndirect(StructurePostProcess, kernel, args);
     }

@@ -38,7 +38,7 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetBufferData(variantTable, data);
 
             shellCompute = Resources.Load<ComputeShader>("Compute/GeoShader/Registry/GrassLayers");
-            int kernel = shellCompute.FindKernel("Main");
+            int kernel = ComputeBindings.FindKernel(shellCompute, "Main");
             gpuContext.SetInt(shellCompute, "bSTART_base", baseGeoStart);
             gpuContext.SetInt(shellCompute, "bCOUNT_base", baseGeoCount);
             gpuContext.SetInt(shellCompute, "bSTART_oGeo", geoStart);
@@ -47,8 +47,8 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetInt(shellCompute, "geoInd", geoInd);
             SubChunkShaderGraph.PresetSubChunkInfo(shellCompute);
 
-            gpuContext.SetBuffer(shellCompute, kernel, "Counters", gpuContext.Work.Scratch);
-            gpuContext.SetBuffer(shellCompute, kernel, "DrawTriangles", gpuContext.Work.Scratch);
+            ComputeBindings.BindShared(gpuContext, shellCompute, kernel, gpuContext.Work.Scratch,
+                "Counters", "DrawTriangles", "SubChunkInfo");
             gpuContext.SetBuffer(shellCompute, kernel, "VariantSettings", variantTable);
             gpuContext.SetBuffer(shellCompute, kernel, "DetailSettings", detailTable);
             material.value.SetBuffer("VariantSettings", variantTable);
@@ -64,13 +64,13 @@ namespace Arterra.Engine.Rendering
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
             if (settings.Reg.Count == 0) return;
-            int kernel = shellCompute.FindKernel("Main");
+            int kernel = ComputeBindings.FindKernel(shellCompute, "Main");
             ComputeBuffer vertSource = memoryHandle.GetBlockBuffer(vertAddress);
             ComputeBuffer triSource = memoryHandle.GetBlockBuffer(triAddress);
             GraphicsBuffer addresses = memoryHandle.Address;
             float invScale = 1.0f / (1 << parentDepth);
 
-            ComputeBuffer args = gpuContext.Args.PrefixCountToArgs(shellCompute, gpuContext.Work.Scratch, baseGeoCount);
+            ComputeBuffer args = gpuContext.Args.PrefixCountToArgs(shellCompute, gpuContext.Work.Scratch, baseGeoCount, kernel: kernel);
 
             gpuContext.SetBuffer(shellCompute, kernel, ShaderIDProps.SourceVertices, vertSource);
             gpuContext.SetBuffer(shellCompute, kernel, ShaderIDProps.SourceTriangles, triSource);

@@ -89,7 +89,7 @@ namespace Arterra.Editor {
             GraphicsResourceContext gpuContext = GraphicsGeneration;
             //Construct Vertices
             gpuContext.Work.ClearRange(this.GeoBuffer, 5, offsets.bufferStart);
-            int kernel = ModelConstructor.FindKernel("March");
+            int kernel = ComputeBindings.FindKernel(ModelConstructor, "March");
 
             uint3 threadsPerAxis;
             ModelConstructor.GetKernelThreadGroupSizes(kernel, out threadsPerAxis.x, out threadsPerAxis.y, out threadsPerAxis.z);
@@ -107,8 +107,8 @@ namespace Arterra.Editor {
 
         void LinkTriangles(int start, int counter) {
             GraphicsResourceContext gpuContext = GraphicsGeneration;
-            int kernel = IndexLinker.FindKernel("CSMain");
-            ComputeBuffer args = gpuContext.Args.CountToArgs(IndexLinker, this.GeoBuffer, counter);
+            int kernel = ComputeBindings.FindKernel(IndexLinker, "CSMain");
+            ComputeBuffer args = gpuContext.Args.CountToArgs(IndexLinker, this.GeoBuffer, counter, kernel);
             gpuContext.SetInt(IndexLinker, "bCOUNT_Tri", counter);
             gpuContext.SetInt(IndexLinker, "bSTART_Tri", start);
             gpuContext.DispatchIndirect(IndexLinker, kernel, args);
@@ -154,13 +154,11 @@ namespace Arterra.Editor {
             int metadataStart = ((int)(GridSize.x * GridSize.y * GridSize.z) + 1) / 2;
             modelRenderer = new CustomModelRenderer(gpuContext, offsets, this.MapBuffer, 0, metadataStart, compactVertices: true, isoLevel: IsoLevel);
 
-            int kernel = ModelConstructor.FindKernel("March");
+            int kernel = ComputeBindings.FindKernel(ModelConstructor, "March");
             gpuContext.SetInt(ModelConstructor, "numMaterials", Config.CURRENT.Generation.Materials.value.MaterialDictionary.Count());
             gpuContext.SetBuffer(ModelConstructor, kernel, "MapInfo", this.MapBuffer);
-            gpuContext.SetBuffer(ModelConstructor, kernel, "vertexes", this.GeoBuffer);
-            gpuContext.SetBuffer(ModelConstructor, kernel, "triangles", this.GeoBuffer);
-            gpuContext.SetBuffer(ModelConstructor, kernel, "triangleDict", this.GeoBuffer);
-            gpuContext.SetBuffer(ModelConstructor, kernel, "counter", this.GeoBuffer);
+            ComputeBindings.BindShared(gpuContext, ModelConstructor, kernel, this.GeoBuffer,
+                "vertexes", "triangles", "triangleDict", "counter");
 
             gpuContext.SetInts(ModelConstructor, "counterInd", new int[] { offsets.vertexCounter, offsets.baseTriCounter, offsets.waterTriCounter });
             gpuContext.SetInts(ModelConstructor, "GridSize", new int[] { (int)GridSize.x, (int)GridSize.y, (int)GridSize.z });
@@ -171,10 +169,9 @@ namespace Arterra.Editor {
             gpuContext.SetInt(ModelConstructor, "bSTART_waterT", offsets.waterTriStart);
             gpuContext.SetFloat(ModelConstructor, "IsoLevel", IsoLevel);
 
-            kernel = IndexLinker.FindKernel("CSMain");
-            gpuContext.SetBuffer(IndexLinker, kernel, "triDict", this.GeoBuffer);
-            gpuContext.SetBuffer(IndexLinker, kernel, "counter", this.GeoBuffer);
-            gpuContext.SetBuffer(IndexLinker, kernel, "BaseTriangles", this.GeoBuffer);
+            kernel = ComputeBindings.FindKernel(IndexLinker, "CSMain");
+            ComputeBindings.BindShared(gpuContext, IndexLinker, kernel, this.GeoBuffer,
+                "triDict", "counter", "BaseTriangles");
             gpuContext.SetInt(IndexLinker, "bSTART_Dict", offsets.dictStart);
         }
     }

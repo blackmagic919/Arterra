@@ -24,6 +24,10 @@ namespace Arterra.Engine.Terrain.Readback {
 
             kernel = GenPointRealloc.FindKernel("CopyToNewAlloc");
             GraphicsGeneration.SetBuffer(GenPointRealloc, kernel, "_AddressDict", GraphicsGeneration.Memory.Address);
+            if (!ComputeBindings.SupportsDynamicTypedBindings) {
+                kernel = GenPointRealloc.FindKernel("CopyToNewAllocInPlace");
+                GraphicsGeneration.SetBuffer(GenPointRealloc, kernel, "_AddressDict", GraphicsGeneration.Memory.Address);
+            }
         }
 
         public AsyncGenInfoReadback(
@@ -65,10 +69,15 @@ namespace Arterra.Engine.Terrain.Readback {
             int nAllocation = (int)gpuContext.Memory.AllocateMemory(countBuffer, GenPoint.size, tempCounter);
             ComputeBuffer bufferNew = gpuContext.Memory.GetBlockBuffer(nAllocation);
 
-            kernel = GenPointRealloc.FindKernel("CopyToNewAlloc");
+            bool sharedHeap = !ComputeBindings.SupportsDynamicTypedBindings && ReferenceEquals(bufferOld, bufferNew);
+            kernel = GenPointRealloc.FindKernel(sharedHeap ? "CopyToNewAllocInPlace" : "CopyToNewAlloc");
             gpuContext.SetBuffer(GenPointRealloc, kernel, ShaderIDProps.Counters, countBuffer);
-            gpuContext.SetBuffer(GenPointRealloc, kernel, ShaderIDProps.SourceMemory, bufferOld);
-            gpuContext.SetBuffer(GenPointRealloc, kernel, ShaderIDProps.DestMemory, bufferNew);
+            if (sharedHeap) {
+                gpuContext.SetBuffer(GenPointRealloc, kernel, "SharedHeap", bufferOld);
+            } else {
+                gpuContext.SetBuffer(GenPointRealloc, kernel, ShaderIDProps.SourceMemory, bufferOld);
+                gpuContext.SetBuffer(GenPointRealloc, kernel, ShaderIDProps.DestMemory, bufferNew);
+            }
             gpuContext.SetInt(GenPointRealloc, ShaderIDProps.NewAddressIndex, nAllocation);
             ComputeBuffer args = gpuContext.Args.CountToArgs(GenPointRealloc, countBuffer, countOffset: tempCounter, kernel: kernel);
             gpuContext.DispatchIndirect(GenPointRealloc, kernel, args);

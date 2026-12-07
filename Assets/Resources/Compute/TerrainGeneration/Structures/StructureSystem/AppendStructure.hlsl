@@ -7,6 +7,9 @@
 StructuredBuffer<settings> _StructureSettings;
 #endif 
 
+void InterlockedAddCountersWithOriginal(uint index, int value, out int original);
+void StoreGenStructures(uint index, intermediateStructureData value);
+
 inline uint PackStctMeta(uint index, uint rotMeta) {
     settings set = _StructureSettings[index];
     return rotMeta
@@ -19,18 +22,16 @@ inline void UnpackStctMeta(uint meta, out uint index, out uint rotMeta) {
     rotMeta = meta & 0x3Fu;
 }
 
-RWStructuredBuffer<int> counters;
-RWStructuredBuffer<intermediateStructureData> genStructures;
 uint bCOUNT_struct;
 uint bSTART_struct;
 
 void AppendStructureWithInfo(structureData st, uint2 info) {
     int appendInd;
-    InterlockedAdd(counters[bCOUNT_struct], 1, appendInd);
+    InterlockedAddCountersWithOriginal(bCOUNT_struct, 1, appendInd);
     intermediateStructureData entry;
     entry.structure = st;
     entry.info = info;
-    genStructures[bSTART_struct + appendInd] = entry;
+    StoreGenStructures(bSTART_struct + appendInd, entry);
 }
 
 void AppendStructure(structureData st) {

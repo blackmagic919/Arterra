@@ -95,11 +95,10 @@ namespace Arterra.Editor {
         void ConstructGridGeometry() {
             GraphicsResourceContext gpuContext = GraphicsGeneration;
             gpuContext.Work.ClearRange(GeoBuffer, 1, offsets.bufferStart);
-            int kernel = GridConstructor.FindKernel("CSMain");
+            int kernel = ComputeBindings.FindKernel(GridConstructor, "CSMain");
 
-            gpuContext.SetBuffer(GridConstructor, kernel, "counter", GeoBuffer);
-            gpuContext.SetBuffer(GridConstructor, kernel, "VertexBuffer", GeoBuffer);
-            gpuContext.SetBuffer(GridConstructor, kernel, "IndexBuffer", GeoBuffer);
+            ComputeBindings.BindShared(gpuContext, GridConstructor, kernel, GeoBuffer,
+                "counter", "VertexBuffer", "IndexBuffer");
             gpuContext.SetInt(GridConstructor, "bCOUNTER_index", offsets.indexCounter);
             gpuContext.SetInt(GridConstructor, "bSTART_index", offsets.indexStart);
             gpuContext.SetInt(GridConstructor, "bSTART_vertex", offsets.vertexStart);

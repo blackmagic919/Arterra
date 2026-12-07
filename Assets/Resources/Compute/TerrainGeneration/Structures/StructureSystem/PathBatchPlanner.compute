@@ -1,6 +1,16 @@
 #pragma kernel CountPathSizes
 #pragma kernel FinalizePathPlanner
 #pragma kernel ClearVisitedPathIds
+#pragma kernel CountPathSizesTyped DTYPE_BINDINGS
+#pragma kernel FinalizePathPlannerTyped DTYPE_BINDINGS
+#pragma kernel ClearVisitedPathIdsTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define CountPathSizes CountPathSizesTyped
+#define FinalizePathPlanner FinalizePathPlannerTyped
+#define ClearVisitedPathIds ClearVisitedPathIdsTyped
+#endif
+
 
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/StructurePathTypes.hlsl"
@@ -23,14 +33,7 @@ uint maxVisitedNodesPerBatch;
 uint maxPathsPerBatch;
 uint clearNodeCount;
 
-StructuredBuffer<pathEnds> endPoints;
-RWStructuredBuffer<int> counters;
-RWStructuredBuffer<uint3> pathPrefix;
-RWStructuredBuffer<uint2> batchPrefix;
-RWStructuredBuffer<uint2> batchRanges;
-RWStructuredBuffer<int> batchPathList;
-RWStructuredBuffer<uint2> pathMeet;
-RWStructuredBuffer<PathNode> batchVisit;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/PathBatchPlanner.hlsl"
 
 uint BatchRangeBase(uint batch) {
     return bSTART_batchRanges + batch;
@@ -38,7 +41,7 @@ uint BatchRangeBase(uint batch) {
 
 void WriteBatchRange(uint batch, uint2 range) {
     uint baseIndex = BatchRangeBase(batch);
-    batchRanges[baseIndex] = range;
+    StoreBatchRanges(baseIndex, range);
 }
 
 bool IsNoEnds(pathEnds value) {
@@ -85,21 +88,21 @@ uint ComputePathVisitedSize(pathEnds endpoints) {
 [numthreads(CLEAR_THREADS, 1, 1)]
 void CountPathSizes(uint3 id : SV_DispatchThreadID)
 {
-    uint pathCount = (uint)max(counters[bCOUNT_paths], 0);
+    uint pathCount = (uint)max(LoadCounters(bCOUNT_paths), 0);
     uint pathId = id.x;
     if (pathId >= pathCount)
         return;
 
-    pathMeet[bSTART_pathMeet + pathId] = uint2(INVALID_PATH, INVALID_VISITED);
-    pathEnds endpoints = endPoints[bSTART_endpts + pathId];
+    StorePathMeet(bSTART_pathMeet + pathId, uint2(INVALID_PATH, INVALID_VISITED));
+    pathEnds endpoints = LoadEndPoints(bSTART_endpts + pathId);
     uint requiredSize = ComputePathVisitedSize(endpoints);
     if (requiredSize == 0u || requiredSize > maxVisitedNodesPerBatch) {
-        pathPrefix[bSTART_pathPrefix + pathId] = uint3(INVALID_BATCH, 0u, 0u);
+        StorePathPrefix(bSTART_pathPrefix + pathId, uint3(INVALID_BATCH, 0u, 0u));
         return;
     }
 
     // Temporarily store only required size; later passes assign compact index and batch.
-    pathPrefix[bSTART_pathPrefix + pathId] = uint3(0u, 0u, requiredSize);
+    StorePathPrefix(bSTART_pathPrefix + pathId, uint3(0u, 0u, requiredSize));
 }
 
 [numthreads(1, 1, 1)]
@@ -108,7 +111,7 @@ void FinalizePathPlanner(uint3 id : SV_DispatchThreadID)
     if (id.x != 0u)
         return;
 
-    uint pathCount = (uint)max(counters[bCOUNT_paths], 0);
+    uint pathCount = (uint)max(LoadCounters(bCOUNT_paths), 0);
     uint maxBatchIndex = maxBatchCount - 1u;
 
     uint batchIndex = 0u;
@@ -118,13 +121,13 @@ void FinalizePathPlanner(uint3 id : SV_DispatchThreadID)
     uint cumulativeSize = 0u;
 
     for (uint pathId = 0u; pathId < pathCount; pathId++) {
-        uint3 data = pathPrefix[bSTART_pathPrefix + pathId];
+        uint3 data = LoadPathPrefix(bSTART_pathPrefix + pathId);
         uint requiredSize = data.z;
         if (requiredSize == 0u) continue;
 
         if ((batchPathCount > 0u && (batchSize + requiredSize > maxVisitedNodesPerBatch)) || (batchPathCount >= maxPathsPerBatch)) {
             if (batchIndex <= maxBatchIndex) 
-                batchPrefix[bSTART_batchPrefix + batchIndex] = uint2(cumulativePathCount, cumulativeSize);
+                StoreBatchPrefix(bSTART_batchPrefix + batchIndex, uint2(cumulativePathCount, cumulativeSize));
             batchIndex++;
             batchPathCount = 0u;
             batchSize = 0u;
@@ -133,8 +136,8 @@ void FinalizePathPlanner(uint3 id : SV_DispatchThreadID)
         uint compactIndex = cumulativePathCount;
         uint localOffset = batchSize;
         uint reservedBatch = min(batchIndex, maxBatchIndex);
-        batchPathList[bSTART_batchPathList + compactIndex] = (int)pathId;
-        pathPrefix[bSTART_pathPrefix + pathId] = uint3(reservedBatch, localOffset, requiredSize);
+        StoreBatchPathList(bSTART_batchPathList + compactIndex, (int)pathId);
+        StorePathPrefix(bSTART_pathPrefix + pathId, uint3(reservedBatch, localOffset, requiredSize));
 
         cumulativePathCount++;
         cumulativeSize += requiredSize;
@@ -145,15 +148,15 @@ void FinalizePathPlanner(uint3 id : SV_DispatchThreadID)
     uint tailPathCount = cumulativePathCount;
     uint tailSize = cumulativeSize;
     if (cumulativePathCount > 0u && batchIndex <= maxBatchIndex)
-        batchPrefix[bSTART_batchPrefix + batchIndex] = uint2(tailPathCount, tailSize);
+        StoreBatchPrefix(bSTART_batchPrefix + batchIndex, uint2(tailPathCount, tailSize));
 
     uint fillStart = cumulativePathCount > 0u ? min(batchIndex + 1u, maxBatchCount) : 0u;
     for (uint i = fillStart; i < maxBatchCount; i++)
-        batchPrefix[bSTART_batchPrefix + i] = uint2(tailPathCount, tailSize);
+        StoreBatchPrefix(bSTART_batchPrefix + i, uint2(tailPathCount, tailSize));
 
     uint prevCount = 0u;
     for (uint batch = 0u; batch < maxBatchCount; batch++) {
-        uint currentCount = batchPrefix[bSTART_batchPrefix + batch].x;
+        uint currentCount = LoadBatchPrefix(bSTART_batchPrefix + batch).x;
         uint batchCount = currentCount - prevCount;
         WriteBatchRange(batch, uint2(prevCount, batchCount));
         prevCount = currentCount;
@@ -169,5 +172,5 @@ void ClearVisitedPathIds(uint3 id : SV_DispatchThreadID)
     PathNode node;
     node.id = -1;
     node.visited = INVALID_VISITED;
-    batchVisit[bSTART_visited + id.x] = node;
+    StoreBatchVisit(bSTART_visited + id.x, node);
 }

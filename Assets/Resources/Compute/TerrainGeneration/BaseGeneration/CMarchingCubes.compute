@@ -1,20 +1,22 @@
 #pragma kernel March
+#pragma kernel MarchTyped DTYPE_BINDINGS
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MarchingTables.hlsl"
-#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CMapDataSampler.hlsl"
-
 struct vertex{
     float3 tri;
     float3 norm;
-    int2 material; //x = base, y = water
-};
-
-struct MarchCube{
-    Corner corners[8];
+    int2 material;
 };
 
 struct pInfo{
     uint axis[3];
+};
+
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/BaseGeneration/CMarchingCubes.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CMapDataSampler.hlsl"
+
+struct MarchCube{
+    Corner corners[8];
 };
 
 
@@ -58,13 +60,7 @@ const static int numThreads = 8;
 */
 
 //Output
-RWStructuredBuffer<uint> counter;
 uint3 counterInd; //x -> vertex, y -> baseTri, z -> waterTri
-
-RWStructuredBuffer<vertex> vertexes;
-
-RWStructuredBuffer<pInfo> triangles;
-RWStructuredBuffer<uint> triangleDict;
 uint bSTART_dict;
 uint bSTART_verts;
 uint bSTART_baseT;
@@ -114,12 +110,11 @@ void AddVertices(int3 coord, int caseIndex, uint state, in MarchCube cube){
         newVert.material = uint2(cube.corners[pInd.x].material, cube.corners[pInd.y].material);
 
         //Append Vertex
-        int appendInd = 0;
-        InterlockedAdd(counter[counterInd.x], 1, appendInd);
-        vertexes[bSTART_verts + appendInd] = newVert;
+        uint appendInd = AppendMeshElement(counterInd.x);
+        StoreMeshVertex(bSTART_verts + appendInd, newVert);
 
         //Set To Dictionary
-        triangleDict[3 * indexFromCoord(coord) + pInd.z + bSTART_dict] = appendInd;
+        StoreMeshDictionary(3 * indexFromCoord(coord) + pInd.z + bSTART_dict, appendInd);
     }
 }
 
@@ -135,15 +130,18 @@ void AddTriangulation(int caseIndex, int3 coord, int2 info){
         }
 
         //Append Base Triangle
-        int appendInd = 0;
-        InterlockedAdd(counter[info.y], 1, appendInd);
-        triangles[info.x + appendInd] = baseTri;
+        uint appendInd = AppendMeshElement(info.y);
+        StoreMeshTriangle(info.x + appendInd, baseTri);
     }
 }
 
 
 [numthreads(numThreads,numThreads,numThreads)]
-void March (uint3 id : SV_DispatchThreadID)
+#if defined(DTYPE_BINDINGS)
+void MarchTyped(uint3 id : SV_DispatchThreadID)
+#else
+void March(uint3 id : SV_DispatchThreadID)
+#endif
 {
     if (any(id >= numPointsPerAxis))
         return;

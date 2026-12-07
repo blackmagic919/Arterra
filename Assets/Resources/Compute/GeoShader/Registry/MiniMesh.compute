@@ -1,4 +1,10 @@
 #pragma kernel Main
+#pragma kernel MainTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define Main MainTyped
+#endif
+
 
 #include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -44,8 +50,7 @@ uint triAddress;
 int levelsPerVariant;
 int variantCount;
 
-RWStructuredBuffer<uint> Counters;
-RWStructuredBuffer<DrawTriangle> DrawTriangles;
+#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/Registry/MiniMesh.hlsl"
 
 int bSTART_base;
 int bCOUNT_base;
@@ -123,8 +128,8 @@ void AppendTri(float3 origin, float3 xAxis, float3 yAxis, float3 zAxis, float si
     tri.BaseSCInd = baseSC;
 
     uint appendInd = 0;
-    InterlockedAdd(Counters[bCOUNT_oGeo], 1, appendInd);
-    DrawTriangles[bSTART_oGeo + appendInd] = tri;
+    InterlockedAddCountersWithOriginal(bCOUNT_oGeo, 1, appendInd);
+    StoreDrawTriangles(bSTART_oGeo + appendInd, tri);
 }
 
 uint SelectOptionIndex(int2 range, float roll)
@@ -166,14 +171,14 @@ uint SpawnCount(float frequency, float areaWS, float3 centerSeed)
 [numthreads(numThreads, 1, 1)]
 void Main(uint3 id : SV_DispatchThreadID)
 {
-    uint startIndex = Counters[bCOUNT_base];
-    uint numSourceTriangles = Counters[bCOUNT_base + 1] - startIndex;
+    uint startIndex = LoadCounters(bCOUNT_base);
+    uint numSourceTriangles = LoadCounters(bCOUNT_base + 1) - startIndex;
     if (id.x >= numSourceTriangles)
     {
         return;
     }
 
-    uint triIndex = Counters[bSTART_base + startIndex + id.x];
+    uint triIndex = LoadCounters(bSTART_base + startIndex + id.x);
     uint3 sourceTri = SourceTriangles[_AddressDict[triAddress].y + triIndex];
 
     SourceVertex inputs[3];

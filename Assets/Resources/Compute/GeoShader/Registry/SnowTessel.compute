@@ -1,5 +1,11 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel Main
+#pragma kernel MainTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define Main MainTyped
+#endif
+
 #include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
 
 const static int numThreads = 256;
@@ -34,8 +40,7 @@ StructuredBuffer<uint2> _AddressDict;
 uint vertAddress;
 uint triAddress;
 
-RWStructuredBuffer<uint> Counters;
-RWStructuredBuffer<PackedTriangle> DrawTriangles;
+#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/Registry/SnowTessel.hlsl"
 int bSTART_base;
 int bCOUNT_base;
 int bSTART_oGeo;
@@ -87,8 +92,8 @@ void AppendTri(DrawTriangle tri, uint mat, uint baseSC){
     } packedTri.BaseSCInd = baseSC;
 
     uint appendInd = 0;
-    InterlockedAdd(Counters[bCOUNT_oGeo], 1, appendInd);
-    DrawTriangles[bSTART_oGeo + appendInd] = packedTri;
+    InterlockedAddCountersWithOriginal(bCOUNT_oGeo, 1, appendInd);
+    StoreDrawTriangles(bSTART_oGeo + appendInd, packedTri);
 }
 
 
@@ -136,11 +141,11 @@ void TesselateTri(DrawTriangle base, uint mat, uint baseSC){
 [numthreads(numThreads,1,1)]
 void Main (uint3 id : SV_DispatchThreadID)
 {
-    uint startIndex = Counters[bCOUNT_base];
-    uint numSourceTriangles = Counters[bCOUNT_base+1] - startIndex;
+    uint startIndex = LoadCounters(bCOUNT_base);
+    uint numSourceTriangles = LoadCounters(bCOUNT_base+1) - startIndex;
     if(id.x >= numSourceTriangles) return;//
 
-    uint triIndex = Counters[bSTART_base + startIndex + id.x];
+    uint triIndex = LoadCounters(bSTART_base + startIndex + id.x);
     uint3 sourceTri = SourceTriangles[_AddressDict[triAddress].y + triIndex];
     
     SourceVertex inputs[3];

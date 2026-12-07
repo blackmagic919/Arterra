@@ -2,6 +2,14 @@
 #include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
 #pragma kernel FilterShader
 #pragma kernel FilterSubChunks
+#pragma kernel FilterShaderTyped DTYPE_BINDINGS
+#pragma kernel FilterSubChunksTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define FilterShader FilterShaderTyped
+#define FilterSubChunks FilterSubChunksTyped
+#endif
+
 const static int numThreads = 256;
 
 struct pInfo{
@@ -14,25 +22,22 @@ StructuredBuffer<uint2> _AddressDict;
 uint vertAddress;
 uint triAddress;
 
-StructuredBuffer<uint> counter;
-StructuredBuffer<uint> triangleIndexOffset;
-StructuredBuffer<uint> shaderPrefix;
+#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/FilterShaderGeometry.hlsl"
 uint bSTART_scount;
 uint bSTART_tri;
 uint bCOUNT_base;
 uint bCOUNT_offset;
 
-RWStructuredBuffer<uint> filteredIndicies;
 uint bSTART_sort;
 
 [numthreads(numThreads,1,1)]
 void FilterShader (uint3 id : SV_DispatchThreadID)
 {
-    if(id.x >= counter[bCOUNT_base])
+    if(id.x >= LoadCounter(bCOUNT_base))
         return;
 
     uint shaderIndex = asuint(-1); 
-    uint start = counter[bCOUNT_offset];
+    uint start = LoadCounter(bCOUNT_offset);
     pInfo vIndex = Triangles[_AddressDict[triAddress].y + start + id.x];
     [unroll] for(uint i = 0; i < 3; i++) {
         int material = Vertices[_AddressDict[vertAddress].y + vIndex.axis[i]].material.x; // Only consider solid material
@@ -42,22 +47,21 @@ void FilterShader (uint3 id : SV_DispatchThreadID)
     }
 
     if(shaderIndex == asuint(-1)) return;
-    uint shaderOffset = shaderPrefix[bSTART_scount + shaderIndex];
-    uint triangleOffset = triangleIndexOffset[bSTART_tri + id.x];
+    uint shaderOffset = LoadShaderPrefix(bSTART_scount + shaderIndex);
+    uint triangleOffset = LoadTriangleIndexOffset(bSTART_tri + id.x);
     uint offset = shaderOffset + triangleOffset; 
 
     //Now it's all sorted!!
-    filteredIndicies[bSTART_sort + offset] = start + id.x;
+    StoreFilteredIndicies(bSTART_sort + offset, start + id.x);
 }
 
 StructuredBuffer<uint> SubChunkPrefix;
-RWStructuredBuffer<pInfo> filteredGeometry;
 uint bSTART_sChunkP;
 
 [numthreads(numThreads,1,1)]
 void FilterSubChunks(uint3 id : SV_DispatchThreadID)
 {
-    if(id.x >= counter[bCOUNT_base])
+    if(id.x >= LoadCounter(bCOUNT_base))
         return;
 
     pInfo sourceTri = Triangles[_AddressDict[triAddress].y + id.x];
@@ -68,8 +72,8 @@ void FilterSubChunks(uint3 id : SV_DispatchThreadID)
     int baseSC = GetBaseSubChunk(inputs);
 
     uint scOffset = SubChunkPrefix[bSTART_sChunkP + baseSC];
-    uint triangleOffset = triangleIndexOffset[bSTART_tri + id.x];
+    uint triangleOffset = LoadTriangleIndexOffset(bSTART_tri + id.x);
     uint offset = scOffset + triangleOffset; 
 
-    filteredGeometry[bSTART_sort + offset] = sourceTri;
+    StoreFilteredGeometry(bSTART_sort + offset, sourceTri);
 }

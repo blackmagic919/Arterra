@@ -918,8 +918,11 @@ namespace Arterra.Editor {
         void GetDataFromMesh(Mesh mesh) {
             GraphicsResourceContext gpuContext = GraphicsGeneration;
             ComputeShader SDFConstructor = Resources.Load<ComputeShader>("Compute/CGeometry/Deconstructor/MeshDeconstructor");
-            ComputeBuffer vertexBuffer = new ComputeBuffer(mesh.vertexCount, sizeof(float) * 3);
-            ComputeBuffer indexBuffer = new ComputeBuffer(mesh.triangles.Length, sizeof(uint));
+            int numPoints = (int)(GridSize.x * GridSize.y * GridSize.z);
+            using var vertexBuffer = new ComputeBuffer(mesh.vertexCount, sizeof(float) * 3);
+            using var indexBuffer = new ComputeBuffer(mesh.triangles.Length, sizeof(uint));
+            using var distances = new ComputeBuffer(numPoints, sizeof(float));
+            using var mapOutput = new ComputeBuffer(numPoints, sizeof(uint));
             gpuContext.SetBufferData(vertexBuffer, mesh.vertices); gpuContext.SetBufferData(indexBuffer, mesh.triangles);
 
             float3 max = new float3(float.MinValue, float.MinValue, float.MinValue);
@@ -937,7 +940,7 @@ namespace Arterra.Editor {
             gpuContext.SetInt(SDFConstructor, "numInds", (int)mesh.GetIndexCount(0)); //Assume one submesh
             gpuContext.SetFloats(SDFConstructor, "offset", SDFoffset.x, SDFoffset.y, SDFoffset.z);
 
-            gpuContext.SetBuffer(SDFConstructor, kernel, "Distance", gpuContext.Work.Transfer);
+            gpuContext.SetBuffer(SDFConstructor, kernel, "Distance", distances);
             gpuContext.SetInts(SDFConstructor, "GridSize", new int[] { (int)GridSize.x, (int)GridSize.y, (int)GridSize.z });
 
             uint3 threadsPerAxis;
@@ -948,21 +951,17 @@ namespace Arterra.Editor {
                 (uint)Mathf.CeilToInt((float)GridSize.z / threadsPerAxis.z)
             );
             gpuContext.Dispatch(SDFConstructor, kernel, (int)threadsPerAxis.x, (int)threadsPerAxis.y, (int)threadsPerAxis.z);
-            vertexBuffer.Dispose();
-            indexBuffer.Dispose();
-
             kernel = SDFConstructor.FindKernel("GetMap");
-            gpuContext.SetBuffer(SDFConstructor, kernel, "Distance", gpuContext.Work.Transfer);
-            gpuContext.SetBuffer(SDFConstructor, kernel, "MapData", gpuContext.Work.Transfer);
+            gpuContext.SetBuffer(SDFConstructor, kernel, "Distance", distances);
+            gpuContext.SetBuffer(SDFConstructor, kernel, "MapData", mapOutput);
             gpuContext.SetFloat(SDFConstructor, "IsoLevel", IsoLevel);
 
-            int numPoints = (int)(GridSize.x * GridSize.y * GridSize.z);
             SDFConstructor.GetKernelThreadGroupSizes(kernel, out threadsPerAxis.x, out _, out _);
             threadsPerAxis.x = (uint)Mathf.CeilToInt((float)numPoints / threadsPerAxis.x);
             gpuContext.Dispatch(SDFConstructor, kernel, (int)threadsPerAxis.x, 1, 1);
 
             StructureData.PointInfo[] newMap = currentState.MapData.ToArray();
-            gpuContext.Work.Transfer.GetData(newMap);
+            mapOutput.GetData(newMap);
             currentState.MapData = newMap.ToList();
         }
 

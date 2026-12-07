@@ -2,6 +2,16 @@
 #pragma kernel Transcribe
 #pragma kernel BatchTranscribe
 #pragma kernel TranscribeSortedBase
+#pragma kernel TranscribeTyped DTYPE_BINDINGS
+#pragma kernel BatchTranscribeTyped DTYPE_BINDINGS
+#pragma kernel TranscribeSortedBaseTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define Transcribe TranscribeTyped
+#define BatchTranscribe BatchTranscribeTyped
+#define TranscribeSortedBase TranscribeSortedBaseTyped
+#endif
+
 
 const static uint numThreads = 256;
 
@@ -13,8 +23,12 @@ struct DrawTriangle{
     uint BaseSCInd;
 };
 
-StructuredBuffer<DrawTriangle> DrawTriangles;
-StructuredBuffer<uint> ShaderPrefixes;
+struct pInfo{
+    uint axis[3];
+};
+
+#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/TranscribeGeometry.hlsl"
+
 uint bSTART_oGeo;
 uint bCOUNT_oGeo;
 
@@ -28,48 +42,41 @@ void Transcribe (uint3 id : SV_DispatchThreadID)
     if(_AddressDict[addressIndex].x == 0) //Out of space
         return;
 
-    uint start = ShaderPrefixes[bCOUNT_oGeo];
-    uint length = ShaderPrefixes[bCOUNT_oGeo+1] - start;
+    uint start = LoadShaderPrefixes(bCOUNT_oGeo);
+    uint length = LoadShaderPrefixes(bCOUNT_oGeo+1) - start;
     if(id.x >= length)
         return;
 
     uint triAddress = _AddressDict[addressIndex].y + id.x;
-    _MemoryBuffer[triAddress] = DrawTriangles[bSTART_oGeo + start + id.x].tri;
+    _MemoryBuffer[triAddress] = LoadDrawTriangles(bSTART_oGeo + start + id.x).tri;
 }
 
-RWStructuredBuffer<uint> SubChunkInfo;
 uint bSTART_sChunkI;
 
 [numthreads(numThreads,1,1)]
 void BatchTranscribe (uint3 id : SV_DispatchThreadID)
 {
-    uint start = ShaderPrefixes[bCOUNT_oGeo];
-    uint length = ShaderPrefixes[bCOUNT_oGeo+1] - start;
+    uint start = LoadShaderPrefixes(bCOUNT_oGeo);
+    uint length = LoadShaderPrefixes(bCOUNT_oGeo+1) - start;
     if(id.x >= length)
         return;
     
     uint triAddress;
-    DrawTriangle tri = DrawTriangles[bSTART_oGeo + start + id.x];
+    DrawTriangle tri = LoadDrawTriangles(bSTART_oGeo + start + id.x);
     //Note if this starts as zero, it is safe and guaranteed to stay as zero
-    if(SubChunkInfo[bSTART_sChunkI + tri.BaseSCInd] == 0) return;
-    InterlockedAdd(SubChunkInfo[bSTART_sChunkI + tri.BaseSCInd], 1, triAddress);
+    if(LoadSubChunkInfo(bSTART_sChunkI + tri.BaseSCInd) == 0) return;
+    InterlockedAddSubChunkInfoWithOriginal(bSTART_sChunkI + tri.BaseSCInd, 1, triAddress);
     _MemoryBuffer[triAddress] = tri.tri;
 }
 
-struct pInfo{
-    uint axis[3];
-};
-
 RWStructuredBuffer<pInfo> _MemoryBufferBase;
-StructuredBuffer<pInfo> SortedTriangles;
-StructuredBuffer<uint> counter;
 uint bCOUNT_base;
 uint bSTART_sort;
 
 [numthreads(numThreads,1,1)]
 void TranscribeSortedBase (uint3 id : SV_DispatchThreadID) {
-    if(id.x >= counter[bCOUNT_base])
+    if(id.x >= LoadCounter(bCOUNT_base))
         return;
     uint triAddress = _AddressDict[addressIndex].y + id.x;
-    _MemoryBufferBase[triAddress] = SortedTriangles[bSTART_sort + id.x];
+    _MemoryBufferBase[triAddress] = LoadSortedTriangles(bSTART_sort + id.x);
 }

@@ -4,6 +4,27 @@
 #pragma kernel LoadCount
 #pragma kernel Prune
 #pragma kernel AddNeighbor
+#pragma kernel IdentifyTyped DTYPE_BINDINGS
+#pragma kernel PrepareAllocationTyped DTYPE_BINDINGS
+#pragma kernel InitializeCandidatesTyped DTYPE_BINDINGS
+#pragma kernel LoadCountTyped DTYPE_BINDINGS
+#pragma kernel PruneTyped DTYPE_BINDINGS
+#pragma kernel AddNeighborTyped DTYPE_BINDINGS
+#pragma kernel PruneSharedHeap SHARED_HEAP_BINDING
+#pragma kernel AddNeighborSharedHeap SHARED_HEAP_BINDING
+
+#if defined(DTYPE_BINDINGS)
+#define Identify IdentifyTyped
+#define PrepareAllocation PrepareAllocationTyped
+#define InitializeCandidates InitializeCandidatesTyped
+#define LoadCount LoadCountTyped
+#define Prune PruneTyped
+#define AddNeighbor AddNeighborTyped
+#elif defined(SHARED_HEAP_BINDING)
+#define Prune PruneSharedHeap
+#define AddNeighbor AddNeighborSharedHeap
+#endif
+
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -53,10 +74,8 @@ struct deferredEntity {
     uint pending;
     uint anyState;
 };
-RWStructuredBuffer<deferredEntity> Candidates;
 StructuredBuffer<uint2> CandidateAddresses;
 uint CandidateAddress;
-StructuredBuffer<uint> NeighborMap;
 uint NeighborMapStart;
 uint NeighborIndex;
 int3 NeighborOffset;
@@ -68,12 +87,10 @@ uint bCOUNTER_prune;
 uint bCOUNTER_allocation;
 int3 CCoord;
 
-RWStructuredBuffer<uint> counter;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Entities/EntityIdentifier.hlsl"
 
 
-StructuredBuffer<int> BiomeMap;
 uint bSTART_biome;
-RWStructuredBuffer<entityInfo> chunkEntities;
 uint bSTART_entities;
 uint bSTART_prune;
 
@@ -87,7 +104,7 @@ void Identify (uint3 id : SV_DispatchThreadID)
     int3 pointCoord = id + (CCoord - 0.5f) * numPointsPerAxis; 
     uint seedEntity = Random(pointCoord); 
     
-    uint biome = BiomeMap[indexFromCoord(id) + bSTART_biome];
+    uint biome = LoadBiomeMap(indexFromCoord(id) + bSTART_biome);
     uint entityStart = _BiomePrefCount[biome].EntityStart;
     uint entityEnd = _BiomePrefCount[biome+1].EntityStart;
 
@@ -100,8 +117,8 @@ void Identify (uint3 id : SV_DispatchThreadID)
             newOrigin.entityIndex = setting.entityIndex; 
 
             uint appendInd = 0;
-            InterlockedAdd(counter[bCOUNTER_entities], 1, appendInd);
-            chunkEntities[bSTART_entities + appendInd] = newOrigin;
+            InterlockedAddCounterWithOriginal(bCOUNTER_entities, 1, appendInd);
+            StoreChunkEntities(bSTART_entities + appendInd, newOrigin);
             return;
         }
         seedEntity = Random(seedEntity);
@@ -112,21 +129,21 @@ void Identify (uint3 id : SV_DispatchThreadID)
 // Entry zero stores the candidate count. Subsequent entries retain candidate state across passes.
 [numthreads(1,1,1)]
 void PrepareAllocation(uint3 id : SV_DispatchThreadID) {
-    counter[bCOUNTER_allocation] = counter[bCOUNTER_entities] + 1;
+    StoreCounter(bCOUNTER_allocation, LoadCounter(bCOUNTER_entities) + 1);
 }
 
 [numthreads(numThreadsFlat,1,1)]
 void InitializeCandidates(uint3 id : SV_DispatchThreadID) {
     uint address = CandidateAddresses[CandidateAddress].y;
-    uint count = counter[bCOUNTER_entities];
+    uint count = LoadCounter(bCOUNTER_entities);
     if (id.x == 0) {
         deferredEntity header = (deferredEntity)0;
         header.entity.position.x = count;
-        Candidates[address] = header;
+        StoreCandidate(address, header);
     }
     if (id.x >= count) return;
     deferredEntity candidate = (deferredEntity)0;
-    candidate.entity = chunkEntities[bSTART_entities + id.x];
+    candidate.entity = LoadChunkEntities(bSTART_entities + id.x);
     uint3 size = _EntityInfo[candidate.entity.entityIndex].boundSize;
     // Host validation rejects oversized profiles too. Empty profiles impose no conditions.
     if (all(size <= numPointsPerAxis)) {
@@ -139,13 +156,13 @@ void InitializeCandidates(uint3 id : SV_DispatchThreadID) {
             }
         }
     }
-    Candidates[address + id.x + 1] = candidate;
+    StoreCandidate(address + id.x + 1, candidate);
 }
 
 [numthreads(1,1,1)]
 void LoadCount(uint3 id : SV_DispatchThreadID) {
-    counter[bCOUNTER_entities] = Candidates[CandidateAddresses[CandidateAddress].y].entity.position.x;
-    counter[bCOUNTER_prune] = 0;
+    StoreCounter(bCOUNTER_entities, LoadCandidate(CandidateAddresses[CandidateAddress].y).entity.position.x);
+    StoreCounter(bCOUNTER_prune, 0);
 }
 
 bool InBounds(uint data, uint bounds) {
@@ -156,9 +173,9 @@ bool InBounds(uint data, uint bounds) {
 }
 
 void CheckRegion(uint index) {
-    if (index >= counter[bCOUNTER_entities]) return;
+    if (index >= LoadCounter(bCOUNTER_entities)) return;
     uint address = CandidateAddresses[CandidateAddress].y + index + 1;
-    deferredEntity candidate = Candidates[address];
+    deferredEntity candidate = LoadCandidate(address);
     uint bit = 1u << NeighborIndex;
     if ((candidate.pending & bit) == 0) return; // Rejected, consumed, or already checked.
 
@@ -172,10 +189,10 @@ void CheckRegion(uint index) {
         uint p = (x * profile.boundSize.y + y) * profile.boundSize.z + z;
         entityCheck check = _EntityProfile[profile.boundStart + p];
         int3 local = candidate.entity.position + int3(x,y,z) - NeighborOffset * (int)numPointsPerAxis;
-        bool valid = InBounds(NeighborMap[NeighborMapStart + indexFromCoord(local)], check.bounds);
+        bool valid = InBounds(LoadNeighborMap(NeighborMapStart + indexFromCoord(local)), check.bounds);
         if (!valid && (check.flags & 1u) != 0) {
             candidate.pending = 0;
-            Candidates[address] = candidate;
+            StoreCandidate(address, candidate);
             return;
         }
         if ((check.flags & 2u) != 0) {
@@ -184,15 +201,15 @@ void CheckRegion(uint index) {
         }
     }
     candidate.pending &= ~bit;
-    Candidates[address] = candidate; // Zero also marks final acceptance/rejection as consumed.
+    StoreCandidate(address, candidate); // Zero also marks final acceptance/rejection as consumed.
     if (candidate.pending != 0) return;
     if ((candidate.anyState & HAS_ANY) != 0 && (candidate.anyState & MATCHED_ANY) == 0) return;
 
     uint appendIndex;
-    InterlockedAdd(counter[bCOUNTER_prune], 1, appendIndex);
+    InterlockedAddCounterWithOriginal(bCOUNTER_prune, 1, appendIndex);
     entityInfo accepted = candidate.entity;
     accepted.position -= OutputOffset * (int)numPointsPerAxis;
-    chunkEntities[bSTART_prune + appendIndex] = accepted;
+    StoreChunkEntities(bSTART_prune + appendIndex, accepted);
 }
 
 [numthreads(numThreadsFlat,1,1)]

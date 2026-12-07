@@ -16,6 +16,7 @@ using static Arterra.Core.Storage.SharedResourceManager;
 
 public class RegionReconstructor{
     private static ComputeShader MarchRegion;
+    private static int marchRegionKernel;
     private static RegionOffsets bufferOffsets;
     private static Material EditTerrainMat;
     private static Material EditLiquidMat;
@@ -27,14 +28,13 @@ public class RegionReconstructor{
     public static void PresetData() {
         GraphicsResourceContext gpuContext = GraphicsRendering;
         MarchRegion = Resources.Load<ComputeShader>("Compute/CGeometry/RegionMarch/MarchingCubes");
+        marchRegionKernel = ComputeBindings.FindKernel(MarchRegion, "March");
         bufferOffsets = new RegionOffsets(Config.CURRENT.Quality.Terrain.value.mapChunkSize + 1, 0);
         Arterra.Engine.Terrain.Map.Creator.GeoGenOffsets wOffsets = Arterra.Engine.Terrain.Map.Creator.bufferOffsets;
-        gpuContext.SetBuffer(MarchRegion, 0, "MapData", gpuContext.Work.Transfer);
-        gpuContext.SetBuffer(MarchRegion, 0, "MapFlags", gpuContext.Work.Transfer);
-        gpuContext.SetBuffer(MarchRegion, 0, "vertexes", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(MarchRegion, 0, "triangles", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(MarchRegion, 0, "triangleDict", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(MarchRegion, 0, "counter", gpuContext.Work.Scratch);
+        gpuContext.SetBuffer(MarchRegion, marchRegionKernel, "MapData", gpuContext.Work.Transfer);
+        gpuContext.SetBuffer(MarchRegion, marchRegionKernel, "MapFlags", gpuContext.Work.Transfer);
+        ComputeBindings.BindShared(gpuContext, MarchRegion, marchRegionKernel, gpuContext.Work.Scratch,
+            "vertexes", "triangles", "triangleDict", "counter");
         gpuContext.SetInts(MarchRegion, "counterInd", new int[3]{wOffsets.vertexCounter, wOffsets.baseTriCounter, wOffsets.waterTriCounter});
         gpuContext.SetInt(MarchRegion, "meshSkipInc", 1); //we are only dealing with same size chunks in this model
 
@@ -108,7 +108,8 @@ public class RegionReconstructor{
 
         gpuContext.SetBufferData(gpuContext.Work.Transfer, map, 0, bufferOffsets.regionMapStart, map.Length);
         Arterra.Configuration.Quality.Terrain rSettings = Config.CURRENT.Quality.Terrain;
-        gpuContext.Work.ClearRange(gpuContext.Work.Transfer, Mathf.CeilToInt(map.Length / 4.0f), bufferOffsets.mapFlagStart);
+        uint[] flags = new uint[Mathf.CeilToInt(map.Length / 4.0f)];
+        gpuContext.SetBufferData(gpuContext.Work.Transfer, flags, 0, bufferOffsets.mapFlagStart, flags.Length);
         GenerateRegionMesh(cSize - 1, rSettings.IsoLevel);
         modelRenderer.GenerateRegion(gpuContext, cSize - 2, FlattenModelMetadata(metadata), cSize, new int3(1));
         meshHandler?.ReleaseAllGeometry();
@@ -201,9 +202,9 @@ public class RegionReconstructor{
         gpuContext.SetInts(MarchRegion, ShaderIDProps.NumCubesPerAxis, new int[] { regionSize.x, regionSize.y, regionSize.z });
         gpuContext.SetFloat(MarchRegion, ShaderIDProps.IsoLevel, IsoLevel);
 
-        MarchRegion.GetKernelThreadGroupSizes(0, out uint tGSx, out uint tGSy, out uint tGSz);
+        MarchRegion.GetKernelThreadGroupSizes(marchRegionKernel, out uint tGSx, out uint tGSy, out uint tGSz);
         int3 numThreadsPerAxis = (int3)math.ceil((float3)(regionSize+1) / new float3(tGSx, tGSy, tGSz));
-        gpuContext.Dispatch(MarchRegion, 0, numThreadsPerAxis.x, numThreadsPerAxis.y, numThreadsPerAxis.z);
+        gpuContext.Dispatch(MarchRegion, marchRegionKernel, numThreadsPerAxis.x, numThreadsPerAxis.y, numThreadsPerAxis.z);
     }
 
     public struct RegionOffsets : BufferOffsets {

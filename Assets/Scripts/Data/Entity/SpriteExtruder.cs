@@ -17,6 +17,7 @@ public static class SpriteExtruder{
     public static ComputeShader triangleTranscriber;
     public static ComputeShader vertexTranscriber;
     private static ExtruderOffsets offsets;
+    private static int marchKernel;
 
     private const int VERTEX_STRIDE_WORD = 3 + 2;
     private const int TRI_STRIDE_WORD = 3;
@@ -34,17 +35,21 @@ public static class SpriteExtruder{
 
         offsets = new ExtruderOffsets(maxSampleSize, 0, VERTEX_STRIDE_WORD, TRI_STRIDE_WORD);
 
-        int kernel = ImageExtruder.FindKernel("March");
-        gpuContext.SetBuffer(ImageExtruder, kernel, "counter", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(ImageExtruder, kernel, "triangles", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(ImageExtruder, kernel, "vertexes", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(ImageExtruder, kernel, "triangleDict", gpuContext.Work.Scratch);
+        marchKernel = ComputeBindings.FindKernel(ImageExtruder, "March");
+        if (ComputeBindings.SupportsDynamicTypedBindings) {
+            gpuContext.SetBuffer(ImageExtruder, marchKernel, "counter", gpuContext.Work.Scratch);
+            gpuContext.SetBuffer(ImageExtruder, marchKernel, "triangles", gpuContext.Work.Scratch);
+            gpuContext.SetBuffer(ImageExtruder, marchKernel, "vertexes", gpuContext.Work.Scratch);
+            gpuContext.SetBuffer(ImageExtruder, marchKernel, "triangleDict", gpuContext.Work.Scratch);
+        } else {
+            gpuContext.SetBuffer(ImageExtruder, marchKernel, "SpriteScratch", gpuContext.Work.Scratch);
+        }
         gpuContext.SetInts(ImageExtruder, "counterInd", new int[2]{offsets.vertexCounter, offsets.triangleCounter});
         gpuContext.SetInt(ImageExtruder, "bSTART_dict", offsets.dictStart);
         gpuContext.SetInt(ImageExtruder, "bSTART_verts", offsets.vertexStart);
         gpuContext.SetInt(ImageExtruder, "bSTART_tris", offsets.triangleStart);
 
-        kernel = triangleTranscriber.FindKernel("Transcribe");
+        int kernel = triangleTranscriber.FindKernel("Transcribe");
         gpuContext.SetBuffer(triangleTranscriber, kernel, "triDict", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(triangleTranscriber, kernel, "BaseTriangles", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(triangleTranscriber, kernel, "counter", gpuContext.Work.Scratch);
@@ -100,6 +105,10 @@ public static class SpriteExtruder{
         if (!GraphicsGeneration.Memory.GetDirectAllocation(address, VERTEX_STRIDE_WORD,
             out ComputeBuffer source, out _, out _, out int start, out int count))
             return;
+        if (count == 0) {
+            RBTask.OnRBRecieved();
+            return;
+        }
         RBTask.RBMesh.VertexBuffer = new NativeArray<SVert>(count, Allocator.Persistent);
         GraphicsGeneration.RequestAsyncReadbackIntoNativeArray(ref RBTask.RBMesh.VertexBuffer,
             source, size: 4 * count * VERTEX_STRIDE_WORD,
@@ -111,6 +120,10 @@ public static class SpriteExtruder{
         if (!GraphicsGeneration.Memory.GetDirectAllocation(address, TRI_STRIDE_WORD,
             out ComputeBuffer source, out _, out _, out int start, out int count))
             return;
+        if (count == 0) {
+            RBTask.OnRBRecieved();
+            return;
+        }
         RBTask.RBMesh.IndexBuffer[0] = new NativeArray<uint>(
             count * TRI_STRIDE_WORD, Allocator.Persistent);
         GraphicsGeneration.RequestAsyncReadbackIntoNativeArray(ref RBTask.RBMesh.IndexBuffer[0],
@@ -128,11 +141,10 @@ public static class SpriteExtruder{
 
         gpuContext.SetInt(ImageExtruder, "textureInd", settings.ImageIndex);
         uint2 threadGroupSize;
-        int kernel = ImageExtruder.FindKernel("March");
-        ImageExtruder.GetKernelThreadGroupSizes(kernel, out threadGroupSize.x, out threadGroupSize.y, out uint _);
+        ImageExtruder.GetKernelThreadGroupSizes(marchKernel, out threadGroupSize.x, out threadGroupSize.y, out uint _);
         threadGroupSize.x = (uint)Mathf.CeilToInt(settings.SampleSize.x / (float)threadGroupSize.x);
         threadGroupSize.y = (uint)Mathf.CeilToInt(settings.SampleSize.y / (float)threadGroupSize.y);
-        gpuContext.Dispatch(ImageExtruder, kernel, (int)threadGroupSize.x, (int)threadGroupSize.y, 1);
+        gpuContext.Dispatch(ImageExtruder, marchKernel, (int)threadGroupSize.x, (int)threadGroupSize.y, 1);
     }
 
     public static void TranscribeVertices(int address, int vertCounter){

@@ -31,29 +31,15 @@ struct matTerrain {
     uint geoShaderInd;
 };
 
-struct vertex {
-    float3 position;
-#ifndef COMPACT_MODEL_VERTICES
-    float3 normal;
-#endif
-    int2 material;
-};
-
 StructuredBuffer<modelVertex> _ModelVertices;
 StructuredBuffer<uint> _ModelIndices;
 StructuredBuffer<modelInfo> _ModelInfo;
 StructuredBuffer<submodelInfo> _SubmodelInfo;
 StructuredBuffer<matTerrain> _MatTerrainData;
 StructuredBuffer<uint2> Metadata;
-StructuredBuffer<uint> MapData;
 StructuredBuffer<uint> ModelFlags;
 uint useModelFlags;
 uint bSTART_modelFlags;
-RWStructuredBuffer<uint> modelDict;
-RWStructuredBuffer<uint2> chunkModels;
-RWStructuredBuffer<vertex> vertexes;
-RWStructuredBuffer<uint3> triangles;
-RWStructuredBuffer<uint> counter;
 
 uint metadataCount;
 uint bSTART_metadata;
@@ -78,7 +64,7 @@ void ScatterMetadata(uint3 id : SV_DispatchThreadID) {
 
     uint cell = Metadata[bSTART_metadata + id.x].x;
     if (cell >= modelGridSize.x * modelGridSize.y * modelGridSize.z) return;
-    modelDict[bSTART_modelDict + cell] = id.x;
+    StoreModelDict(bSTART_modelDict + cell, id.x);
 }
 
 [numthreads(numThreads, numThreads, numThreads)]
@@ -86,7 +72,7 @@ void CollectModels(uint3 id : SV_DispatchThreadID) {
     if (any(id >= modelGridSize)) return;
 
     uint mapIndex = indexFromCoordIrregular(id + modelMapOffset, modelMapSize.yz);
-    uint data = MapData[bSTART_map + mapIndex];
+    uint data = LoadMapData(bSTART_map + mapIndex);
     uint materialIndex = (data >> 16) & 0x7FFF;
     if (materialIndex >= numMaterials) return;
     uint modelIndex = _MatTerrainData[materialIndex].modelIndex;
@@ -96,7 +82,7 @@ void CollectModels(uint3 id : SV_DispatchThreadID) {
     uint cell = indexFromCoordIrregular(id, modelGridSize.yz);
     modelInfo collection = _ModelInfo[modelIndex];
     uint info = collection.defaultInfo;
-    uint candidate = modelDict[bSTART_modelDict + cell];
+    uint candidate = LoadModelDict(bSTART_modelDict + cell);
     // Only uploaded metadata participates in validation; the model append count is unrelated.
     if (candidate < metadataCount) {
         uint2 metadata = Metadata[bSTART_metadata + candidate];
@@ -106,8 +92,8 @@ void CollectModels(uint3 id : SV_DispatchThreadID) {
     if (((info >> 8) & 255) >= collection.modelsCount || (info & 255) >= orientationCount) return;
 
     uint appendIndex;
-    InterlockedAdd(counter[bCOUNT_models], 1, appendIndex);
-    chunkModels[bSTART_models + appendIndex] = uint2(cell, info);
+    InterlockedAddCounterWithOriginal(bCOUNT_models, 1, appendIndex);
+    StoreChunkModels(bSTART_models + appendIndex, uint2(cell, info));
 }
 
 float3 RotateFacing(float3 value, uint facing) {
@@ -124,13 +110,13 @@ float3 RotateFacing(float3 value, uint facing) {
 
 [numthreads(numThreadsFlat, 1, 1)]
 void EmitModels(uint3 id : SV_DispatchThreadID) {
-    if (id.x >= counter[bCOUNT_models]) return;
+    if (id.x >= LoadCounter(bCOUNT_models)) return;
 
-    uint2 instance = chunkModels[bSTART_models + id.x];
+    uint2 instance = LoadChunkModels(bSTART_models + id.x);
     uint3 cell = uint3(instance.x / (modelGridSize.y * modelGridSize.z),
         (instance.x / modelGridSize.z) % modelGridSize.y, instance.x % modelGridSize.z);
     uint mapIndex = indexFromCoordIrregular(cell + modelMapOffset, modelMapSize.yz);
-    uint data = MapData[bSTART_map + mapIndex];
+    uint data = LoadMapData(bSTART_map + mapIndex);
     uint materialIndex = (data >> 16) & 0x7FFF;
     if (materialIndex >= numMaterials) return;
     uint modelIndex = _MatTerrainData[materialIndex].modelIndex;
@@ -148,8 +134,8 @@ void EmitModels(uint3 id : SV_DispatchThreadID) {
         flags = (ModelFlags[bSTART_modelFlags + mapIndex / 4] >> ((mapIndex % 4) * 8)) & 255;
 
     uint firstVertex, firstTriangle;
-    InterlockedAdd(counter[counterInd.x], model.vertexCount, firstVertex);
-    InterlockedAdd(counter[counterInd.y], model.indexCount / 3, firstTriangle);
+    InterlockedAddCounterWithOriginal(counterInd.x, model.vertexCount, firstVertex);
+    InterlockedAddCounterWithOriginal(counterInd.y, model.indexCount / 3, firstTriangle);
 
     for (uint v = 0; v < model.vertexCount; v++) {
         modelVertex source = _ModelVertices[model.vertexStart + v];
@@ -159,12 +145,12 @@ void EmitModels(uint3 id : SV_DispatchThreadID) {
         output.normal = RotateFacing(source.normal, facing);
 #endif
         output.material = int2(asint(materialIndex | (flags << 24)), asint(source.color));
-        vertexes[bSTART_verts + firstVertex + v] = output;
+        StoreVertexes(bSTART_verts + firstVertex + v, output);
     }
 
     for (uint i = 0; i < model.indexCount / 3; i++) {
         uint index = model.indexStart + i * 3;
         uint3 tri = uint3(_ModelIndices[index], _ModelIndices[index + 1], _ModelIndices[index + 2]);
-        triangles[bSTART_modelT + firstTriangle + i] = firstVertex + tri;
+        StoreTriangles(bSTART_modelT + firstTriangle + i, firstVertex + tri);
     }
 }

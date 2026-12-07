@@ -1,15 +1,17 @@
 #pragma kernel SetSubChunkDetail
 #pragma kernel CollectSubChunkSizes
+#pragma kernel CollectSubChunkSizesTyped DTYPE_BINDINGS
 #pragma kernel SetSubChunkAddress
 #pragma kernel ConstructPrefixSizes
 #pragma kernel SetGlobalDetail
 
 StructuredBuffer<uint2> _AddressDict;
-RWStructuredBuffer<uint> SubChunkInfo;
 StructuredBuffer<int3> SubChunkRegions;
 uint bSTART_sChunkI;
 uint subChunkCountStart;
 uint numSubChunkRegions;
+
+#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/SubChunkInfo.hlsl"
 
 [numthreads(4, 1, 1)]
 void SetSubChunkDetail(uint3 id : SV_DispatchThreadID){
@@ -17,21 +19,24 @@ void SetSubChunkDetail(uint3 id : SV_DispatchThreadID){
     int3 info = SubChunkRegions[id.x];
 
     for(int i = info.x; i < info.y; i++){
-        SubChunkInfo[bSTART_sChunkI + i] = info.z; //detail level
+        StoreSubChunkInfo(bSTART_sChunkI + i, info.z); //detail level
     }
 }
 
 [numthreads(4, 1, 1)]
+#if defined(DTYPE_BINDINGS)
+void CollectSubChunkSizesTyped(uint3 id : SV_DispatchThreadID){
+#else
 void CollectSubChunkSizes(uint3 id : SV_DispatchThreadID){
+#endif
     if(id.x >= numSubChunkRegions) return;
     int3 info = SubChunkRegions[id.x];
     
     int size = 0;
     for(int i = info.x; i < info.y; i++){
-        size += SubChunkInfo[bSTART_sChunkI + i];
+        size += LoadSubChunkInfo(bSTART_sChunkI + i);
     }
-    // SubChunkCounts reads this Scratch region as int3 records, with the count in z.
-    SubChunkInfo[(subChunkCountStart + id.x) * 3 + 2] = size;
+    StoreSubChunkCount(subChunkCountStart + id.x, size);
 }
 
 [numthreads(4, 1, 1)]
@@ -42,9 +47,8 @@ void SetSubChunkAddress(uint3 id : SV_DispatchThreadID){
     uint size = 0;
 
     for(int i = info.x; i < info.y; i++){
-        uint sSize = SubChunkInfo[bSTART_sChunkI + i];
-        if(baseAddress.x == 0) SubChunkInfo[bSTART_sChunkI + i] = 0;
-        else SubChunkInfo[bSTART_sChunkI + i] = baseAddress.y + size;
+        uint sSize = LoadSubChunkInfo(bSTART_sChunkI + i);
+        StoreSubChunkInfo(bSTART_sChunkI + i, baseAddress.x == 0 ? 0 : baseAddress.y + size);
         size += sSize;
     }
 }
@@ -68,5 +72,5 @@ uint detailLevel;
 [numthreads(16, 1, 1)]
 void SetGlobalDetail(uint3 id : SV_DispatchThreadID){
     if(id.x >= numSubChunks) return;
-    SubChunkInfo[bSTART_sChunkI + id.x] = detailLevel;
+    StoreSubChunkInfo(bSTART_sChunkI + id.x, detailLevel);
 }

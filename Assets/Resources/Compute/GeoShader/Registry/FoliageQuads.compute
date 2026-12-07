@@ -1,5 +1,11 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel Main
+#pragma kernel MainTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define Main MainTyped
+#endif
+
 #include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
@@ -43,8 +49,7 @@ StructuredBuffer<uint2> _AddressDict;
 uint vertAddress;
 uint triAddress;
 
-RWStructuredBuffer<uint> Counters;
-RWStructuredBuffer<DrawTriangle> DrawTriangles;
+#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/Registry/FoliageQuads.hlsl"
 int bSTART_base;
 int bCOUNT_base;
 int bSTART_oGeo;
@@ -85,8 +90,8 @@ Quad GetQuad(float3 center, float3 right, float3 up, uint mat, uint baseSC){
 
 void AppendTri(DrawTriangle tri){
     int appendInd = 0;
-    InterlockedAdd(Counters[bCOUNT_oGeo], 1, appendInd);
-    DrawTriangles[bSTART_oGeo + appendInd] = tri;
+    InterlockedAddCountersWithOriginal(bCOUNT_oGeo, 1, appendInd);
+    StoreDrawTriangles(bSTART_oGeo + appendInd, tri);
 }
 
 void AppendQuad(Quad quad, float3 normalOS, uint mat, uint baseSC, inout uint2 chance){
@@ -137,12 +142,12 @@ float getArea(float3 a, float3 b, float3 c) {return 0.5 * length(cross(b - a, c 
 [numthreads(numThreads,1,1)]
 void Main (uint3 id : SV_DispatchThreadID)
 {
-    uint startIndex = Counters[bCOUNT_base];
-    uint numSourceTriangles = Counters[bCOUNT_base+1] - startIndex;
+    uint startIndex = LoadCounters(bCOUNT_base);
+    uint numSourceTriangles = LoadCounters(bCOUNT_base+1) - startIndex;
     if(id.x >= numSourceTriangles)
         return;
 
-    uint triIndex = Counters[bSTART_base + startIndex + id.x];
+    uint triIndex = LoadCounters(bSTART_base + startIndex + id.x);
     uint3 sourceTri = SourceTriangles[_AddressDict[triAddress].y + triIndex];
 
     SourceVertex inputs[3];

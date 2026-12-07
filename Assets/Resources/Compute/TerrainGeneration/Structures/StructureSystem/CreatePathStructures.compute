@@ -1,5 +1,13 @@
 #pragma kernel BacktrackGridPath
 #pragma kernel CapDanglingSockets
+#pragma kernel BacktrackGridPathTyped DTYPE_BINDINGS
+#pragma kernel CapDanglingSocketsTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define BacktrackGridPath BacktrackGridPathTyped
+#define CapDanglingSockets CapDanglingSocketsTyped
+#endif
+
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -10,8 +18,7 @@ const static int numThreads2 = 16;
 const static int numThreads3 = 64;
 const static uint MAX_CAP_LENGTH = 6u;
 
-RWStructuredBuffer<PathNode> batchVisit;
-StructuredBuffer<pathEnds> endPoints;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/CreatePathStructures.hlsl"
 
 uint bSTART_batchPathList;
 uint bSTART_batchRanges;
@@ -21,20 +28,12 @@ uint bSTART_visited;
 uint bSTART_pathMeet;
 uint batchIndex;
 
-StructuredBuffer<uint2> batchRanges;
-StructuredBuffer<int> batchPathList;
-StructuredBuffer<uint3> pathPrefix;
 
 uint capCapacity;
 uint bSTART_capCounts;
 uint bSTART_caps;
 uint bSTART_paths;
 uint bSTART_anchors;
-RWStructuredBuffer<uint3> SocketCaps;
-StructuredBuffer<uint3> anchorPaths;
-StructuredBuffer<anchor> anchors;
-RWStructuredBuffer<uint2> pathMeet;
-RWStructuredBuffer<uint2> danglingDepths;
 
 uint bSTART_danglingDepths;
 float3 sOffset;
@@ -42,16 +41,16 @@ float3 sOffset;
 void AppendSharedCap(uint3 capMeta)
 {
     int appendInd;
-    InterlockedAdd(counters[bSTART_capCounts], 1, appendInd);
+    InterlockedAddCountersWithOriginal(bSTART_capCounts, 1, appendInd);
     if ((uint)appendInd >= capCapacity)
         return;
 
-    SocketCaps[bSTART_caps + (uint)appendInd] = capMeta;
+    StoreSocketCaps(bSTART_caps + (uint)appendInd, capMeta);
 }
 
 bool TryGetPathSlot(uint localIndex, out uint pathSlot)
 {
-    uint2 range = batchRanges[bSTART_batchRanges + batchIndex];
+    uint2 range = LoadBatchRanges(bSTART_batchRanges + batchIndex);
     uint prevCount = range.x; uint pathCount = range.y;
     
     if (localIndex >= pathCount) {
@@ -59,7 +58,7 @@ bool TryGetPathSlot(uint localIndex, out uint pathSlot)
         return false;
     }
 
-    pathSlot = (uint)batchPathList[bSTART_batchPathList + prevCount + localIndex];
+    pathSlot = (uint)LoadBatchPathList(bSTART_batchPathList + prevCount + localIndex);
     return true;
 }
 
@@ -72,7 +71,7 @@ PathNode GetVisitOrOverride(int pathId, uint visitedFlatIndex, uint overrideVisi
         return visit;
     }
 
-    visit = batchVisit[bSTART_visited + visitedFlatIndex];
+    visit = LoadBatchVisit(bSTART_visited + visitedFlatIndex);
     if (visit.id != pathId) {
         // Foreign IDs are stale data from previous batches and should read as unvisited.
         visit.id = pathId;
@@ -184,7 +183,7 @@ void GetMeetOverrideUsage(int pathId, uint visitedStart, int3 meetLocal, uint pa
         return;
 
     uint meetFlat = bSTART_visited + visitedStart + PathIndexFromCoordAxis(meetLocal, pathAxis);
-    PathNode meetVisit = batchVisit[meetFlat];
+    PathNode meetVisit = LoadBatchVisit(meetFlat);
     bool meetVisitValid = meetVisit.id == pathId && meetVisit.visited != INVALID_VISITED;
     bool meetVisitDir = meetVisitValid ? VisitedFromEnd(meetVisit.visited) : false;
     bool otherVisitedFromEnd = VisitedFromEnd(meetOtherVisited);
@@ -200,8 +199,8 @@ void BacktrackGridPath(uint3 id : SV_DispatchThreadID)
     if (!TryGetPathSlot(id.x, pathSlot))
         return;
 
-    pathEnds endPts = endPoints[pathSlot + bSTART_endpts];
-    uint3 prefix = pathPrefix[bSTART_pathPrefix + pathSlot];
+    pathEnds endPts = LoadEndPoints(pathSlot + bSTART_endpts);
+    uint3 prefix = LoadPathPrefix(bSTART_pathPrefix + pathSlot);
     int3 absDelta = abs(endPts.end - endPts.start) + int3(1, 1, 1);
     uint pathAxis = (uint)max(absDelta.x, max(absDelta.y, absDelta.z));
     uint visitedStart = prefix.y;
@@ -211,18 +210,18 @@ void BacktrackGridPath(uint3 id : SV_DispatchThreadID)
     int3 pathOffset = minPt - pathSlack / 2;
 
     int pathId = (int)pathSlot;
-    uint3 path = anchorPaths[pathId + bSTART_paths];
+    uint3 path = LoadAnchorPaths(pathId + bSTART_paths);
     uint2 dirs = GetFaceDirs(path.z);
-    uint2 endStct = UnpackStct(anchors[path.y + bSTART_anchors].stct);
+    uint2 endStct = UnpackStct(LoadAnchors(path.y + bSTART_anchors).stct);
     uint startPortIndex = INVALID_PATH;
     uint endPortIndex = GetBasePortIndex(endStct.y, GetBaseFaceFromObjectFace(dirs.y, endStct.x));
 
-    if (anchors[path.x + bSTART_anchors].stct != -1) {
-        uint2 startStct = UnpackStct(anchors[path.x + bSTART_anchors].stct);
+    if (LoadAnchors(path.x + bSTART_anchors).stct != -1) {
+        uint2 startStct = UnpackStct(LoadAnchors(path.x + bSTART_anchors).stct);
         startPortIndex = GetBasePortIndex(startStct.y, GetBaseFaceFromObjectFace(dirs.x, startStct.x));
     }
 
-    uint2 meetData = pathMeet[pathId + bSTART_pathMeet];
+    uint2 meetData = LoadPathMeet(pathId + bSTART_pathMeet);
     uint meetLocalIndex = meetData.x;
     uint meetOtherVisited = meetData.y;
     bool hasMeet = meetLocalIndex != INVALID_PATH;
@@ -260,13 +259,13 @@ void BacktrackGridPath(uint3 id : SV_DispatchThreadID)
 
 [numthreads(numThreads3, 1, 1)]
 void CapDanglingSockets(uint3 id : SV_DispatchThreadID){
-    uint capCount = min((uint)counters[bSTART_capCounts], capCapacity);
+    uint capCount = min((uint)LoadCounters(bSTART_capCounts), capCapacity);
     if (id.x >= capCount)
         return;
 
     uint capPathId = id.x;
 
-    uint3 capEntry = SocketCaps[bSTART_caps + id.x];
+    uint3 capEntry = LoadSocketCaps(bSTART_caps + id.x);
     int3 socketWorldPos;
     uint currentPortIndex;
     uint currentObjectFace;
@@ -274,7 +273,7 @@ void CapDanglingSockets(uint3 id : SV_DispatchThreadID){
     uint parentMainPathId = CapOwnerPath(capEntry.z);
     uint spawnParentDepth = CapOwnerParentDepth(capEntry.z);
     bool spawnHasParent = CapOwnerHasParent(capEntry.z);
-    danglingDepths[bSTART_danglingDepths + capPathId] = uint2(0x7FFFFFFFu, parentMainPathId);
+    StoreDanglingDepths(bSTART_danglingDepths + capPathId, uint2(0x7FFFFFFFu, parentMainPathId));
 
     uint currentDepth = spawnHasParent ? (spawnParentDepth + 1u) : 1u;
     int3 socketWorldSeedPos = socketWorldPos + (int3)sOffset;

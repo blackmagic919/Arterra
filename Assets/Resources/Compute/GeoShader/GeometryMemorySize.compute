@@ -1,18 +1,13 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel GetPrefixSize
 #pragma kernel CountSubChunkSizes
+#pragma kernel GetPrefixSizeTyped DTYPE_BINDINGS
+#pragma kernel CountSubChunkSizesTyped DTYPE_BINDINGS
 
-StructuredBuffer<uint> prefixSizes;
-uint bCOUNT_oGeo;
-
-RWStructuredBuffer<uint> counter;
-uint bCOUNT_write;
-
-[numthreads(1,1,1)]
-void GetPrefixSize (uint3 id : SV_DispatchThreadID)
-{
-    counter[bCOUNT_write] = (prefixSizes[bCOUNT_oGeo+1] - prefixSizes[bCOUNT_oGeo]);
-}
+#if defined(DTYPE_BINDINGS)
+#define GetPrefixSize GetPrefixSizeTyped
+#define CountSubChunkSizes CountSubChunkSizesTyped
+#endif
 
 
 struct DrawTriangle{
@@ -20,19 +15,28 @@ struct DrawTriangle{
     uint BaseSCInd;
 };
 
-RWStructuredBuffer<uint> SubChunkInfo;
-StructuredBuffer<DrawTriangle> DrawTriangles;
+#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/GeometryMemorySize.hlsl"
+
+uint bCOUNT_oGeo;
+uint bCOUNT_write;
+
+[numthreads(1,1,1)]
+void GetPrefixSize (uint3 id : SV_DispatchThreadID)
+{
+    StoreCounter(bCOUNT_write, LoadPrefixSizes(bCOUNT_oGeo + 1) - LoadPrefixSizes(bCOUNT_oGeo));
+}
+
 uint bSTART_oGeo;
 uint bSTART_sChunkI;
 
 [numthreads(128, 1, 1)]
 void CountSubChunkSizes (uint3 id : SV_DispatchThreadID)
 {
-    uint start = prefixSizes[bCOUNT_oGeo];
-    uint length = prefixSizes[bCOUNT_oGeo+1] - start;
+    uint start = LoadPrefixSizes(bCOUNT_oGeo);
+    uint length = LoadPrefixSizes(bCOUNT_oGeo+1) - start;
     if(id.x >= length)
         return;
     
-    int SubChunkInd = DrawTriangles[bSTART_oGeo + start + id.x].BaseSCInd;
-    InterlockedAdd(SubChunkInfo[bSTART_sChunkI + SubChunkInd], 1);
+    int SubChunkInd = LoadDrawTriangles(bSTART_oGeo + start + id.x).BaseSCInd;
+    InterlockedAddSubChunkInfo(bSTART_sChunkI + SubChunkInd, 1);
 }

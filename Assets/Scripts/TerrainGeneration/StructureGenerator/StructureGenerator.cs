@@ -123,6 +123,7 @@ public class Creator
 
 
     static ComputeShader StructureLoDSampler;//
+    static int structureLodKernel;
     static ComputeShader StructureIdentifier;//
     static ComputeShader structureChunkGenerator;//
     static ComputeShader structureDataTranscriber;//
@@ -138,6 +139,7 @@ public class Creator
 
     static Creator(){
         StructureLoDSampler = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureLODSampler");
+        structureLodKernel = ComputeBindings.FindKernel(StructureLoDSampler, "CSMain");
         StructureIdentifier = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureIdentifier");
         structureChunkGenerator = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureChunkGenerator");
         structureDataTranscriber = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/TranscribeStructPoints");
@@ -184,37 +186,40 @@ public class Creator
         gpuContext.SetInt(StructureLoDSampler, "structureGridSize", gridSize);
         gpuContext.SetFloat(StructureLoDSampler, "numPoints0", checksPerCell);
         gpuContext.SetFloat(StructureLoDSampler, "LoDFalloff", structures.LoDFalloff);
-        gpuContext.SetBuffer(StructureLoDSampler, 0, "structures", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructureLoDSampler, 0, "counter", gpuContext.Work.Scratch);
+        ComputeBindings.BindShared(gpuContext, StructureLoDSampler, structureLodKernel, gpuContext.Work.Scratch,
+            "structures", "counter");
         gpuContext.SetInt(StructureLoDSampler, "bSTART", offsets.sampleStart);
         gpuContext.SetInt(StructureLoDSampler, "bCOUNTER", offsets.sampleCounter);
 
         SetStructIDSettings(StructureIdentifier, gpuContext);
 
-        gpuContext.SetBuffer(StructureIdentifier, 0, "structurePlan", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructureIdentifier, 0, "genStructures", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructureIdentifier, 0, "structureChecks", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructureIdentifier, 1, "structureChecks", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructureIdentifier, 1, "structurePlan", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructureIdentifier, 1, "genStructures", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructureIdentifier, 2, "genStructures", gpuContext.Work.Scratch);
+        int kernel = ComputeBindings.FindKernel(StructureIdentifier, "Identify");
+        ComputeBindings.BindShared(gpuContext, StructureIdentifier, kernel, gpuContext.Work.Scratch,
+            "structurePlan", "genStructures", "structureChecks", "counter");
+        kernel = ComputeBindings.FindKernel(StructureIdentifier, "Check");
+        ComputeBindings.BindShared(gpuContext, StructureIdentifier, kernel, gpuContext.Work.Scratch,
+            "structureChecks", "genStructures", "counter");
+        kernel = ComputeBindings.FindKernel(StructureIdentifier, "Prune");
+        ComputeBindings.BindShared(gpuContext, StructureIdentifier, kernel, gpuContext.Work.Scratch,
+            "genStructures", "counter");
         gpuContext.SetInt(StructureIdentifier, "bSTART_plan", offsets.sampleStart);
         gpuContext.SetInt(StructureIdentifier, "bSTART_check", offsets.checkStart);
         gpuContext.SetInt(StructureIdentifier, "bSTART_struct", offsets.structureStart);
         gpuContext.SetInt(StructureIdentifier, "bSTART_prune", offsets.prunedStart);
 
-        gpuContext.SetBuffer(StructureIdentifier, 0, "counter", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructureIdentifier, 1, "counter", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(StructureIdentifier, 2, "counter", gpuContext.Work.Scratch);
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_plan", offsets.sampleCounter);
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_check", offsets.checkCounter);
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_struct", offsets.structureCounter);
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_prune", offsets.prunedCounter);
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_ehStct", offsets.ehStctCounter);
 
-        int kernel = structureDataTranscriber.FindKernel("Transcribe");
-        gpuContext.SetBuffer(structureDataTranscriber, kernel, "counter", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(structureDataTranscriber, kernel, "structPoints", gpuContext.Work.Scratch);
+        kernel = ComputeBindings.FindKernel(structureDataTranscriber, "Transcribe");
+        ComputeBindings.BindShared(gpuContext, structureDataTranscriber, kernel, gpuContext.Work.Scratch,
+            "counter", "structPoints");
+        if (!ComputeBindings.SupportsDynamicTypedBindings) {
+            kernel = structureDataTranscriber.FindKernel("TranscribeSharedHeap");
+            ComputeBindings.BindShared(gpuContext, structureDataTranscriber, kernel, gpuContext.Work.Scratch);
+        }
         gpuContext.SetInt(structureDataTranscriber, "bSTART_struct", offsets.prunedStart);
         gpuContext.SetInt(structureDataTranscriber, "bCOUNT_struct", offsets.prunedCounter);
         gpuContext.SetInt(structureDataTranscriber, "bCOUNT_mStct", offsets.mStructCounter);
@@ -268,10 +273,10 @@ public class Creator
         gpuContext.SetInts(StructureLoDSampler, "gridMax", gridMax.x, gridMax.y, gridMax.z);
         gpuContext.SetInts(StructureLoDSampler, "planOrigin", planOrigin.x, planOrigin.y, planOrigin.z);
 
-        StructureLoDSampler.GetKernelThreadGroupSizes(0, out uint threadChunkSize, out uint threadLoDSize, out _);
+        StructureLoDSampler.GetKernelThreadGroupSizes(structureLodKernel, out uint threadChunkSize, out uint threadLoDSize, out _);
         int numThreadsChunk = Mathf.CeilToInt(numCells / (float)threadChunkSize);
         int numThreadsLoD = Mathf.CeilToInt((maxLoD + 1) / (float)threadLoDSize);
-        gpuContext.Dispatch(StructureLoDSampler, 0, numThreadsChunk, numThreadsLoD, 1);
+        gpuContext.Dispatch(StructureLoDSampler, structureLodKernel, numThreadsChunk, numThreadsLoD, 1);
     }
 
     private static int3 GridCell(int3 position, int gridSize) {
@@ -288,21 +293,20 @@ public class Creator
     public void IdentifyStructures(int3 offset, float IsoLevel)
     {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
-        ComputeBuffer args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.sampleCounter);
-
         gpuContext.SetFloat(StructureIdentifier, ShaderIDProps.IsoLevel, IsoLevel);
         gpuContext.SetInts(StructureIdentifier, "planOrigin", offset.x, offset.y, offset.z);
         gpuContext.Work.SetSampleData(StructureIdentifier, (float3)offset, 1);
 
-        int kernel = StructureIdentifier.FindKernel("Identify");
+        int kernel = ComputeBindings.FindKernel(StructureIdentifier, "Identify");
+        ComputeBuffer args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.sampleCounter, kernel);
         gpuContext.DispatchIndirect(StructureIdentifier, kernel, args);//byte offset
 
-        args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.checkCounter);
-        kernel = StructureIdentifier.FindKernel("Check");
+        kernel = ComputeBindings.FindKernel(StructureIdentifier, "Check");
+        args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.checkCounter, kernel);
         gpuContext.DispatchIndirect(StructureIdentifier, kernel, args);//byte offset
 
-        args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.structureCounter);
-        kernel = StructureIdentifier.FindKernel("Prune");
+        kernel = ComputeBindings.FindKernel(StructureIdentifier, "Prune");
+        args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.structureCounter, kernel);
         gpuContext.DispatchIndirect(StructureIdentifier, kernel, args);
     }
 
@@ -319,16 +323,22 @@ public class Creator
         GraphicsResourceContext gpuContext = GetGraphicsContext();
         ComputeBuffer structMemory = gpuContext.Memory.GetBlockBuffer(addressIndex);
         ComputeBuffer metaMemory = gpuContext.Memory.GetBlockBuffer(metaAddress);
-        ComputeBuffer args = gpuContext.Args.CountToArgs(structureDataTranscriber, gpuContext.Work.Scratch, offsets.structureCounter);
-
-        int kernel = structureDataTranscriber.FindKernel("Transcribe");
-        gpuContext.SetBuffer(structureDataTranscriber, kernel, ShaderIDProps.MemoryBuffer, structMemory);
-        gpuContext.SetBuffer(structureDataTranscriber, kernel, ShaderIDProps.MetaMemoryBuffer, metaMemory);
+        bool sharedHeap = !ComputeBindings.SupportsDynamicTypedBindings && ReferenceEquals(structMemory, metaMemory);
+        int kernel = sharedHeap ? structureDataTranscriber.FindKernel("TranscribeSharedHeap")
+            : ComputeBindings.FindKernel(structureDataTranscriber, "Transcribe");
+        if (sharedHeap) {
+            gpuContext.SetBuffer(structureDataTranscriber, kernel, "SharedHeap", structMemory);
+        } else {
+            gpuContext.SetBuffer(structureDataTranscriber, kernel, ShaderIDProps.MemoryBuffer, structMemory);
+            gpuContext.SetBuffer(structureDataTranscriber, kernel, ShaderIDProps.MetaMemoryBuffer, metaMemory);
+        }
         gpuContext.SetBuffer(structureDataTranscriber, kernel, ShaderIDProps.AddressDict, addresses);
         gpuContext.SetInt(structureDataTranscriber, ShaderIDProps.AddressIndex, (int)addressIndex);
         gpuContext.SetInt(structureDataTranscriber, ShaderIDProps.MetaAddressIndex, metaAddress);
 
-        gpuContext.DispatchIndirect(structureDataTranscriber, 0, args);
+        ComputeBuffer args = gpuContext.Args.CountToArgs(structureDataTranscriber, gpuContext.Work.Scratch,
+            offsets.structureCounter, kernel);
+        gpuContext.DispatchIndirect(structureDataTranscriber, kernel, args);
     }
 
     /// <summary> Gets the number of structures saved in the memory block pointed to by a chunk's <paramref name="addressIndex">address handle</paramref> for its structures.

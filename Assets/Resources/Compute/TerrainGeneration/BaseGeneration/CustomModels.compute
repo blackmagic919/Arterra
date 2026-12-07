@@ -1,6 +1,30 @@
 #pragma kernel ScatterMetadata
 #pragma kernel CollectModels
 #pragma kernel EmitModels
+#pragma kernel ScatterMetadataTyped DTYPE_BINDINGS
+#pragma kernel CollectModelsTyped DTYPE_BINDINGS
+#pragma kernel EmitModelsTyped DTYPE_BINDINGS
+#pragma kernel CollectModelsExternalMap EXTERNAL_MAP_BINDING
+#pragma kernel EmitModelsExternalMap EXTERNAL_MAP_BINDING
+
+#if defined(DTYPE_BINDINGS)
+#define ScatterMetadata ScatterMetadataTyped
+#define CollectModels CollectModelsTyped
+#define EmitModels EmitModelsTyped
+#elif defined(EXTERNAL_MAP_BINDING)
+#define CollectModels CollectModelsExternalMap
+#define EmitModels EmitModelsExternalMap
+#endif
+
 #pragma multi_compile _ COMPACT_MODEL_VERTICES
 
+struct vertex {
+    float3 position;
+#ifndef COMPACT_MODEL_VERTICES
+    float3 normal;
+#endif
+    int2 material;
+};
+
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/BaseGeneration/CustomModels.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CustomModelGeneration.hlsl"

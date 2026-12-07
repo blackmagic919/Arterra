@@ -344,7 +344,7 @@ namespace Arterra.Engine.Terrain{
         protected virtual bool CanCreateMesh() {
             int3 MinGCoord = origin - mapChunkSize; int3 MaxGCoord = origin + size + mapChunkSize;
             Status dependentStatus = GetRegionMinimalStatus(MinGCoord, MaxGCoord);
-            if(dependentStatus.PublishMap != Status.State.Finished) return false;
+            if (dependentStatus.PublishMap != Status.State.Finished) return false;
             return GPUMapManager.TryAccessRegionWithGraphics(MinGCoord, MaxGCoord, GraphicsRendering);
         }
 
@@ -402,9 +402,16 @@ namespace Arterra.Engine.Terrain{
 
                     var pipeline = chunk.Generation.Pipeline;
                     var graphics = GraphicsGeneration;
-                    if (chunk.HasGraphicsMap) pipeline.CopyTo(graphics.Work.Transfer);
-                    else graphics.SetBufferData(graphics.Work.Transfer, chunk.ChunkData, chunk.Offset, 0, chunk.Length);
-                    if (GPUMapManager.RegisterChunkReal(chunk.CCoord, 0, graphics.Work.Transfer) < 0)
+                    ComputeBuffer source;
+                    int sourceOffset = 0;
+                    if (chunk.HasGraphicsMap) {
+                        // Read the retained map directly. Transfer is a CPU upload buffer.
+                        pipeline.GetMap(out source, out sourceOffset);
+                    } else {
+                        source = graphics.Work.Transfer;
+                        graphics.SetBufferData(source, chunk.ChunkData, chunk.Offset, 0, chunk.Length);
+                    }
+                    if (GPUMapManager.RegisterChunkReal(chunk.CCoord, 0, source, sourceOffset) < 0)
                         throw new InvalidOperationException("Chunk is outside the client's GPU cache region.");
                     status.UpdateMap = Status.State.Finished;
                     _ = FinishPublicationAsync();

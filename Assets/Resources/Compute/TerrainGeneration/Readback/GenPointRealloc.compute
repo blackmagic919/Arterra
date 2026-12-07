@@ -1,5 +1,10 @@
-#pragma kernel CombineCount
-#pragma kernel CopyToNewAlloc
+#pragma kernel CombineCount DTYPE_BINDINGS
+#pragma kernel CopyToNewAlloc DTYPE_BINDINGS
+#pragma kernel CopyToNewAllocInPlace
+
+#if !defined(DTYPE_BINDINGS)
+#define CopyToNewAlloc CopyToNewAllocInPlace
+#endif
 const static int numThreads = 128;
 const static uint GENPT_STRIDE_4BYTE = 3 + 2;
 
@@ -8,6 +13,8 @@ struct GenPoint {
     uint config;
     uint index;
 };
+
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Readback/GenPointRealloc.hlsl"
 
 RWStructuredBuffer<uint> counters;
 uint bCOUNT_temp;
@@ -25,8 +32,6 @@ void CombineCount (uint3 id : SV_DispatchThreadID)//
 }
 
 
-StructuredBuffer<GenPoint> _SourceMemory;
-RWStructuredBuffer<GenPoint> _DestMemory;
 uint nAddressIndex;
 
 [numthreads(numThreads,1,1)]
@@ -40,5 +45,5 @@ void CopyToNewAlloc (uint3 id : SV_DispatchThreadID)
     //Copy to back so to the consumer, it seems their allocation starts from the beginning;
     uint wAddress = _AddressDict[nAddressIndex].y + count - (int)(id.x + 1);
     uint rAddress = _AddressDict[addressIndex].y + id.x;
-    _DestMemory[wAddress] = _SourceMemory[rAddress];
+    StoreGenPoint(wAddress, LoadGenPoint(rAddress));
 }

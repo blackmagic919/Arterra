@@ -1,7 +1,7 @@
 #include "Assets/Resources/Compute/TerrainGeneration/Entities/MarchSTables.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-#include "UnityCG.cginc"
 #pragma kernel March
+#pragma kernel MarchTyped DTYPE_BINDINGS
 const static int numThreads = 16;
 static const float3 Epsilon = float3(1E-6, 1E-6, 1E-6);
 
@@ -27,12 +27,14 @@ uint2 SampleSize;
 float AlphaClip; 
 float ExtrudeHeight;
 
-RWStructuredBuffer<uint> counter;
 uint2 counterInd; //x -> vertex; y -> triangle
 
-RWStructuredBuffer<uint> triangleDict;
-RWStructuredBuffer<vertex> vertexes;
-RWStructuredBuffer<tri> triangles;
+#if defined(DTYPE_BINDINGS)
+#define March MarchTyped
+#endif
+
+#include "Assets/Resources/Compute/Bindings/Dynamic/CGeometry/Extruder/SpriteExtruder.hlsl"
+
 uint bSTART_dict;
 uint bSTART_verts;
 uint bSTART_tris;
@@ -94,14 +96,13 @@ void March (uint3 id : SV_DispatchThreadID)
             newVert.uv = (uint)(UV.x * 0xFFFF) | ((uint)(UV.y * 0xFFFF) << 16);
             newVert.position.xy -= SampleSize.xy/2;
             
-            int appendInd = 0;
-            InterlockedAdd(counter[counterInd.x], 2, appendInd);
-            vertexes[bSTART_verts + appendInd] = newVert;
+            uint appendInd = AppendSpriteElements(counterInd.x, 2);
+            StoreSpriteVertex(bSTART_verts + appendInd, newVert);
             newVert.position.z *= -1;
-            vertexes[bSTART_verts + appendInd + 1] = newVert;
+            StoreSpriteVertex(bSTART_verts + appendInd + 1, newVert);
 
-            triangleDict[bSTART_dict + 2*(3 * oIndex + pInd.z)] = appendInd;
-            triangleDict[bSTART_dict + 2*(3 * oIndex + pInd.z) + 1] = appendInd + 1;
+            StoreSpriteIndex(bSTART_dict + 2*(3 * oIndex + pInd.z), appendInd);
+            StoreSpriteIndex(bSTART_dict + 2*(3 * oIndex + pInd.z) + 1, appendInd + 1);
         }
     }
     
@@ -120,10 +121,9 @@ void March (uint3 id : SV_DispatchThreadID)
             bottomTri.vertex[v] = 2*(origin + cornerInfo.z) + 1; 
         }
 
-        int appendInd = 0;
-        InterlockedAdd(counter[counterInd.y], 2, appendInd);
-        triangles[bSTART_tris + appendInd] = topTri;
-        triangles[bSTART_tris + appendInd + 1] = bottomTri;
+        uint appendInd = AppendSpriteElements(counterInd.y, 2);
+        StoreSpriteTriangle(bSTART_tris + appendInd, topTri);
+        StoreSpriteTriangle(bSTART_tris + appendInd + 1, bottomTri);
     }
 
     for(i = 0; vertical_triangulation[sIndex][i] != -1; i += 3){
@@ -134,8 +134,7 @@ void March (uint3 id : SV_DispatchThreadID)
             sideTri.vertex[2-v] = 2*(origin + cornerInfo.y) + cornerInfo.z;
         }
 
-        int appendInd = 0;
-        InterlockedAdd(counter[counterInd.y], 1, appendInd);
-        triangles[bSTART_tris + appendInd] = sideTri;
+        uint appendInd = AppendSpriteElements(counterInd.y, 1);
+        StoreSpriteTriangle(bSTART_tris + appendInd, sideTri);
     }
 }

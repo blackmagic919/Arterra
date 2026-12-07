@@ -17,10 +17,12 @@ static const uint SOCKET_MASK_POS_Z = 1u << SOCKET_POS_Z;
 
 static const uint SOCKET_USED_MASK = 0x3Fu;
 
-RWStructuredBuffer<uint> socketUsage;
 uint bSTART_sockets;
 
 inline uint2 GetFaceDirs(uint data) { return uint2(data & 0x7u, (data >> 3u) & 0x7u); }
+void InterlockedMaxSocketUsageWithOriginal(uint index, uint value, out uint original);
+uint LoadSocketUsage(uint index);
+
 inline uint PackFaceDirs(uint2 dirs) { return (dirs.y << 3u) | (dirs.x & 0x7u); }
 
 uint EncodePriority(uint distEnc, uint pref) {
@@ -59,7 +61,7 @@ uint GetSocketUsageMask(uint anchorIndex)
     uint mask = 0u;
     [unroll]
     for (uint face = 0u; face < 6u; face++) {
-        if (socketUsage[SocketUsageIndex(anchorIndex, face)] != 0u)
+        if (LoadSocketUsage(SocketUsageIndex(anchorIndex, face)) != 0u)
             mask |= FaceBit(face);
     }
     return mask;
@@ -112,8 +114,8 @@ void TrySetSocketConnection(uint a1, uint a2, int3 start, int3 end)
         uint encoded1 = EncodePriority(dist1, pref);
         uint encoded2 = EncodePriority(dist2, pref);
         uint prev;
-        InterlockedMax(socketUsage[SocketUsageIndex(a1, face1)], encoded1, prev);
-        InterlockedMax(socketUsage[SocketUsageIndex(a2, face2)], encoded2, prev);
+        InterlockedMaxSocketUsageWithOriginal(SocketUsageIndex(a1, face1), encoded1, prev);
+        InterlockedMaxSocketUsageWithOriginal(SocketUsageIndex(a2, face2), encoded2, prev);
 
         if (pref > 0u)
             pref--;
@@ -143,8 +145,8 @@ uint TryGetSocketConnection(uint a1, uint a2, int3 start, int3 end) {
         uint face2 = FaceFromAxisDelta(diff2[axis], axis);
         uint encoded1 = EncodePriority(dist1, pref);
         uint encoded2 = EncodePriority(dist2, pref);
-        if (socketUsage[SocketUsageIndex(a1, face1)] == encoded1
-            && socketUsage[SocketUsageIndex(a2, face2)] == encoded2)
+        if (LoadSocketUsage(SocketUsageIndex(a1, face1)) == encoded1
+            && LoadSocketUsage(SocketUsageIndex(a2, face2)) == encoded2)
             return PackFaceDirs(uint2(face1, face2));
 
         if (pref > 0u)

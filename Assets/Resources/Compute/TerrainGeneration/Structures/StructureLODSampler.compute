@@ -1,6 +1,12 @@
 
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel CSMain
+#pragma kernel CSMainTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define CSMain CSMainTyped
+#endif
+
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 
@@ -15,10 +21,9 @@ struct structurePoint{
     //Padding to keep same stride as terrain checks
 };
 
-RWStructuredBuffer<structurePoint> structures;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureLODSampler.hlsl"
 uint bSTART;
 
-RWStructuredBuffer<uint> counter;
 uint bCOUNTER;
 
 int maxLOD;
@@ -76,7 +81,7 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     seed += overlapOffset;
 
     uint appendInd = 0;
-    InterlockedAdd(counter[bCOUNTER], numPoints, appendInd);
+    InterlockedAddCounterWithOriginal(bCOUNTER, numPoints, appendInd);
     for(uint i = 0; i < numPoints; i++){
         // Quantize within the cell so neighboring tiles resolve the same world voxel.
         int3 voxelOffset = int3(Random3(seed) * structureGridSize);
@@ -86,7 +91,7 @@ void CSMain (uint3 id : SV_DispatchThreadID)
         newStructure.position = position;
         newStructure.LoD = (uint)lod;
 
-        structures[appendInd + bSTART + i] = newStructure;
+        StoreStructures(appendInd + bSTART + i, newStructure);
         seed += chunkOverlap; 
     }
 }

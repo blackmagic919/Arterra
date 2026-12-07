@@ -1,5 +1,13 @@
 #pragma kernel SamplePoints
 #pragma kernel PoissonPrune
+#pragma kernel SamplePointsTyped DTYPE_BINDINGS
+#pragma kernel PoissonPruneTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define SamplePoints SamplePointsTyped
+#define PoissonPrune PoissonPruneTyped
+#endif
+
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -39,7 +47,7 @@ struct PrefixCounters{
 StructuredBuffer<PrefixCounters> _BiomePrefCount;
 StructuredBuffer<BMaterial> _BiomeSystems;
 StructuredBuffer<sysInfo> _SystemInfo;
-RWStructuredBuffer<anchor> anchors;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/SampleAnchors.hlsl"
 uint coarseSSystemNoise;
 uint fineSSystemNoise;
 uint bSTART_anchors;
@@ -53,8 +61,8 @@ void SamplePoints (uint3 id : SV_DispatchThreadID){
     float3 offset = Random3(seed);
     int index = indexFromCoord(id) + bSTART_anchors;
     int3 pos = cellCoord - planOrigin + (int3)(offset * cellSize);
-    anchors[index].pos = pos;
-    anchors[index].kept = 0;
+    StoreAnchorsPos(index, pos);
+    StoreAnchorsKept(index, 0);
     
     //Determine system
     
@@ -66,20 +74,18 @@ void SamplePoints (uint3 id : SV_DispatchThreadID){
     float fineNoise = GetNoise(pos, fineSSystemNoise);
     int systemInd = GetMaterial(_BiomeSystems, bounds, coarseNoise, fineNoise, heightFactor, weight);
 
-    anchors[index].system = (weight < 0.5f || systemInd < 0) ? -1 : systemInd;
+    StoreAnchorsSystem(index, (weight < 0.5f || systemInd < 0) ? -1 : systemInd);
 }
 
 uint bSTART_dict;
 uint bCOUNT_dict;
-RWStructuredBuffer<int> anchorDict;
-RWStructuredBuffer<int> counters;
 
 [numthreads(numThreads,numThreads,numThreads)]
 void PoissonPrune(uint3 id : SV_DispatchThreadID) {
     if (any(id >= numPointsPerAxis)) return;
 
     int index = indexFromCoord(id) + bSTART_anchors;
-    anchor self = anchors[index];
+    anchor self = LoadAnchors(index);
     if (self.system == -1) return;
 
     float poissonRadius = max(_SystemInfo[self.system].poissonRadius, 0.0f);
@@ -98,7 +104,7 @@ void PoissonPrune(uint3 id : SV_DispatchThreadID) {
         if (any(nid < 0) || any(nid >= numPointsPerAxis)) continue;
 
         int nIndex = indexFromCoord(nid) + bSTART_anchors;
-        anchor neighborAnchor = anchors[nIndex];
+        anchor neighborAnchor = LoadAnchors(nIndex);
         if (neighborAnchor.system == -1) continue;
 
         int3 neighbor = neighborAnchor.pos;
@@ -116,8 +122,8 @@ void PoissonPrune(uint3 id : SV_DispatchThreadID) {
     if (!alive) return;
 
     // Leave the candidate's system intact while neighboring threads test it.
-    anchors[index].kept = 1;
+    StoreAnchorsKept(index, 1);
     int appendInd;
-    InterlockedAdd(counters[bCOUNT_dict], 1, appendInd);
-    anchorDict[bSTART_dict + appendInd] = index - bSTART_anchors;
+    InterlockedAddCountersWithOriginal(bCOUNT_dict, 1, appendInd);
+    StoreAnchorDict(bSTART_dict + appendInd, index - bSTART_anchors);
 }

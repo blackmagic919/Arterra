@@ -84,7 +84,7 @@ namespace Arterra.Utils {
             context.SetFloats(SurfaceFinder, "sOffset", 0, 0, 0);
             context.SetFloat(SurfaceFinder, "maxTerrainHeight", surface.MaxTerrainHeight);
             context.SetFloat(SurfaceFinder, "heightOffset", surface.terrainOffset);
-            context.SetBuffer(SurfaceFinder, 0, "Result", context.Work.Transfer);
+            context.SetBuffer(SurfaceFinder, 0, "Result", context.Work.Scratch);
             context.SetInt(SurfaceFinder, "bSTART", 0);
         }
 
@@ -168,6 +168,7 @@ namespace Arterra.Utils {
             var context = GraphicsGeneration;
             pipeline.GetMap(out ComputeBuffer map, out int mapStart);
             context.SetBufferData(context.Work.Transfer, new[] { uint.MaxValue, uint.MaxValue }, 0, 0, 2);
+            context.Work.CopyBuffer(context.Work.Transfer, context.Work.Scratch, count: 2);
             context.SetInt(WeightedPlacement, "MapStart", mapStart);
             context.SetInt(WeightedPlacement, "numPointsPerAxis", pipeline.SampleSize);
             context.SetInt(WeightedPlacement, "RegionSize", regionSize);
@@ -176,7 +177,7 @@ namespace Arterra.Utils {
             foreach (string name in new[] { "WeightedPlace", "FindSmallest" }) {
                 int kernel = WeightedPlacement.FindKernel(name);
                 context.SetBuffer(WeightedPlacement, kernel, "Map", map);
-                context.SetBuffer(WeightedPlacement, kernel, "Result", context.Work.Transfer);
+                context.SetBuffer(WeightedPlacement, kernel, "Result", context.Work.Scratch);
                 WeightedPlacement.GetKernelThreadGroupSizes(kernel, out uint x, out uint y, out uint z);
                 context.Dispatch(WeightedPlacement, kernel, Groups(x), Groups(y), Groups(z));
             }
@@ -192,7 +193,7 @@ namespace Arterra.Utils {
             var completion = new TaskCompletionSource<uint[]>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var cancellation = token.Register(() => completion.TrySetCanceled());
             var context = GraphicsGeneration;
-            context.RequestAsyncReadback(context.Work.Transfer, count * sizeof(uint), 0, request => {
+            context.RequestAsyncReadback(context.Work.Scratch, count * sizeof(uint), 0, request => {
                 if (request.hasError) {
                     completion.TrySetException(new InvalidOperationException("Could not read spawn search results."));
                     return;

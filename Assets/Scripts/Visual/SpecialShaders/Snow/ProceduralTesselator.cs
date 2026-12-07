@@ -39,9 +39,9 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetBufferData(variantTable, data);
 
             tesselCompute = Resources.Load<ComputeShader>("Compute/GeoShader/Registry/SnowTessel");
-            int kernel = tesselCompute.FindKernel("Main");
-            gpuContext.SetBuffer(tesselCompute, kernel, "Counters", gpuContext.Work.Scratch);
-            gpuContext.SetBuffer(tesselCompute, kernel, "DrawTriangles", gpuContext.Work.Scratch);
+            int kernel = ComputeBindings.FindKernel(tesselCompute, "Main");
+            ComputeBindings.BindShared(gpuContext, tesselCompute, kernel, gpuContext.Work.Scratch,
+                "Counters", "DrawTriangles", "SubChunkInfo");
             gpuContext.SetBuffer(tesselCompute, kernel, "VariantSettings", variantTable);
             gpuContext.SetBuffer(tesselCompute, kernel, "DetailSettings", detailTable);
             SubChunkShaderGraph.PresetSubChunkInfo(tesselCompute);
@@ -63,12 +63,12 @@ namespace Arterra.Engine.Rendering
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
             if (settings.Reg.Count == 0) return;
-            int kernel = tesselCompute.FindKernel("Main");
+            int kernel = ComputeBindings.FindKernel(tesselCompute, "Main");
             ComputeBuffer vertSource = memoryHandle.GetBlockBuffer(vertAddress);
             ComputeBuffer triSource = memoryHandle.GetBlockBuffer(triAddress);
             GraphicsBuffer addresses = memoryHandle.Address;
 
-            ComputeBuffer args = gpuContext.Args.PrefixCountToArgs(tesselCompute, gpuContext.Work.Scratch, baseGeoCount);
+            ComputeBuffer args = gpuContext.Args.PrefixCountToArgs(tesselCompute, gpuContext.Work.Scratch, baseGeoCount, kernel: kernel);
 
             gpuContext.SetBuffer(tesselCompute, kernel, ShaderIDProps.SourceVertices, vertSource);
             gpuContext.SetBuffer(tesselCompute, kernel, ShaderIDProps.SourceTriangles, triSource);

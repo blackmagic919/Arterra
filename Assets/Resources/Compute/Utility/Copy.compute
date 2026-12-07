@@ -1,21 +1,32 @@
 // Each #kernel tells which function to compile; you can have many kernels
-#pragma kernel CopyCount
-#pragma kernel CopyBuffer
-#pragma kernel CopyIndirect
-#pragma kernel CopyToStorage
-#pragma kernel CopyDirectToStorage
-#pragma kernel CopyFromStorage
+#pragma kernel CopyCount DTYPE_BINDINGS
+#pragma kernel CopyBuffer DTYPE_BINDINGS
+#pragma kernel CopyIndirect DTYPE_BINDINGS
+#pragma kernel CopyToStorage DTYPE_BINDINGS
+#pragma kernel CopyDirectToStorage DTYPE_BINDINGS
+#pragma kernel CopyFromStorage DTYPE_BINDINGS
+#pragma kernel CopyCountInPlace
+#pragma kernel CopyBufferInPlace
+#pragma kernel CopyIndirectInPlace
+#pragma kernel CopyFromStorageInPlace
 
-StructuredBuffer<uint> source;
+#if !defined(DTYPE_BINDINGS)
+#define CopyCount CopyCountInPlace
+#define CopyBuffer CopyBufferInPlace
+#define CopyIndirect CopyIndirectInPlace
+#define CopyFromStorage CopyFromStorageInPlace
+#endif
+
+#include "Assets/Resources/Compute/Bindings/Dynamic/Utility/Copy.hlsl"
+
 uint rOffset;
 
-RWStructuredBuffer<uint> destination;
 uint wOffset;
 
 [numthreads(1,1,1)]
 void CopyCount (uint3 id : SV_DispatchThreadID)
 {
-    destination[wOffset] = source[rOffset];
+    WriteCopyWord(wOffset, ReadCopyWord(rOffset));
 }
 
 uint count;
@@ -26,17 +37,17 @@ void CopyBuffer (uint3 id : SV_DispatchThreadID)
 {
     if(id.x >= count * stride)
         return;
-    destination[wOffset + id.x] = source[rOffset + id.x];
+    WriteCopyWord(wOffset + id.x, ReadCopyWord(rOffset + id.x));
 }
 
 [numthreads(256,1,1)]
 void CopyIndirect (uint3 id : SV_DispatchThreadID)
 {
-    if(id.x >= source[count])
+    if(id.x >= ReadCopyWord(count))
         return;
         
     for (uint i = id.x * stride; i < (id.x + 1) * stride; i++) {
-        destination[wOffset + i] = source[rOffset + i];
+        WriteCopyWord(wOffset + i, ReadCopyWord(rOffset + i));
     }
 }
 
@@ -48,12 +59,12 @@ StructuredBuffer<uint> _SourceMemory;
 [numthreads(256,1,1)]
 void CopyToStorage (uint3 id : SV_DispatchThreadID)
 {
-    if(id.x >= source[count])
+    if(id.x >= ReadCopyWord(count))
         return;
 
     uint destBase = _AddressDict[addressIndex].x;
     for (uint i = id.x * stride; i < (id.x + 1) * stride; i++) {
-        _DestMemory[destBase + i] = source[rOffset + i];
+        _DestMemory[destBase + i] = ReadCopyWord(rOffset + i);
     }
 }
 
@@ -64,17 +75,17 @@ void CopyDirectToStorage (uint3 id : SV_DispatchThreadID)
         return;
 
     uint destBase = _AddressDict[addressIndex].x;
-    _DestMemory[destBase + id.x] = source[rOffset + id.x];
+    _DestMemory[destBase + id.x] = ReadCopyWord(rOffset + id.x);
 }
 
 [numthreads(256,1,1)]
 void CopyFromStorage (uint3 id : SV_DispatchThreadID)
 {
-    if(id.x >= source[count])
+    if(id.x >= ReadCopyWord(count))
         return;
 
     uint srcBase = _AddressDict[addressIndex].x;
     for (uint i = id.x * stride; i < (id.x + 1) * stride; i++) {
-        destination[wOffset + i] = _SourceMemory[srcBase + i];
+        WriteCopyWord(wOffset + i, _SourceMemory[srcBase + i]);
     }
 }

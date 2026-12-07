@@ -1,7 +1,19 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel MarchTransition
+#pragma kernel MarchTransitionTyped DTYPE_BINDINGS
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/TransVoxelTables.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+struct vertex{
+    float3 tri;
+    float3 norm;
+    int2 material;
+};
+
+struct pInfo{
+    uint axis[3];
+};
+
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/BaseGeneration/MarchTransitionCells.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CMapDataSampler.hlsl"
 
 const static int POINT_STRIDE_4BYTE = 2;
@@ -22,21 +34,6 @@ static const int3x3 ChunkAlign[6] = {
 };
 
 
-struct vertex{
-    float3 tri;
-    float3 norm;
-    int2 material; //x = base, y = water
-};
-
-struct pInfo{
-    uint axis[3];
-};
-
-
-RWStructuredBuffer<vertex> vertexes;
-RWStructuredBuffer<pInfo> triangles;
-RWStructuredBuffer<uint> triangleDict;
-RWStructuredBuffer<uint> counter;
 uint3 counterInd; //x -> vertex, y -> baseTri, z -> waterTri
 uint bSTART_dict;
 uint bSTART_verts;
@@ -110,15 +107,14 @@ void AddVertices(int2 coordUV, int caseIndex, uint state, in GridFace face, in F
         else newVert.material = uint2(face.corners[GridCorner[pInd.y]].material, face.corners[GridCorner[pInd.x]].material);
 
         //Append Vertex
-        int appendInd = 0;
-        InterlockedAdd(counter[counterInd.x], 1, appendInd);
-        vertexes[bSTART_verts + appendInd] = newVert;
+        uint appendInd = AppendMeshElement(counterInd.x);
+        StoreMeshVertex(bSTART_verts + appendInd, newVert);
 
         //Set To Dictionary
-        triangleDict[2 * dictHash + info.dictStart + pInd.z + bSTART_dict] = appendInd;
+        StoreMeshDictionary(2 * dictHash + info.dictStart + pInd.z + bSTART_dict, appendInd);
         if(MergeFace(info.data) && ((SaveVertex >> pInd.x) & 0x1)){
             //Stitch the vertex to the base mesh data
-            triangleDict[3 * indexFromCoord(p1) + DictPlane[Align(info.data)][pInd.z] + bSTART_dict] = appendInd;
+            StoreMeshDictionary(3 * indexFromCoord(p1) + DictPlane[Align(info.data)][pInd.z] + bSTART_dict, appendInd);
         }
     }
 }
@@ -147,15 +143,18 @@ void AddTriangulation(int2 coordUV, int caseIndex, int2 offset, in FaceInfo info
         }
         
         //Append Base Triangle
-        int appendInd = 0;
-        InterlockedAdd(counter[offset.y], 1, appendInd);
-        triangles[offset.x + appendInd] = baseTri;
+        uint appendInd = AppendMeshElement(offset.y);
+        StoreMeshTriangle(offset.x + appendInd, baseTri);
     }
 }
 //This function only consideres edge planes, not their corners
 const static int numThreads = 8;
 [numthreads(numThreads,numThreads,1)]
-void MarchTransition (uint3 id : SV_DispatchThreadID)
+#if defined(DTYPE_BINDINGS)
+void MarchTransitionTyped(uint3 id : SV_DispatchThreadID)
+#else
+void MarchTransition(uint3 id : SV_DispatchThreadID)
+#endif
 {
     if(id.z >= numTransFaces)
         return;

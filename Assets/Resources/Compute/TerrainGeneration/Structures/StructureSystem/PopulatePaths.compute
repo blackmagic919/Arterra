@@ -1,4 +1,10 @@
 #pragma kernel BatchPathfind
+#pragma kernel BatchPathfindTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define BatchPathfind BatchPathfindTyped
+#endif
+
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -17,16 +23,8 @@ uint bSTART_pathMeet;
 uint bSTART_pathPrefix;
 uint bSTART_frontier;
 
-StructuredBuffer<uint2> batchRanges;
-StructuredBuffer<int> batchPathList;
-StructuredBuffer<pathEnds> endPoints;
-StructuredBuffer<anchor> anchors;
-StructuredBuffer<uint3> anchorPaths;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/PopulatePaths.hlsl"
 
-RWStructuredBuffer<PathNode> batchVisit;
-RWStructuredBuffer<uint2> pathMeet;
-RWStructuredBuffer<uint> frontierBuffer;
-StructuredBuffer<uint3> pathPrefix;
 
 struct sysInfo {
     float edgeFrequency;
@@ -40,12 +38,12 @@ float3 sOffset;
 uint batchIndex;
 
 bool TrySetVisited(uint index, int pathId, uint desired, out uint previousVisited) {
-    PathNode node = batchVisit[index];
+    PathNode node = LoadBatchVisit(index);
     if (node.id != pathId) {
         // Treat stale IDs from previous batches as unvisited for this path region.
         node.id = pathId;
         node.visited = INVALID_VISITED;
-        batchVisit[index] = node;
+        StoreBatchVisit(index, node);
     }
 
     uint currentVisited = node.visited;
@@ -55,7 +53,7 @@ bool TrySetVisited(uint index, int pathId, uint desired, out uint previousVisite
     }
 
     uint old;
-    InterlockedMax(batchVisit[index].visited, desired, old);
+    InterlockedMaxBatchVisitVisitedWithOriginal(index, desired, old);
     previousVisited = old;
     return old == INVALID_VISITED;
 }
@@ -139,7 +137,7 @@ int3 ObjectToWorldSpace(int3 objectPos) {
 }
 
 bool TryGetPathSlot(uint localIndex, out uint pathSlot) {
-    uint2 range = batchRanges[bSTART_batchRanges + batchIndex];
+    uint2 range = LoadBatchRanges(bSTART_batchRanges + batchIndex);
     uint prevCount = range.x;
     uint pathCount = range.y;
     if (localIndex >= pathCount) {
@@ -147,7 +145,7 @@ bool TryGetPathSlot(uint localIndex, out uint pathSlot) {
         return false;
     }
 
-    pathSlot = (uint)batchPathList[bSTART_batchPathList + prevCount + localIndex];
+    pathSlot = (uint)LoadBatchPathList(bSTART_batchPathList + prevCount + localIndex);
     return true;
 }
 
@@ -159,11 +157,11 @@ uint FrontierIndex(uint globalIndex) {
 void AppendFrontierNode(uint localIndex) {
     uint slot;
     InterlockedAdd(gTotalVisitedCount, 1u, slot);
-    frontierBuffer[FrontierIndex(slot)] = localIndex;
+    StoreFrontierBuffer(FrontierIndex(slot), localIndex);
 }
 
 void GetFrontierRange(uint pathSlot, out uint prefixStart, out uint prefixEnd) {
-    uint3 prefix = pathPrefix[bSTART_pathPrefix + pathSlot];
+    uint3 prefix = LoadPathPrefix(bSTART_pathPrefix + pathSlot);
     prefixStart = prefix.y;
     prefixEnd = prefix.y + prefix.z;
 }
@@ -185,11 +183,11 @@ void BatchPathfind(uint3 groupId : SV_GroupID, uint groupIndex : SV_GroupIndex)
             gVisitedStart = 0u;
             gPathOffset = int3(0, 0, 0);
         } else {
-            uint3 path = anchorPaths[pathSlot + bSTART_paths];
-            anchor startAnchor = anchors[path.x + bSTART_anchors];
-            anchor endAnchor = anchors[path.y + bSTART_anchors];
-            pathEnds endData = endPoints[pathSlot + bSTART_endpts];
-            uint3 prefix = pathPrefix[bSTART_pathPrefix + pathSlot];
+            uint3 path = LoadAnchorPaths(pathSlot + bSTART_paths);
+            anchor startAnchor = LoadAnchors(path.x + bSTART_anchors);
+            anchor endAnchor = LoadAnchors(path.y + bSTART_anchors);
+            pathEnds endData = LoadEndPoints(pathSlot + bSTART_endpts);
+            uint3 prefix = LoadPathPrefix(bSTART_pathPrefix + pathSlot);
 
             gPathIndex = (int)pathSlot;
             int3 absDelta = abs(endData.end - endData.start) + int3(1, 1, 1);
@@ -197,7 +195,7 @@ void BatchPathfind(uint3 groupId : SV_GroupID, uint groupIndex : SV_GroupIndex)
             gVisitedStart = prefix.y;
             gPrevVisitedCount = 0u; gTotalVisitedCount = 0u;
             gMeetFound = 0u; gMeetIndex = 0u; gFrontierCount = 0u;
-            pathMeet[pathSlot + bSTART_pathMeet] = uint2(INVALID_PATH, INVALID_VISITED);
+            StorePathMeet(pathSlot + bSTART_pathMeet, uint2(INVALID_PATH, INVALID_VISITED));
 
             int3 minPt = min(endData.start, endData.end);
             int3 pathSlack = (int)gPathAxis - absDelta;
@@ -224,7 +222,7 @@ void BatchPathfind(uint3 groupId : SV_GroupID, uint groupIndex : SV_GroupIndex)
                 if (InsideBatch(startLocal, gPathAxis) && InsideBatch(endLocal, gPathAxis) && startPortIndex != INVALID_PATH && endPortIndex != INVALID_PATH) {
                     if (all(gEndpointObjectPos[1] == gEndpointObjectPos[0]) && CanConnectPorts(startPortIndex, startObjectFace, endPortIndex, endObjectFace)) {
                         gMeetIndex = PathIndexFromCoordAxis(startLocal, gPathAxis);
-                        pathMeet[gPathIndex + bSTART_pathMeet] = uint2(PathIndexFromCoordAxis(startLocal, gPathAxis), INVALID_VISITED);
+                        StorePathMeet(gPathIndex + bSTART_pathMeet, uint2(PathIndexFromCoordAxis(startLocal, gPathAxis), INVALID_VISITED));
                         gMeetFound = 2u;
                     } else {
                         uint startLocalIndex = PathIndexFromCoordAxis(startLocal, gPathAxis);
@@ -232,9 +230,9 @@ void BatchPathfind(uint3 groupId : SV_GroupID, uint groupIndex : SV_GroupIndex)
                         uint startFlat = bSTART_visited + gVisitedStart + startLocalIndex;
                         uint endFlat = bSTART_visited + gVisitedStart + endLocalIndex;
 
-                        batchVisit[startFlat].id = gPathIndex; batchVisit[endFlat].id = gPathIndex;
-                        batchVisit[startFlat].visited = EncodeVisited(VISITED_SEED_TRANSITION, false, 0u);
-                        batchVisit[endFlat].visited = EncodeVisited(VISITED_SEED_TRANSITION, true, 0u);
+                        StoreBatchVisitId(startFlat, gPathIndex); StoreBatchVisitId(endFlat, gPathIndex);
+                        StoreBatchVisitVisited(startFlat, EncodeVisited(VISITED_SEED_TRANSITION, false, 0u));
+                        StoreBatchVisitVisited(endFlat, EncodeVisited(VISITED_SEED_TRANSITION, true, 0u));
 
                         AppendFrontierNode(startLocalIndex);
                         AppendFrontierNode(endLocalIndex);
@@ -258,13 +256,13 @@ void BatchPathfind(uint3 groupId : SV_GroupID, uint groupIndex : SV_GroupIndex)
         if (processFrontier) {
         for (uint frontierIndex = groupIndex; frontierIndex < frontierCount; frontierIndex += threadGroupSize) {
             uint globalIndex = gPrevVisitedCount + frontierIndex;
-            uint localIndex = frontierBuffer[FrontierIndex(globalIndex)];
+            uint localIndex = LoadFrontierBuffer(FrontierIndex(globalIndex));
             int3 currentObjectPos = CoordFromPathIndexAxis(localIndex, gPathAxis) + gPathOffset;
             int currentIndex = (int)localIndex;
 
             int currentFlat = (int)(currentIndex + gVisitedStart + bSTART_visited);
 
-            PathNode node = batchVisit[currentFlat];
+            PathNode node = LoadBatchVisit(currentFlat);
             uint visited = node.visited;
             if (node.id != gPathIndex)
                 continue;
@@ -342,7 +340,7 @@ void BatchPathfind(uint3 groupId : SV_GroupID, uint groupIndex : SV_GroupIndex)
 
     GroupMemoryBarrierWithGroupSync();
     if (gMeetFound == 1u && threadMeetIndex != INVALID_PATH && threadMeetIndex == gMeetIndex) {
-        pathMeet[gPathIndex + bSTART_pathMeet].x = gMeetIndex;
-        InterlockedMax(pathMeet[gPathIndex + bSTART_pathMeet].y, threadMeetVisited);
+        StorePathMeetX(gPathIndex + bSTART_pathMeet, gMeetIndex);
+        InterlockedMaxPathMeetY(gPathIndex + bSTART_pathMeet, threadMeetVisited);
     }
 }

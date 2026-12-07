@@ -5,7 +5,6 @@
 #define SAMPLE_TSP 2
 
 static const float3 Epsilon = float3(1E-6, 1E-6, 1E-6);
-StructuredBuffer<uint> MapData;
 uint bSTART_map;
 int numCubesPerAxis;
 float IsoLevel;
@@ -31,7 +30,7 @@ uint ReadMapData(int3 coord){
     coord += 1; 
     coord = clamp(coord, 0, numCubesPerAxis + 2);
     uint address = indexFromCoordManual(coord, numCubesPerAxis + 3);
-    return MapData[address + bSTART_map];
+    return LoadMeshMap(address + bSTART_map);
 }
 
 //c must be 0 < c < 1
