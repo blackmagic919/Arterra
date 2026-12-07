@@ -75,12 +75,17 @@ namespace Arterra.Data.Entity.Behavior {
             ) {
                 return false;
             }
+            if (ColliderUpdateBehavior.GetColliderDist(self, mate) < manager.settings.ContactDistance) {
+                path.pathFinder.hasPath = false;
+                return true;
+            }
 
             int PathDist = movement.pathDistance;
             int3 pathOrigin = path.GetPathOrigin(settings.Task1Name);
             int3 destination = (int3)math.round(mate.origin) - pathOrigin;
             if(!path.FindPathOrApproachTarget(settings.Task1Name, pathOrigin, destination, PathDist + 1,
-                MMove.Profile(mmove, settings.Task2Name, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath))
+                MMove.Profile(mmove, settings.Task2Name, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath)
+                || nPath is not { Length: > 0 })
                 return false;
             path.SetPath(pathOrigin, nPath);
             manager.Transition(settings.Task2Name);
@@ -110,7 +115,7 @@ namespace Arterra.Data.Entity.Behavior {
             
             if (settings.OnSwitchPath.value != null) {
                 foreach(var trans in settings.OnSwitchPath.value) 
-                    if(manager.Transition(trans)) return;
+                    if (manager.Transition(trans) || manager.TaskIndex != settings.Task1Name) return;
             }
 
             if (!FindMate()) manager.Transition(settings.OnNotFoundTransition);

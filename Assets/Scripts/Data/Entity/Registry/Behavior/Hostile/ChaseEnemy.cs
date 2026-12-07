@@ -146,50 +146,48 @@ namespace Arterra.Data.Entity.Behavior {
         public override void Update(BehaviorEntity.Animal self) {
             if (self.context != BehaviorEntity.UpdateContext.Simulation) return;
             if (manager.TaskIndex != settings.TaskName) return;
-            if (!settings.FindPreferredEnemyEntity(self,  SearchDistance, out Entity Enemy, relations)) {
+            if (!settings.FindPreferredEnemyEntity(self, SearchDistance, out Entity enemy, relations)) {
                 // Re-entering chase repeats the failed target search in TransitionTo,
                 // leaving the state and old path frozen when that transition fails.
                 path.pathFinder.hasPath = false;
                 manager.Transition(settings.OnNotFoundTransition);
                 return;
             }
-            
+            if (TryReachEnemy(enemy)) return;
+
             Movement.FollowDynamic(self, self.PathCollider, ref path.pathFinder,
-                MMove.Profile(mmove, settings.TaskName, self.settings), Enemy.origin,
+                MMove.Profile(mmove, settings.TaskName, self.settings), enemy.origin,
                 RunSpeed, movement.rotSpeed, self.DeltaTime, GameEvent.Action_Run,
                 MMove.MovementType(mmove, settings.TaskName)
             );
             
-            float EnemyDist = ColliderUpdateBehavior.GetColliderDist(self, Enemy);
-            if (EnemyDist < manager.settings.ContactDistance && manager.Transition(settings.OnReachEnemyTransition)) {
-                manager.TaskTarget = Enemy.info.rtEntityId;
-            } else if (!path.pathFinder.hasPath && !FindEnemy()) {
+            if (!path.pathFinder.hasPath && !FindEnemyPath(enemy)) {
                 manager.Transition(settings.OnNotFoundTransition);
             }
         }
 
-        private bool FindEnemy() {
-            if (!settings.FindPreferredEnemyEntity(
-                self, SearchDistance,
-                out Entity Enemy, relations)
-            ) return false;
-            
+        private bool TryReachEnemy(Entity enemy) {
+            if (ColliderUpdateBehavior.GetColliderDist(self, enemy) <= manager.settings.ContactDistance
+                && manager.Transition(settings.OnReachEnemyTransition)) {
+                manager.TaskTarget = enemy.info.rtEntityId;
+                path.pathFinder.hasPath = false;
+                return true;
+            }
+            return false;
+        }
+
+        private bool FindEnemyPath(Entity enemy) {
             int PathDist = movement.pathDistance;
             int3 pathOrigin = path.GetPathOrigin(settings.TaskName);
-            int3 destination = (int3)math.round(Enemy.origin) - pathOrigin;
-            if(!path.FindPathOrApproachTarget(settings.TaskName, pathOrigin, destination, PathDist + 1,
-                MMove.Profile(mmove, settings.TaskName, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath))
-                return false;
-            path.SetPath(pathOrigin, nPath);
-            float dist = ColliderUpdateBehavior.GetColliderDist(self, Enemy);
+            int3 destination = (int3)math.round(enemy.origin) - pathOrigin;
+            if (!path.FindPathOrApproachTarget(settings.TaskName, pathOrigin, destination, PathDist + 1,
+                MMove.Profile(mmove, settings.TaskName, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath)
+                || nPath is not { Length: > 0 }) return false;
 
-
-            //If it can't get to the Enemy and is currently at the closest position it can be
-            if (math.all(path.pathFinder.destination == pathOrigin)) {
-                if (dist <= manager.settings.ContactDistance && manager.Transition(settings.OnReachEnemyTransition)) {
-                    manager.TaskTarget = Enemy.info.rtEntityId;
-                } return false;
-            } return true;
+            var candidate = new PathFinderBehavior.PathInfo(pathOrigin, nPath);
+            if (math.all(candidate.destination == pathOrigin)) return false;
+            path.pathFinder = candidate;
+            return true;
         }
 
         private float GetSearchChange() {
@@ -199,9 +197,13 @@ namespace Arterra.Data.Entity.Behavior {
         }
 
         public bool TransitionTo() {
-            if (self.random.NextFloat() > GetSearchChange())
+            if (self.random.NextFloat() > GetSearchChange()
+                || !settings.FindPreferredEnemyEntity(self, SearchDistance, out Entity enemy, relations))
                 return false;
-            return FindEnemy();
+
+            // The contact transition has already selected the next state.
+            if (TryReachEnemy(enemy)) return false;
+            return FindEnemyPath(enemy);
         }
 
         public override void AddBehaviorDependencies(Dictionary<Behaviors, int> heirarchy) {

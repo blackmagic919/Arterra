@@ -156,8 +156,12 @@ namespace Arterra.Data.Entity.Behavior{
 
         private void Unburrow(BehaviorEntity.Animal self) {
             if (!path.pathFinder.hasPath) {
-                if (foundSurface) manager.Transition(settings.OnReachSurface);
-                else FindPathOut();
+                if (foundSurface) {
+                    manager.Transition(settings.OnReachSurface);
+                    return;
+                }
+                FindPathOut();
+                if (!path.pathFinder.hasPath) return;
             }
 
             float speed = WalkSpeed(settings.Task3Name);
@@ -170,11 +174,12 @@ namespace Arterra.Data.Entity.Behavior{
 
         private void FindPathOut() {
             int3 pathOrigin = path.GetPathOrigin(settings.Task3Name);
-             if(!path.FindMatchAlongRay(settings.Task3Name, pathOrigin, (float3)Vector3.up, movement.pathDistance,
+            if (!path.FindMatchAlongRay(settings.Task3Name, pathOrigin, (float3)Vector3.up, movement.pathDistance,
                 settings.paths.BurrowBounds, settings.paths.BurrowProfile,
                 settings.paths.SurfBounds, settings.paths.SurfProfile,
                 out foundSurface, out PathFinderBehavior.PathData nPath)) return;
-            path.SetPath(pathOrigin, nPath);
+            if (nPath is { Length: > 0 }) path.SetPath(pathOrigin, nPath);
+            else path.pathFinder.hasPath = false;
         }
 
         public bool TransitionToTask1() {
@@ -193,11 +198,12 @@ namespace Arterra.Data.Entity.Behavior{
             int pathLength = (int)DigDist;
 
             if(!path.FindPathAlongRay(settings.Task1Name, (int3)origin, ref digDir, pathLength, 
-                settings.paths.BurrowBounds, settings.paths.BurrowProfile, out PathFinderBehavior.PathData nPath))
+                settings.paths.BurrowBounds, settings.paths.BurrowProfile, out PathFinderBehavior.PathData nPath)
+                || nPath == null || nPath.Length < pathLength)
                 return false;
             int3 pathOrigin = path.GetPathOrigin(settings.Task1Name);
             PathFinderBehavior.PathData toStart = PathFinderBehavior.GetStraightLinePath(pathOrigin, (int3)origin);
-            if (nPath.Length < pathLength) return false;
+            if (toStart.Length == 0 && nPath.Length == 0) return false;
             path.SetPath(pathOrigin, toStart.Concat(nPath));
             return true;
         }

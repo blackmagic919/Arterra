@@ -73,6 +73,7 @@ namespace Arterra.Data.Entity.Behavior {
                     MMove.Profile(mmove, manager.TaskIndex, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath)) {
                     return; // Search is throttled; this is not an unreachable result.
                 }
+                if (nPath is not { Length: > 0 }) return;
                 path.SetPath(pathOrigin, nPath);
             }
 

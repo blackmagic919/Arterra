@@ -61,7 +61,7 @@ namespace Arterra.Data.Entity.Behavior {
                 if (manager.Transition(settings.OnStopFlyTransition)) return;
             } else if (settings.OnSwitchPath.value != null) {
                 foreach (var transition in settings.OnSwitchPath.value) {
-                    if (manager.Transition(transition)) return;
+                    if (manager.Transition(transition) || manager.TaskIndex != settings.TaskName) return;
                 }
             }
 
@@ -70,7 +70,8 @@ namespace Arterra.Data.Entity.Behavior {
 
             int3 pathOrigin = path.GetPathOrigin(settings.TaskName);
             if(!path.FindPathAlongRay(settings.TaskName, pathOrigin, ref flightDir, movement.pathDistance,
-                MMove.Profile(mmove, settings.TaskName, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath))
+                MMove.Profile(mmove, settings.TaskName, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath)
+                || nPath is not { Length: > 0 })
                 return;
             path.SetPath(pathOrigin, nPath);
             if (path.pathFinder.hasPath) manager.Transition(settings.FollowTaskName);

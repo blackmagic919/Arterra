@@ -160,6 +160,7 @@ namespace Arterra.Data.Entity.Behavior {
                 return;
             }
             notFoundCooldown = 0;
+            if (TryReachPrey(prey)) return;
 
             Movement.FollowDynamic(self, self.PathCollider, ref path.pathFinder,
                 MMove.Profile(mmove, settings.TaskName, self.settings), prey.origin,
@@ -167,10 +168,7 @@ namespace Arterra.Data.Entity.Behavior {
                 MMove.MovementType(mmove, settings.TaskName)
             );
             
-            float preyDist = ColliderUpdateBehavior.GetColliderDist(self, prey);
-            if (preyDist < manager.settings.ContactDistance && manager.Transition(settings.OnReachPreyTransition)) {
-                manager.TaskTarget = prey.info.rtEntityId;
-            } else if (!path.pathFinder.hasPath && !FindPrey(out bool Locked)) {
+            if (!path.pathFinder.hasPath && (StopHunting() || !FindPreyPath(prey, retryIfThrottled: true))) {
                 if (notFoundCooldown <= 0) {
                     manager.Transition(settings.OnNotFoundTransition);
                     notFoundCooldown = NotFoundRetryDelay;
@@ -178,37 +176,40 @@ namespace Arterra.Data.Entity.Behavior {
             }
         }
 
-        private bool FindPrey(out bool LockedOn) {
-            LockedOn = false;
-            if (StopHunting()) return false;
-            if (!settings.FindPreferredPreyEntity(
-                self, consumables,
-                movement.pathDistance,
-                out Entity prey, relations)
-            ) return false;
-            
+        private bool TryReachPrey(Entity prey) {
+            if (ColliderUpdateBehavior.GetColliderDist(self, prey) <= manager.settings.ContactDistance
+                && manager.Transition(settings.OnReachPreyTransition)) {
+                manager.TaskTarget = prey.info.rtEntityId;
+                path.pathFinder.hasPath = false;
+                return true;
+            }
+            return false;
+        }
+
+        private bool FindPreyPath(Entity prey, bool retryIfThrottled) {
             int PathDist = movement.pathDistance;
             int3 pathOrigin = path.GetPathOrigin(settings.TaskName);
             int3 destination = (int3)math.round(prey.origin) - pathOrigin;
-            if (path.FindPathOrApproachTarget(settings.TaskName, pathOrigin, destination, PathDist + 1,
-                MMove.Profile(mmove, settings.TaskName, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath)){
-                path.SetPath(pathOrigin, nPath);
-                LockedOn = true;
-                notFoundCooldown = 0;
-            } else return true;
+            if (!path.FindPathOrApproachTarget(settings.TaskName, pathOrigin, destination, PathDist + 1,
+                MMove.Profile(mmove, settings.TaskName, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath))
+                return retryIfThrottled;
+            if (nPath is not { Length: > 0 }) return false;
 
-            float dist = ColliderUpdateBehavior.GetColliderDist(self, prey);
-            //If it can't get to the prey and is currently at the closest position it can be
-            if (math.all(path.pathFinder.destination == pathOrigin)) {
-                if (dist <= manager.settings.ContactDistance && manager.Transition(settings.OnReachPreyTransition)) {
-                    manager.TaskTarget = prey.info.rtEntityId;
-                } return false;
-            } return true;
+            var candidate = new PathFinderBehavior.PathInfo(pathOrigin, nPath);
+            if (math.all(candidate.destination == pathOrigin)) return false;
+            path.pathFinder = candidate;
+            notFoundCooldown = 0;
+            return true;
         }
 
         public bool TransitionTo() {
-            if (!BeginHunting()) return false;
-            return FindPrey(out bool Locked) && Locked;
+            if (!BeginHunting() || StopHunting()
+                || !settings.FindPreferredPreyEntity(self, consumables, movement.pathDistance, out Entity prey, relations))
+                return false;
+
+            // The contact transition has already selected the next state.
+            if (TryReachPrey(prey)) return false;
+            return FindPreyPath(prey, retryIfThrottled: false);
         }
 
         public override void AddBehaviorDependencies(Dictionary<Behaviors, int> heirarchy) {

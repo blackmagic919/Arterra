@@ -65,7 +65,8 @@ namespace Arterra.Data.Entity.Behavior{
                     MMove.MovementType(mmove, settings.TaskName)
                 );
                 return;
-            } if (foundGround) manager.Transition(settings.OnReachGround);
+            }
+            if (foundGround && manager.Transition(settings.OnReachGround)) return;
 
             float t = math.abs(manager.TaskDuration);
             float descentAngleProgress = 1 - math.exp(-t * LandAngleFalloff);
@@ -87,7 +88,7 @@ namespace Arterra.Data.Entity.Behavior{
                 MMove.Profile(mmove, settings.TaskName, self.settings),
                 MMove.Profile(mmove, settings.OnReachGround, self.settings),
                 EntityJob.cxt, out foundGround, out PathFinderBehavior.PathData nPath)) return;
-            path.SetPath(pathOrigin, nPath);
+            if (nPath is { Length: > 0 }) path.SetPath(pathOrigin, nPath);
         }
 
 
@@ -108,9 +109,13 @@ namespace Arterra.Data.Entity.Behavior{
 
         private bool TestProxyLand() {
             if (settings.ProxyTestTransitions.value == null) return false;
+            EntitySMTasks currentTask = manager.TaskIndex;
             foreach(EntitySMTasks state in settings.ProxyTestTransitions.value) {
                 //if we are able to transition 'i.e. the on-land proxy wants to do something', then we try to land
-                if (!manager.Transition(state)) continue;
+                if (!manager.Transition(state)) {
+                    if (manager.TaskIndex != currentTask) return false;
+                    continue;
+                }
                 manager.Transition(settings.TaskName);
                 return false;
             } return false;

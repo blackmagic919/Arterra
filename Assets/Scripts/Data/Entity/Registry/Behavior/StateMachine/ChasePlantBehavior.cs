@@ -57,47 +57,40 @@ namespace Arterra.Data.Entity.Behavior {
             );
             if (path.pathFinder.hasPath) return;
 
-            if (findPlant.FindPreferredPreyPlant((int3)math.round(self.position), SearchPlantDist, out int3 preyPos)
-                && ColliderUpdateBehavior.GetColliderDist(self, preyPos)
-                <= manager.settings.ContactDistance
-            ) {
-                if(manager.Transition(settings.OnReachPreyTransition)) {
-                    manager.TaskPosition = preyPos;
-                    return;
-                }
-            } 
-            if (!FindPrey(out bool Locked)) manager.Transition(settings.OnNotFoundTransition);
+            if (!FindPrey(out _)) manager.Transition(settings.OnNotFoundTransition);
         }
 
         public bool FindPrey(out bool LockedOn) {
             LockedOn = false;
-            if (StopHunting()) return false;
             if(!findPlant.FindPreferredPreyPlant(
                 (int3)math.round(self.position),
                 SearchPlantDist,
                 out int3 preyPos
             )) return false;
 
+            if (ColliderUpdateBehavior.GetColliderDist(self, preyPos) <= manager.settings.ContactDistance
+                && manager.Transition(settings.OnReachPreyTransition)) {
+                manager.TaskPosition = preyPos;
+                path.pathFinder.hasPath = false;
+                return true;
+            }
+            if (StopHunting()) return false;
+
             int3 pathOrigin = path.GetPathOrigin(settings.TaskName);
-            if(path.FindPathOrApproachTarget(settings.TaskName, pathOrigin, preyPos - pathOrigin, movement.pathDistance,
+            if (!path.FindPathOrApproachTarget(settings.TaskName, pathOrigin, preyPos - pathOrigin, movement.pathDistance,
                 MMove.Profile(mmove, settings.TaskName, self.settings),
-                EntityJob.cxt, out PathFinderBehavior.PathData nPath)) {
-                path.SetPath(pathOrigin, nPath);
-                LockedOn = true;
-            } else return true;
+                EntityJob.cxt, out PathFinderBehavior.PathData nPath)) return true;
+            if (nPath is not { Length: > 0 }) return false;
 
-            float dist = ColliderUpdateBehavior.GetColliderDist(self, preyPos);
-
-            //If it can't get to the prey and is currently at the closest position it can be
-            if (math.all(path.pathFinder.destination == pathOrigin)) {
-                if (dist <= manager.settings.ContactDistance && manager.Transition(settings.OnReachPreyTransition)) {
-                    manager.TaskPosition = preyPos;
-                } return false;
-            } return true;
+            var candidate = new PathFinderBehavior.PathInfo(pathOrigin, nPath);
+            if (math.all(candidate.destination == pathOrigin)) return false;
+            path.pathFinder = candidate;
+            LockedOn = true;
+            return true;
         }
 
         public bool TransitionTo() {
-            if (!BeginHunting()) return false;
+            if (!BeginHunting() || StopHunting()) return false;
             return FindPrey(out bool Locked) && Locked;
         }
 

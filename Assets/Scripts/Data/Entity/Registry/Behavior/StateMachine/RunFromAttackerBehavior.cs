@@ -55,7 +55,8 @@ namespace Arterra.Data.Entity.Behavior {
                 int3 pathOrigin = path.GetPathOrigin(settings.TaskName);
                 if(!path.FindPathAlongRay(settings.TaskName, pathOrigin, ref rayDir, PathDist + 1,
                     MMove.Profile(mmove, settings.TaskName, self.settings), 
-                    EntityJob.cxt, out PathFinderBehavior.PathData nPath)) return;
+                    EntityJob.cxt, out PathFinderBehavior.PathData nPath)
+                    || nPath is not { Length: > 0 }) return;
                 path.SetPath(pathOrigin, nPath);
             }
             Movement.FollowStatic(self, self.PathCollider, ref path.pathFinder,

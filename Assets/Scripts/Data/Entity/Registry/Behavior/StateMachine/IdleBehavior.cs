@@ -41,8 +41,9 @@ namespace Arterra.Data.Entity.Behavior {
             
             if (manager.TaskDuration <= 0) manager.Transition(settings.OnCompleteTransition);
             if (settings.CheckTransitions.value == null) return;
+            EntitySMTasks currentTask = manager.TaskIndex;
             foreach(EntitySMTasks tasks in settings.CheckTransitions.value) {
-                if(manager.Transition(tasks)) return;
+                if (manager.Transition(tasks) || manager.TaskIndex != currentTask) return;
             }
         }
 

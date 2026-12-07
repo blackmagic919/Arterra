@@ -57,7 +57,7 @@ namespace Arterra.Data.Entity.Behavior {
                 if (manager.Transition(settings.OnStopWalkTransition)) return;
             } else if (settings.OnSwitchPath.value != null) {
                 foreach (var transition in settings.OnSwitchPath.value) {
-                    if (manager.Transition(transition)) return;
+                    if (manager.Transition(transition) || manager.TaskIndex != settings.TaskName) return;
                 }
             }
 
@@ -74,7 +74,8 @@ namespace Arterra.Data.Entity.Behavior {
             if (PathFinderBehavior.VerifyProfile(pathOrigin + dP, profile, EntityJob.cxt)) {
                 if(!path.FindPath(settings.TaskName, pathOrigin, dP, PathDist + 1,
                     MMove.Profile(mmove, settings.TaskName, self.settings),
-                    EntityJob.cxt, out PathFinderBehavior.PathData nPath)) return;
+                    EntityJob.cxt, out PathFinderBehavior.PathData nPath)
+                    || nPath is not { Length: > 0 }) return;
                 path.SetPath(pathOrigin, nPath);
             } if (path.pathFinder.hasPath) manager.Transition(settings.FollowTaskName);
         }

@@ -196,6 +196,7 @@ namespace Arterra.Data.Entity.Behavior {
             }
 
             settings.CalculateBoidDirection(self, mod, relations);
+            if (manager.TaskIndex != settings.TaskName) return;
             if (path.pathFinder.hasPath) {
                 Movement.FollowStatic(self, self.PathCollider, ref path.pathFinder,
                     MMove.Profile(mmove, manager.TaskIndex, self.settings),
@@ -205,6 +206,9 @@ namespace Arterra.Data.Entity.Behavior {
                 return;  
             }
             
+            bool flightExpired = manager.TaskDuration <= 0;
+            if (flightExpired && manager.Transition(settings.OnStopWalkTransition)) return;
+
             int3 pathOrigin = path.GetPathOrigin(settings.TaskName);
             if(!path.FindPathAlongRay(
                 settings.TaskName,
@@ -213,17 +217,18 @@ namespace Arterra.Data.Entity.Behavior {
                 EntityJob.cxt, out PathFinderBehavior.PathData nPath
             )) return;
 
-            path.SetPath(pathOrigin, nPath);
-            // Blend flocking influences with pathfinding direction
-            float3 pathFindDir = math.normalizesafe(path.pathFinder.destination - self.origin);
-            moveDirection = math.normalizesafe(pathFindDir + settings.DirectionBias);
-            if(MMove.MovementType(mmove, manager.TaskIndex) == Movement.FollowType.Planar)
-                moveDirection.y = 0;
+            if (nPath is { Length: > 0 }) {
+                path.SetPath(pathOrigin, nPath);
+                // Blend flocking influences with pathfinding direction
+                float3 pathFindDir = math.normalizesafe(path.pathFinder.destination - self.origin);
+                moveDirection = math.normalizesafe(pathFindDir + settings.DirectionBias);
+                if (MMove.MovementType(mmove, manager.TaskIndex) == Movement.FollowType.Planar)
+                    moveDirection.y = 0;
+            }
 
-            if (manager.TaskDuration <= 0) manager.Transition(settings.OnStopWalkTransition);
-            else if (settings.OnSwitchPath.value != null) {
+            if (!flightExpired && settings.OnSwitchPath.value != null) {
                 foreach(var trans in settings.OnSwitchPath.value) 
-                    if(manager.Transition(trans)) return;
+                    if (manager.Transition(trans) || manager.TaskIndex != settings.TaskName) return;
             }
         }
 
