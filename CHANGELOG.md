@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.2.18] - 2026-12-07
+
 ## Fixed
 - Added support for DX11 and all Non Dynamic Type Buffer Binding languages
 - Entities getting stuck in switching states due to improper shared pathfinder usage
