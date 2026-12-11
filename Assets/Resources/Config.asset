@@ -20,6 +20,7 @@ MonoBehaviour:
           value:
             BakedTextureSizePX: 128
             InScatterDetail: 6
+            InScatterConcentration: 2
             NumOpticalDepthPoints: 8
             NumRemainderOpticalDepthPoints: 4
             LuminanceTextureSizePX: 256

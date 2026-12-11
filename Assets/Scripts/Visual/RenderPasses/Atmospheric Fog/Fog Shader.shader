@@ -72,7 +72,7 @@ Shader "Hidden/Fog"
                 float rayLength = GetAtmosphereRayLength(rawDepth, GetViewVectorWS(uv));
                 if(rayLength <= 0.0f) return originalColor;
 
-                uint layer = GetScatterLayer(rayLength, GetScatterStep());
+                uint layer = GetScatterLayer(rayLength);
                 ScatterData scatter = _RemainderScatter[GetRemainderIndex(pixel)];
 
                 if(layer > 0u) {

@@ -2,7 +2,7 @@
 #define FRUSTUM_LIGHT_SPACE_INCLUDED
 
 // Matrix-based frustum-space frame for the camera footprint volume.
-// wsToFs maps WS -> FS where FS.xy are footprint UVs and FS.z is light-axis depth.
+// wsToFs maps WS -> FS where FS.xy are footprint UVs and FS.z is a fixed layer coordinate.
 // fsToWs maps FS -> WS.
 float4x4 _FrustumLightWSToFS;
 float4x4 _FrustumLightFSToWS;

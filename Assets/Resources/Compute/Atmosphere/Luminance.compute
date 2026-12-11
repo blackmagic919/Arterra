@@ -11,7 +11,7 @@
 // Create a RenderTexture with enableRandomWrite flag and set it
 // with cs.SetTexture
 RWStructuredBuffer<float3> luminance;
-RWStructuredBuffer<float> sunRayLengths;
+RWStructuredBuffer<float2> sunRayDepthBounds;
 RWByteAddressBuffer singleOriginLuminanceAccum;
 
 const static uint numThreads = 8;
@@ -19,6 +19,9 @@ const static uint numThreads2 = 32;
 uint sunHeight;
 uint sunWidth;
 float3 _SingleRayOriginWS;
+float3 _SingleRayDirectionWS;
+uint _NumSingleOriginDepthPoints;
+float _FrustumLightDepthStep;
 
 float3 _LightDirection; //Global Variable
 
@@ -55,54 +58,52 @@ void Bake (uint3 id : SV_DispatchThreadID)
     float3 frustumOriginWS = FSUVToWSPos(fsUV);
     uint pixelIndex = indexFromCoord2DManual(viewX, viewY, sunHeight);
 
-    float3 lightDir = normalize(_LightDirection);
-    float sunRayLength = raySphere(_WorldSpaceCameraPos, _AtmosphereRadius, frustumOriginWS, lightDir).y;
-    sunRayLength = max(sunRayLength, 0.0f);
-    sunRayLengths[pixelIndex] = sunRayLength;
-
-    float3 rayStartWS = frustumOriginWS + lightDir * sunRayLength;
-    float3 rayDir = -lightDir;
-
-
-    float segments = max((float)(_NumSunDepthPoints - 1u), 1.0f);
-    float stepSize = sunRayLength / segments;
+    float3 rayDir = -normalize(_LightDirection);
+    float2 sphere = raySphere(_WorldSpaceCameraPos, _AtmosphereRadius, frustumOriginWS, rayDir);
+    float entry = max(sphere.x, 0.0f);
+    float exit = entry + max(sphere.y, 0.0f);
+    float2 depthBounds = float2(entry, exit) / _FrustumLightDepthStep;
+    sunRayDepthBounds[pixelIndex] = depthBounds;
 
     uint opticalSampleCount = max(_NumLuminanceOpticalDepthPoints, 1u);
     float invOpticalSampleCount = 1.0f / (float)opticalSampleCount;
     float isoScale = max((float)IsoLevel, 1.0f);
     float3 cumulativeDepth = 0;
 
-    for(uint depth = 0; depth < _NumSunDepthPoints; depth++){
+    for(uint depth = 0; depth < _NumSunDepthPoints; depth++) {
         uint texelIndex = indexFromCoordIrregular(viewX, viewY, depth, sunHeight, _NumSunDepthPoints);
         luminance[texelIndex] = _MainLightColor.rgb * exp(-cumulativeDepth);
+        if(depth + 1u >= _NumSunDepthPoints) break;
 
-        if(depth + 1u >= _NumSunDepthPoints)
-            break;
+        // Fixed planes and fixed substeps; only the sphere boundary clips an interval.
+        float start = max((float)depth, depthBounds.x);
+        float end = min((float)(depth + 1u), depthBounds.y);
+        float length = max(end - start, 0.0f) * _FrustumLightDepthStep;
+        if(length <= 0.0f) continue;
 
         float3 segmentOpticalAccum = 0;
         for(uint opticalSample = 0u; opticalSample < opticalSampleCount; opticalSample++) {
             float intervalT = ((float)opticalSample + 0.5f) * invOpticalSampleCount;
-            float3 samplePointWS = rayStartWS + rayDir * (stepSize * ((float)depth + intervalT));
+            float distance = lerp(start, end, intervalT) * _FrustumLightDepthStep;
+            float3 samplePointWS = frustumOriginWS + rayDir * distance;
             segmentOpticalAccum += SampleMapData(samplePointWS).extinctionCoeff / isoScale;
         }
-
-        float3 segmentOpticalAverage = segmentOpticalAccum * invOpticalSampleCount;
-        cumulativeDepth += segmentOpticalAverage * stepSize;
+        cumulativeDepth += segmentOpticalAccum * (invOpticalSampleCount * length);
     }
 }
 
 [numthreads(numThreads2,1,1)]
 void SampleSingleOrigin (uint3 id : SV_DispatchThreadID)
 {
-    uint sampleCount = max(_NumSunDepthPoints + _NumLuminanceOpticalDepthPoints, 1u);
+    uint sampleCount = max(_NumSingleOriginDepthPoints + _NumLuminanceOpticalDepthPoints, 1u);
     if(id.x >= sampleCount || id.y > 0u || id.z > 0u)
         return;
 
-    uint segmentCount = (_NumSunDepthPoints > 0u) ? (_NumSunDepthPoints - 1u) : 0u;
+    uint segmentCount = (_NumSingleOriginDepthPoints > 0u) ? (_NumSingleOriginDepthPoints - 1u) : 0u;
     if(id.x >= segmentCount)
         return;
 
-    float3 lightDir = normalize(_LightDirection);
+    float3 lightDir = normalize(_SingleRayDirectionWS);
     float sunRayLength = raySphere(_WorldSpaceCameraPos, _AtmosphereRadius, _SingleRayOriginWS, lightDir).y;
     sunRayLength = max(sunRayLength, 0.0f);
     if(sunRayLength <= 0.0f)

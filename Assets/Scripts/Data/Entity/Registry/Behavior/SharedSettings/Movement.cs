@@ -304,7 +304,7 @@ namespace Arterra.Data.Entity.Behavior {
                     if (math.lengthsq(aim) > 1E-6f) rot = Quaternion.LookRotation(aim);
                     break;
                 case FollowType.Move3D:
-                    if (math.lengthsq(aim) > 1E-6f)  rot = Quaternion.LookRotation(new float3(aim.x, 0, aim.z));
+                    if (math.lengthsq(aim.xz) > 1E-6f)  rot = Quaternion.LookRotation(new float3(aim.x, 0, aim.z));
                     break;
                 default:
                     if (math.lengthsq(aim) > 1E-6F) rot = Quaternion.LookRotation(aim);

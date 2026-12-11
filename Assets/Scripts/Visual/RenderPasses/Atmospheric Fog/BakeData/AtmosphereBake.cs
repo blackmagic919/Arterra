@@ -27,6 +27,14 @@ namespace Arterra.Configuration.Quality {
         /// </summary>
         public int InScatterDetail; // 6
         /// <summary>
+        /// Concentrates in-scatter samples near the camera. Zero gives uniform spacing;
+        /// larger values increase segment lengths with distance while preserving the total sample count.
+        /// </summary>
+        [Range(0f, 8f)]
+        [System.ComponentModel.DefaultValue(2f)]
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Populate)]
+        public float InScatterConcentration;
+        /// <summary>
         /// The number of optical depth points to sample along rays used to calculate in-scatter.
         /// The number of optical depth points is exactly <see cref="NumOpticalDepthPoints"/>. 
         /// </summary>
@@ -36,12 +44,13 @@ namespace Arterra.Configuration.Quality {
         /// </summary>
         public int NumRemainderOpticalDepthPoints; // 4
         /// <summary>
-        /// The size of the luminance precompute texture in pixels.
+        /// The initial column count per axis of the luminance grid. World-space spacing
+        /// stays fixed; later views can require more or fewer columns.
         /// </summary>
         public int LuminanceTextureSizePX; // 128
         /// <summary>
-        /// Exact number of depth layers used by the luminance precompute.
-        /// This is used directly and does not use power-of-two expansion.
+        /// The initial depth resolution used to establish fixed world-space layer spacing.
+        /// The grid includes additional boundary layers as needed and does not use power-of-two expansion.
         /// </summary>
         public int LuminanceDetail; // 64
         /// <summary>
@@ -63,9 +72,11 @@ namespace Arterra.Engine.Rendering {
         private const int ScatterDataStride = sizeof(float) * 6;
 
         private ComputeBuffer OpticalInfo;
+        private ComputeBuffer inScatterDistances;
+        private Vector4 inScatterDistribution;
         private ComputeBuffer remainderScatter;
         private ComputeBuffer sunLuminance;
-        private ComputeBuffer sunRayLengths;
+        private ComputeBuffer sunRayDepthBounds;
         private ComputeBuffer singleOriginLuminanceAccum;
 
         private ComputeShader LuminanceCompute;
@@ -76,6 +87,10 @@ namespace Arterra.Engine.Rendering {
         private int opticalBakeGroupsY;
         private int remainderGroupSizeX;
         private int remainderGroupSizeY;
+        private int luminanceWidth;
+        private int luminanceHeight;
+        private int luminanceDepth;
+        private Vector3 luminanceSpacing;
         private bool singleOriginReadbackPending;
         private Vector3 singleOriginLuminanceCached = Vector3.one;
         private Arterra.Configuration.Quality.Atmosphere settings;
@@ -90,6 +105,9 @@ namespace Arterra.Engine.Rendering {
         public AtmosphereBake(float atmosphereRadius) {
             this.settings = Config.CURRENT.Quality.Atmosphere.value;
             this.atmosphereRadius = atmosphereRadius;
+            luminanceWidth = LuminanceTextureSizePX;
+            luminanceHeight = LuminanceTextureSizePX;
+            luminanceDepth = NumLuminancePoints;
 
             LuminanceCompute = Resources.Load<ComputeShader>("Compute/Atmosphere/Luminance");
             OpticalDataCompute = Resources.Load<ComputeShader>("Compute/Atmosphere/OpticalData");
@@ -97,21 +115,39 @@ namespace Arterra.Engine.Rendering {
             int numPixels = settings.BakedTextureSizePX * settings.BakedTextureSizePX;
             int luminancePixels = LuminanceTextureSizePX * LuminanceTextureSizePX;
             sunLuminance = new ComputeBuffer(luminancePixels * NumLuminancePoints, sizeof(float) * 3, ComputeBufferType.Structured, ComputeBufferMode.Immutable);
-            sunRayLengths = new ComputeBuffer(luminancePixels, sizeof(float), ComputeBufferType.Structured, ComputeBufferMode.Immutable);
+            sunRayDepthBounds = new ComputeBuffer(luminancePixels, sizeof(float) * 2, ComputeBufferType.Structured, ComputeBufferMode.Immutable);
             singleOriginLuminanceAccum = new ComputeBuffer(3, sizeof(uint), ComputeBufferType.Raw, ComputeBufferMode.Immutable);
 
             int numOpticalSamples = numPixels * NumInScatterPoints;
             this.OpticalInfo = new ComputeBuffer(numOpticalSamples, ScatterDataStride, ComputeBufferType.Structured, ComputeBufferMode.Immutable);
+            var distances = GetDistances();
+            inScatterDistances = new ComputeBuffer(distances.Length, sizeof(float), ComputeBufferType.Structured, ComputeBufferMode.Immutable);
+            inScatterDistances.SetData(distances);
             SetupData();
+        }
+
+        float[] GetDistances() {
+            float concentration = Mathf.Clamp(settings.InScatterConcentration, 0f, 8f);
+            if (concentration < 0.0001f) concentration = 0f;
+            double scale = Math.Exp(concentration) - 1.0;
+            inScatterDistribution = new Vector4(concentration, (float)scale, concentration > 0f ? 1f / concentration : 0f, 0f);
+            var distances = new float[NumInScatterPoints];
+            for (int i = 0; i < distances.Length; i++) {
+                double progress = (double)i / Math.Max(distances.Length - 1, 1);
+                distances[i] = atmosphereRadius * (float)(concentration > 0f
+                    ? (Math.Exp(concentration * progress) - 1.0) / scale : progress);
+            }
+            return distances;
         }
 
         public void ReleaseData() {
             initialized = false;
             OpticalInfo?.Release();
+            inScatterDistances?.Release();
             remainderScatter?.Release();
             remainderScatter = null;
             sunLuminance?.Release();
-            sunRayLengths?.Release();
+            sunRayDepthBounds?.Release();
             singleOriginLuminanceAccum?.Release();
             singleOriginReadbackPending = false;
             singleOriginLuminanceCached = Vector3.one;
@@ -125,21 +161,19 @@ namespace Arterra.Engine.Rendering {
             if (settings.BakedTextureSizePX == 0)
                 return;
 
-            UpdateFrustumLightVolumeData(lightDirection);
-            SetSunLuminanceGlobalData();
+            if (!UpdateFrustumLightVolumeData(cmd, lightDirection)) return;
+            SetSunLuminanceGlobalData(cmd);
 
             ExecuteLuminanceMarch(cmd);
         }
 
-        public void ExecuteOptical(CommandBuffer cmd, Vector3 lightDirection) {
+        public void ExecuteOptical(CommandBuffer cmd) {
             if (!GPUMapManager.initialized)
                 return;
             if (!initialized)
                 return;
             if (settings.BakedTextureSizePX == 0)
                 return;
-
-            UpdateFrustumLightVolumeData(lightDirection);
 
             cmd.DispatchCompute(OpticalDataCompute, opticalBakeKernel, opticalBakeGroupsX, opticalBakeGroupsY, 1);
         }
@@ -153,6 +187,8 @@ namespace Arterra.Engine.Rendering {
 
         public void SetBakedData(Material material) {
             material.SetBuffer("_OpticalInfo", OpticalInfo);
+            material.SetBuffer("_InScatterDistances", inScatterDistances);
+            material.SetVector("_InScatterDistribution", inScatterDistribution);
             material.SetFloat("_AtmosphereRadius", atmosphereRadius);
             material.SetFloat("_GroundExtinctionMultiplier", Mathf.Max(settings.GroundExtinctionMultiplier, 0f));
             material.SetInt("_NumInScatterPoints", NumInScatterPoints);
@@ -166,50 +202,92 @@ namespace Arterra.Engine.Rendering {
 
             LuminanceCompute.SetFloat("_AtmosphereRadius", atmosphereRadius);
 
-            LuminanceCompute.SetInt("_NumSunDepthPoints", NumLuminancePoints);
+            LuminanceCompute.SetInt("_NumSunDepthPoints", luminanceDepth);
             LuminanceCompute.SetInt("_NumLuminanceOpticalDepthPoints", NumLuminanceOpticalDepthPoints);
+            LuminanceCompute.SetInt("_NumSingleOriginDepthPoints", NumLuminancePoints);
 
-            LuminanceCompute.SetInt("sunHeight", LuminanceTextureSizePX);
-            LuminanceCompute.SetInt("sunWidth", LuminanceTextureSizePX);
+            LuminanceCompute.SetInt("sunHeight", luminanceHeight);
+            LuminanceCompute.SetInt("sunWidth", luminanceWidth);
             LuminanceCompute.SetInt("IsoLevel", IsoValue);
 
             int luminanceBakeKernel = LuminanceCompute.FindKernel("Bake");
             int sampleSingleOriginKernel = LuminanceCompute.FindKernel("SampleSingleOrigin");
 
             LuminanceCompute.SetBuffer(luminanceBakeKernel, "luminance", sunLuminance);
-            LuminanceCompute.SetBuffer(luminanceBakeKernel, "sunRayLengths", sunRayLengths);
-            LuminanceCompute.SetBuffer(sampleSingleOriginKernel, "luminance", sunLuminance);
-            LuminanceCompute.SetBuffer(sampleSingleOriginKernel, "sunRayLengths", sunRayLengths);
+            LuminanceCompute.SetBuffer(luminanceBakeKernel, "sunRayDepthBounds", sunRayDepthBounds);
             LuminanceCompute.SetBuffer(sampleSingleOriginKernel, "singleOriginLuminanceAccum", singleOriginLuminanceAccum);
 
             GPUMapManager.SetDensitySampleData(LuminanceCompute, 0);
             GPUMapManager.SetDensitySampleData(LuminanceCompute, 1);
         }
 
-        void UpdateFrustumLightVolumeData(Vector3 lightDirection) {
+        bool UpdateFrustumLightVolumeData(CommandBuffer cmd, Vector3 lightDirection) {
             Camera camera = Camera.main;
             if (camera == null)
+                return false;
+
+            if (luminanceSpacing.x <= 0f)
+                luminanceSpacing = FrustumLightVolumeBuilder.GetGridSpacing(camera, lightDirection,
+                    atmosphereRadius, LuminanceTextureSizePX, NumLuminancePoints);
+            FrustumLightVolumeCpuData volume = FrustumLightVolumeBuilder.Build(camera, lightDirection, atmosphereRadius, luminanceSpacing);
+            luminanceWidth = volume.size.x;
+            luminanceHeight = volume.size.y;
+            luminanceDepth = volume.size.z;
+            EnsureLuminanceBuffers();
+            ApplyFrustumLightVolumeData(cmd, LuminanceCompute, volume);
+            ApplyFrustumLightVolumeData(cmd, OpticalDataCompute, volume);
+            cmd.SetComputeFloatParam(LuminanceCompute, "_FrustumLightDepthStep", volume.depthStep);
+
+            int bake = LuminanceCompute.FindKernel("Bake");
+            cmd.SetComputeBufferParam(LuminanceCompute, bake, "luminance", sunLuminance);
+            cmd.SetComputeBufferParam(LuminanceCompute, bake, "sunRayDepthBounds", sunRayDepthBounds);
+            cmd.SetComputeBufferParam(OpticalDataCompute, opticalBakeKernel, "sunLuminance", sunLuminance);
+            cmd.SetComputeBufferParam(OpticalDataCompute, opticalBakeKernel, "sunRayDepthBounds", sunRayDepthBounds);
+            cmd.SetComputeBufferParam(OpticalDataCompute, correctRemainderKernel, "sunLuminance", sunLuminance);
+            cmd.SetComputeBufferParam(OpticalDataCompute, correctRemainderKernel, "sunRayDepthBounds", sunRayDepthBounds);
+
+            cmd.SetGlobalMatrix("_FrustumLightWSToFS", volume.wsToFs);
+            cmd.SetGlobalMatrix("_FrustumLightFSToWS", volume.fsToWs);
+            return true;
+        }
+
+        void EnsureLuminanceBuffers() {
+            int pixels = luminanceWidth * luminanceHeight;
+            GrowBuffer(ref sunLuminance, pixels * luminanceDepth, sizeof(float) * 3);
+            GrowBuffer(ref sunRayDepthBounds, pixels, sizeof(float) * 2);
+
+            static void GrowBuffer(ref ComputeBuffer buffer, int count, int stride) {
+                if (buffer.count >= count) return;
+                // Leave some capacity for small view changes without reallocating every frame.
+                var replacement = new ComputeBuffer(Mathf.Max(count, buffer.count + buffer.count / 4), stride,
+                    ComputeBufferType.Structured, ComputeBufferMode.Immutable);
+                buffer.Release();
+                buffer = replacement;
+            }
+        }
+
+        void SetSunLuminanceGlobalData(CommandBuffer cmd = null) {
+            if (cmd == null) {
+                Shader.SetGlobalBuffer("sunLuminance", sunLuminance);
+                Shader.SetGlobalBuffer("sunRayDepthBounds", sunRayDepthBounds);
+                Shader.SetGlobalInt("sunHeight", luminanceHeight);
+                Shader.SetGlobalInt("sunWidth", luminanceWidth);
+                Shader.SetGlobalInt("_NumSunDepthPoints", luminanceDepth);
                 return;
-
-            FrustumLightVolumeCpuData volume = FrustumLightVolumeBuilder.Build(camera, lightDirection, atmosphereRadius);
-            ApplyFrustumLightVolumeData(LuminanceCompute, volume);
-            ApplyFrustumLightVolumeData(OpticalDataCompute, volume);
-
-            Shader.SetGlobalMatrix("_FrustumLightWSToFS", volume.wsToFs);
-            Shader.SetGlobalMatrix("_FrustumLightFSToWS", volume.fsToWs);
+            }
+            cmd.SetGlobalBuffer("sunLuminance", sunLuminance);
+            cmd.SetGlobalBuffer("sunRayDepthBounds", sunRayDepthBounds);
+            cmd.SetGlobalInt("sunHeight", luminanceHeight);
+            cmd.SetGlobalInt("sunWidth", luminanceWidth);
+            cmd.SetGlobalInt("_NumSunDepthPoints", luminanceDepth);
         }
 
-        void SetSunLuminanceGlobalData() {
-            Shader.SetGlobalBuffer("sunLuminance", sunLuminance);
-            Shader.SetGlobalBuffer("sunRayLengths", sunRayLengths);
-            Shader.SetGlobalInt("sunHeight", LuminanceTextureSizePX);
-            Shader.SetGlobalInt("sunWidth", LuminanceTextureSizePX);
-            Shader.SetGlobalInt("_NumSunDepthPoints", NumLuminancePoints);
-        }
-
-        static void ApplyFrustumLightVolumeData(ComputeShader compute, FrustumLightVolumeCpuData volume) {
-            compute.SetMatrix("_FrustumLightWSToFS", volume.wsToFs);
-            compute.SetMatrix("_FrustumLightFSToWS", volume.fsToWs);
+        static void ApplyFrustumLightVolumeData(CommandBuffer cmd, ComputeShader compute, FrustumLightVolumeCpuData volume) {
+            cmd.SetComputeMatrixParam(compute, "_FrustumLightWSToFS", volume.wsToFs);
+            cmd.SetComputeMatrixParam(compute, "_FrustumLightFSToWS", volume.fsToWs);
+            cmd.SetComputeIntParam(compute, "sunWidth", volume.size.x);
+            cmd.SetComputeIntParam(compute, "sunHeight", volume.size.y);
+            cmd.SetComputeIntParam(compute, "_NumSunDepthPoints", volume.size.z);
         }
 
         void SetupOpticalMarch() {
@@ -219,14 +297,15 @@ namespace Arterra.Engine.Rendering {
             OpticalDataCompute.SetFloat("_AtmosphereRadius", atmosphereRadius);
 
             OpticalDataCompute.SetInt("_NumInScatterPoints", NumInScatterPoints);
+            OpticalDataCompute.SetVector("_InScatterDistribution", inScatterDistribution);
             OpticalDataCompute.SetInt("_NumOpticalDepthPoints", settings.NumOpticalDepthPoints);
             OpticalDataCompute.SetInt("_NumRemainderOpticalDepthPoints", settings.NumRemainderOpticalDepthPoints);
-            OpticalDataCompute.SetInt("_NumSunDepthPoints", NumLuminancePoints);
+            OpticalDataCompute.SetInt("_NumSunDepthPoints", luminanceDepth);
 
             OpticalDataCompute.SetInt("SampleTextureHeight", settings.BakedTextureSizePX);
             OpticalDataCompute.SetInt("SampleTextureWidth", settings.BakedTextureSizePX);
-            OpticalDataCompute.SetInt("sunHeight", LuminanceTextureSizePX);
-            OpticalDataCompute.SetInt("sunWidth", LuminanceTextureSizePX);
+            OpticalDataCompute.SetInt("sunHeight", luminanceHeight);
+            OpticalDataCompute.SetInt("sunWidth", luminanceWidth);
             OpticalDataCompute.SetInt("IsoLevel", IsoValue);
 
             opticalBakeKernel = OpticalDataCompute.FindKernel("Bake");
@@ -245,8 +324,9 @@ namespace Arterra.Engine.Rendering {
 
         void BindOpticalKernel(int kernel) {
             OpticalDataCompute.SetBuffer(kernel, "mapData", OpticalInfo);
+            OpticalDataCompute.SetBuffer(kernel, "_InScatterDistances", inScatterDistances);
             OpticalDataCompute.SetBuffer(kernel, "sunLuminance", sunLuminance);
-            OpticalDataCompute.SetBuffer(kernel, "sunRayLengths", sunRayLengths);
+            OpticalDataCompute.SetBuffer(kernel, "sunRayDepthBounds", sunRayDepthBounds);
             GPUMapManager.SetDensitySampleData(OpticalDataCompute, kernel);
         }
 
@@ -273,8 +353,8 @@ namespace Arterra.Engine.Rendering {
         void ExecuteLuminanceMarch(CommandBuffer cmd) {
             int luminanceBakeKernel = LuminanceCompute.FindKernel("Bake");
             LuminanceCompute.GetKernelThreadGroupSizes(luminanceBakeKernel, out uint threadGroupSize, out _, out _);
-            int numThreadsPerAxisX = Mathf.CeilToInt(LuminanceTextureSizePX / (float)threadGroupSize);
-            int numThreadsPerAxisY = Mathf.CeilToInt(LuminanceTextureSizePX / (float)threadGroupSize);
+            int numThreadsPerAxisX = Mathf.CeilToInt(luminanceWidth / (float)threadGroupSize);
+            int numThreadsPerAxisY = Mathf.CeilToInt(luminanceHeight / (float)threadGroupSize);
             cmd.DispatchCompute(LuminanceCompute, luminanceBakeKernel, numThreadsPerAxisX, numThreadsPerAxisY, 1);
         }
 
@@ -291,6 +371,7 @@ namespace Arterra.Engine.Rendering {
                 return true;
 
             renderContext.SetVector(LuminanceCompute, "_SingleRayOriginWS", new Vector4(rayOriginWS.x, rayOriginWS.y, rayOriginWS.z, 1.0f));
+            renderContext.SetVector(LuminanceCompute, "_SingleRayDirectionWS", lightDirection);
             renderContext.SetBufferData(singleOriginLuminanceAccum, new uint[3]);
 
             int totalSamples = Mathf.Max(NumLuminancePoints + NumLuminanceOpticalDepthPoints, 1);

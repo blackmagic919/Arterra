@@ -73,8 +73,6 @@ void Bake (uint3 id : SV_DispatchThreadID)
         return;
 
     uint sampleCount = max(_NumOpticalDepthPoints, 1u);
-    float sampleDist = GetScatterStep();
-    float sampleStep = sampleDist / (float)sampleCount;
     float2 size = float2(max(SampleTextureWidth - 1u, 1u), max(SampleTextureHeight - 1u, 1u));
     float3 direction = normalize(GetViewVectorWS(float2(viewX, viewY) / size));
     float invIsoScale = rcp(max((float)IsoLevel, 1.0f));
@@ -88,7 +86,9 @@ void Bake (uint3 id : SV_DispatchThreadID)
         if(depth == _NumInScatterPoints - 1u)
             break;
 
-        AccumulateScatterSegment(cameraPos, direction, sampleDist * depth, sampleStep,
+        float start = GetScatterDistance(depth);
+        float sampleStep = (GetScatterDistance(depth + 1u) - start) / (float)sampleCount;
+        AccumulateScatterSegment(cameraPos, direction, start, sampleStep,
             sampleCount, invIsoScale, 0.0f, cumulative);
     }
 }
@@ -102,9 +102,8 @@ void CorrectRemainder(uint3 id : SV_DispatchThreadID) {
     float2 uv = GetAtmospherePixelUV(id.xy);
     float3 viewVector = GetViewVectorWS(uv);
     float rayLength = GetAtmosphereRayLength(_CameraDepthTexture.Load(int3(id.xy, 0)), viewVector);
-    float sampleDist = GetScatterStep();
-    uint layer = GetScatterLayer(rayLength, sampleDist);
-    float start = layer * sampleDist;
+    uint layer = GetScatterLayer(rayLength);
+    float start = GetScatterDistance(layer);
     float remainderLength = layer > 0u && layer == _NumInScatterPoints - 1u ? 0.0f : rayLength - start;
 
     ScatterData remainder = (ScatterData)0;

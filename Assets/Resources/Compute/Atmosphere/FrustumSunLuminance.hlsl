@@ -4,7 +4,7 @@
 #include "Assets/Resources/Compute/Atmosphere/FrustumLightSpace.hlsl"
 
 StructuredBuffer<float3> sunLuminance;
-StructuredBuffer<float> sunRayLengths;
+StructuredBuffer<float2> sunRayDepthBounds;
 uint sunHeight;
 uint sunWidth;
 uint _NumSunDepthPoints;
@@ -29,16 +29,17 @@ float3 InterpolateSunLuminance(float3 a, float3 b, float t) {
 
 float3 SampleFrustumSunLuminanceColumn(uint sampleX, uint sampleY, float fsDepth) {
     uint maxDepth = max(_NumSunDepthPoints, 1u) - 1u;
-    float maxDepthF = max((float)_NumSunDepthPoints - 1.0f, 0.0f);
-
     uint sampleIndex = FrustumSunIndex2D(sampleX, sampleY);
-    float sunRayLength = max(sunRayLengths[sampleIndex], 1e-6);
-    float fsDepth01 = 1.0f - (fsDepth / sunRayLength);
-    float zf = saturate(fsDepth01) * maxDepthF;
+    float2 depthBounds = sunRayDepthBounds[sampleIndex];
+    float depth = clamp(fsDepth, depthBounds.x, depthBounds.y);
+    float zf = clamp(depth, 0.0f, (float)maxDepth);
     float zFloor = floor(zf);
     uint z0 = min((uint)zFloor, maxDepth);
     uint z1 = min(z0 + 1u, maxDepth);
-    float zBlend = zf - zFloor;
+    // The first and last intervals can be clipped by the atmosphere boundary.
+    float start = max((float)z0, depthBounds.x);
+    float end = min((float)z1, depthBounds.y);
+    float zBlend = saturate((depth - start) / max(end - start, 1e-6f));
 
     uint index0 = FrustumSunIndex3D(sampleX, sampleY, z0);
     uint index1 = FrustumSunIndex3D(sampleX, sampleY, z1);

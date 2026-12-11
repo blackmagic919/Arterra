@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## Added
+- Falloff of sun scatter samples away from camera to concentrate foreground detail
+
+## Fixed
+- Camera rotation based Luminance Basis causing shadow creep
+
 ## [0.2.18] - 2026-12-07
 
 ## Fixed
