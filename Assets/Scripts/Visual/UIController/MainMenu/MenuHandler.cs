@@ -174,23 +174,30 @@ namespace Arterra.GamePlay.UI {
             Application.Quit();
         }
         public async void Play() {
-            if (!active || IsTransitioning) return;
-            if (!await EnsureWorldReadyAsync() || !active) return;
+            MenuView from = currentView;
+            bool CanPlay() => !IsTransitioning && currentView == from &&
+                (from == MenuView.Options ? OptionsHandler.HasInput : from == MenuView.Main && active);
+
+            if (!CanPlay() || !await EnsureWorldReadyAsync() || !CanPlay()) return;
             active = false;
             try {
                 _ = Core.Storage.World.SaveOptions();
-                EnterWorld(() => {
-                    try { SceneManager.LoadScene("GameScene"); }
-                    catch (Exception exception) {
-                        active = true;
-                        SetVisible(panel, true);
-                        Debug.LogException(exception);
-                    }
-                });
+                // The enter-world clip starts at the main menu camera pose.
+                if (from == MenuView.Options) Focus(MenuView.Main, panel, EnterGame);
+                else EnterGame();
             } catch (Exception exception) {
                 active = true;
                 Debug.LogException(exception);
             }
+
+            void EnterGame() => EnterWorld(() => {
+                try { SceneManager.LoadScene("GameScene"); }
+                catch (Exception exception) {
+                    active = true;
+                    SetVisible(panel, true);
+                    Debug.LogException(exception);
+                }
+            });
         }
         public async void Select() {
             if (!active || IsTransitioning) return;

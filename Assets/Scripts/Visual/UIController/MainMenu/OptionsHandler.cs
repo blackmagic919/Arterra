@@ -114,6 +114,8 @@ namespace Arterra.GamePlay.UI {
             MenuHandler.Focus(MenuHandler.MenuView.Options, instance.panel, callback);
         }
 
+        internal static bool HasInput => active && instance && instance.panel.interactable;
+
         public static void SetInput(bool enabled) {
             if (instance) MenuHandler.SetInput(instance.panel, enabled);
         }
