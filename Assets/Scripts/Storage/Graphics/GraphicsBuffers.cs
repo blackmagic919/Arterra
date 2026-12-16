@@ -24,7 +24,7 @@ namespace Arterra.Core.Storage {
         }
 
         public ArgBuffers(GraphicsContextId context) {
-            IndirectArgs = new ComputeBuffer(3, sizeof(int), ComputeBufferType.IndirectArguments);
+            IndirectArgs = new ComputeBuffer(6, sizeof(int), ComputeBufferType.IndirectArguments);
             AppendCount = new ComputeBuffer(1, sizeof(uint), ComputeBufferType.Structured);
             DrawArgs = new LogicalBlockBuffer(GraphicsBuffer.Target.IndirectArguments, _MaxArgsCount + 1, sizeof(uint) * ARGS_STRIDE_4BYTES);
             this.context = context;
@@ -61,7 +61,8 @@ namespace Arterra.Core.Storage {
             return CountToArgs((int)threadGroupSize, count, countOffset);
         }
 
-        public ComputeBuffer CountToArgs(int threadGroupSize, ComputeBuffer count, int countOffset = 0) {
+        public ComputeBuffer CountToArgs(int threadGroupSize, ComputeBuffer count, int countOffset = 0,
+            int firstItem = 0, int itemLimit = int.MaxValue, int argsWordOffset = 0) {
             ComputeBuffer args = IndirectArgs;
             GraphicsResourceContext ctx = SharedResourceManager.Graphics(context);
 
@@ -69,6 +70,9 @@ namespace Arterra.Core.Storage {
             ctx.SetBuffer(indirectCountToArgs, 0, ShaderIDProps.Args, args);
             ctx.SetInt(indirectCountToArgs, ShaderIDProps.NumThreads, (int)threadGroupSize);
             ctx.SetInt(indirectCountToArgs, ShaderIDProps.CountOffset, countOffset);
+            ctx.SetInt(indirectCountToArgs, "firstItem", firstItem);
+            ctx.SetInt(indirectCountToArgs, "itemLimit", itemLimit);
+            ctx.SetInt(indirectCountToArgs, "argsWordOffset", argsWordOffset);
             ctx.Dispatch(indirectCountToArgs, 0, 1, 1, 1);
 
             return args;

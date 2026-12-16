@@ -19,26 +19,14 @@
 
 #pragma disable_fastmath
 
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
-#include "Assets/Resources/Compute/Utility/RotationTables.hlsl"
-#include "Assets/Resources/Compute/TerrainGeneration/Structures/TerrainAnalyzer.hlsl"
-#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/StructurePathTypes.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawBounds.hlsl"
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 
 const static int THREADS_3D = 8;
 const static int THREADS_1D = 64;
 const static int NO_LINES = -1;
 const static int MAX_DEPTH_VALUE = 0x7FFFFFFF;
-
-struct BinNode {
-    int prev;
-    int structIndex;
-};
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/StructurePostProcess.hlsl"
-StructuredBuffer<settings> _StructureSettings;
-StructuredBuffer<uint2> _StructureIndexes;
-StructuredBuffer<checkData> _StructureChecks;
 
 uint bCOUNT_paths;
 uint bCOUNT_intermediate;
@@ -59,11 +47,6 @@ int binListCapacity;
 int capCapacity;
 int3 planOrigin;
 
-inline void UnpackStctMetaLocal(uint meta, out uint index, out uint rotMeta) {
-    index = meta >> 7u;
-    rotMeta = meta & 0x3Fu;
-}
-
 uint StructurePriority(structureData structure) {
     int3 basePos = int3(floor(structure.structurePos));
     int3 worldPos = planOrigin + basePos;
@@ -71,56 +54,22 @@ uint StructurePriority(structureData structure) {
     return Random(seed);
 }
 
-bool GetBounds(int structIndex, out int3 minBounds, out int3 maxBounds) {
-    intermediateStructureData entry = LoadIntermediateStructures(bSTART_intermediate + structIndex);
-    structureData structure = entry.structure;
-    uint structureIndex;
-    uint rotMeta;
-    UnpackStctMetaLocal(structure.meta, structureIndex, rotMeta);
-
-    settings set = _StructureSettings[structureIndex];
-    uint3 rot = GetRot(rotMeta);
-    float3x3 rotMatrix = RotationLookupTable[rot.y][rot.x][rot.z];
-    int3 span = max(int3(abs(mul(rotMatrix, (float3)set.size))), int3(1, 1, 1));
-
+void GetBounds(structureData structure, out int3 minBounds, out int3 maxBounds) {
     minBounds = int3(floor(structure.structurePos));
-    maxBounds = minBounds + span;
-    return true;
-}
-
-bool VerifyChecks(uint structureIndex, uint3 rot, float3 origin)
-{
-    settings structureSettings = _StructureSettings[structureIndex];
-    float3x3 rotMatrix = RotationLookupTable[rot.y][rot.x][rot.z];
-    uint checkStart = _StructureIndexes[structureIndex].y;
-    uint checkEnd = _StructureIndexes[structureIndex + 1u].y;
-    for (uint checkInd = checkStart; checkInd < checkEnd; checkInd++) {
-        checkData data = _StructureChecks[checkInd];
-        float3 checkPosition = StructureCheckPosition(origin, structureSettings.size, rotMatrix, data.position);
-        if (!InBounds(SampleTerrain(checkPosition), data.bounds))
-            return false;
-    }
-
-    return true;
-}
-
-bool VerifyPathBounds(structureData structure)
-{
-    uint structureIndex;
-    uint rotMeta;
-    UnpackStctMetaLocal(structure.meta, structureIndex, rotMeta);
-    uint3 rot = GetRot(rotMeta);
-    return VerifyChecks(structureIndex, rot, structure.structurePos);
-}
-
-bool IntersectsAABB(int3 aMin, int3 aMax, int3 bMin, int3 bMax) {
-    return all(aMin < bMax) && all(bMin < aMax);
+    maxBounds = StructureBoundsMax(minBounds, structure.meta >> 7u, structure.meta);
 }
 
 bool IntersectsChunkBounds(int3 minBounds, int3 maxBounds) {
     int3 chunkMin = oCellOffset;
     int3 chunkMax = oCellOffset + numVoxelsPerChunk;
     return IntersectsAABB(minBounds, maxBounds, chunkMin, chunkMax);
+}
+
+void GetBinBounds(int3 minBounds, int3 maxBounds, out int3 binMin, out int3 binMax) {
+    int3 minLocal = minBounds - oCellOffset;
+    int3 maxLocal = maxBounds - 1 - oCellOffset;
+    binMin = clamp(minLocal / binSize, 0, numBinsPerAxis - 1);
+    binMax = clamp(maxLocal / binSize, 0, numBinsPerAxis - 1);
 }
 
 void AddStructureToBin(int binIndex, int structIndex) {
@@ -177,26 +126,19 @@ void BuildStructureBins(uint3 id : SV_DispatchThreadID)
 
     int3 minBounds;
     int3 maxBounds;
-    if (!GetBounds((int)id.x, minBounds, maxBounds))
-        return;
+    structureData structure = LoadIntermediateStructures(bSTART_intermediate + id.x).structure;
+    GetBounds(structure, minBounds, maxBounds);
     if (!IntersectsChunkBounds(minBounds, maxBounds))
         return;
 
-    int3 minLocal = minBounds - oCellOffset;
-    int3 maxLocal = (maxBounds - 1) - oCellOffset;
-    int3 binMin = clamp(minLocal / binSize, (int3)0, (int3)(numBinsPerAxis - 1));
-    int3 binMax = clamp(maxLocal / binSize, (int3)0, (int3)(numBinsPerAxis - 1));
-
-    int3 binSpan = binMax - binMin + 1;
-    int spanSide = max(binSpan.x, max(binSpan.y, binSpan.z));
-    int flatCount = spanSide * spanSide * spanSide;
-    for (int flat = 0; flat < flatCount; flat++) {
-        int3 local = coordFromIndexManual((uint)flat, (uint)spanSide);
-        if (any(local >= binSpan))
-            continue;
-
-        int3 binCoord = binMin + local;
-        int binIndex = (int)indexFromCoordManual((uint3)binCoord, (uint)numBinsPerAxis);
+    int3 binMin;
+    int3 binMax;
+    GetBinBounds(minBounds, maxBounds, binMin, binMax);
+    for (int x = binMin.x; x <= binMax.x; x++)
+    for (int y = binMin.y; y <= binMax.y; y++)
+    for (int z = binMin.z; z <= binMax.z; z++) {
+        uint3 binCoord = uint3(x, y, z);
+        int binIndex = (int)indexFromCoordManual(binCoord, (uint)numBinsPerAxis);
         AddStructureToBin(binIndex, (int)id.x);
     }
 }
@@ -228,35 +170,20 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
 
     int3 selfMin;
     int3 selfMax;
-    if (!GetBounds((int)id.x, selfMin, selfMax))
-        return;
+    GetBounds(selfEntry.structure, selfMin, selfMax);
     if (!IntersectsChunkBounds(selfMin, selfMax))
         return;
 
-    structureData selfStructure = selfEntry.structure;
-    if (!VerifyPathBounds(selfStructure)) {
-        if (isCap) InterlockedMinDanglingDepthsX(bSTART_danglingDepths + ownerPath, depth);
-        else InterlockedMinMaxDepths(bSTART_maxDepths + ownerPath, (int)depth);
-        return;
-    }
+    uint selfPriority = StructurePriority(selfEntry.structure);
 
-    uint selfPriority = StructurePriority(selfStructure);
-
-    int3 minLocal = selfMin - oCellOffset;
-    int3 maxLocal = (selfMax - 1) - oCellOffset;
-    int3 binMin = clamp(minLocal / binSize, (int3)0, (int3)(numBinsPerAxis - 1));
-    int3 binMax = clamp(maxLocal / binSize, (int3)0, (int3)(numBinsPerAxis - 1));
-
-    int3 binSpan = binMax - binMin + 1;
-    int spanSide = max(binSpan.x, max(binSpan.y, binSpan.z));
-    int flatCount = spanSide * spanSide * spanSide;
-    for (int flat = 0; flat < flatCount; flat++) {
-        int3 local = coordFromIndexManual((uint)flat, (uint)spanSide);
-        if (any(local >= binSpan))
-            continue;
-
-        int3 binCoord = binMin + local;
-        int binIndex = (int)indexFromCoordManual((uint3)binCoord, (uint)numBinsPerAxis);
+    int3 binMin;
+    int3 binMax;
+    GetBinBounds(selfMin, selfMax, binMin, binMax);
+    for (int x = binMin.x; x <= binMax.x; x++)
+    for (int y = binMin.y; y <= binMax.y; y++)
+    for (int z = binMin.z; z <= binMax.z; z++) {
+        uint3 binCoord = uint3(x, y, z);
+        int binIndex = (int)indexFromCoordManual(binCoord, (uint)numBinsPerAxis);
         int nodeIndex = LoadBinHeads(bSTART_binHeads + binIndex);
         int stepCount = 0;
 
@@ -273,15 +200,13 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
             uint2 otherInfo = otherEntry.info;
             uint otherDepth = StructInfoDepth(otherInfo);
             bool otherIsCap = StructInfoIsCap(otherInfo);
-            // Depth-0 structures are fixed anchors/mainline roots. Caps still need to lose against them,
-            // otherwise cap pieces can survive while intersecting these root structures. 
+            // Anchors are fixed and only count as blockers for cap pieces.
             if (otherDepth == 0u && !isCap)
                 continue;
 
             int3 otherMin;
             int3 otherMax;
-            if (!GetBounds(otherIndex, otherMin, otherMax))
-                continue;
+            GetBounds(otherEntry.structure, otherMin, otherMax);
             if (!IntersectsAABB(selfMin, selfMax, otherMin, otherMax))
                 continue;
 
@@ -324,8 +249,7 @@ void EmitFinalStructures(uint3 id : SV_DispatchThreadID)
 
     int3 minBounds;
     int3 maxBounds;
-    if (!GetBounds((int)id.x, minBounds, maxBounds))
-        return;
+    GetBounds(structure, minBounds, maxBounds);
     if (!IntersectsChunkBounds(minBounds, maxBounds))
         return;
 

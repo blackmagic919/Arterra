@@ -1,158 +1,325 @@
-#pragma kernel ClearSockets
-#pragma kernel SetSocketConnections
-#pragma kernel ConnectGraph
-#pragma kernel ClearSocketsTyped DTYPE_BINDINGS
-#pragma kernel SetSocketConnectionsTyped DTYPE_BINDINGS
-#pragma kernel ConnectGraphTyped DTYPE_BINDINGS
+#pragma kernel PrepareSocketTips
+#pragma kernel ProposeSocketEdges
+#pragma kernel BuildSocketEdges
+#pragma kernel SortSocketEdges
+#pragma kernel ResolveSocketEdges
+#pragma kernel PrepareSocketTipsTyped DTYPE_BINDINGS
+#pragma kernel ProposeSocketEdgesTyped DTYPE_BINDINGS
+#pragma kernel BuildSocketEdgesTyped DTYPE_BINDINGS
+#pragma kernel SortSocketEdgesTyped DTYPE_BINDINGS
+#pragma kernel ResolveSocketEdgesTyped DTYPE_BINDINGS
 
 #if defined(DTYPE_BINDINGS)
-#define ClearSockets ClearSocketsTyped
-#define SetSocketConnections SetSocketConnectionsTyped
-#define ConnectGraph ConnectGraphTyped
+#define PrepareSocketTips PrepareSocketTipsTyped
+#define ProposeSocketEdges ProposeSocketEdgesTyped
+#define BuildSocketEdges BuildSocketEdgesTyped
+#define SortSocketEdges SortSocketEdgesTyped
+#define ResolveSocketEdges ResolveSocketEdgesTyped
 #endif
 
-
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/SocketConnector.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawReachability.hlsl"
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 
-const static int numThreads = 128;
-
-struct anchor {
-    int3 pos;
-    int system;
-    int kept;
-};
-
-struct sysInfo {
-    float edgeFrequency;
-    float poissonRadius;
-    uint cullIsolatedAnchors;
-    uint2 structures;
-};
-
-
-StructuredBuffer<sysInfo> _SystemInfo;
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/GraphConnector.hlsl"
-
+#define ANCHORS_PER_GROUP 8
+// Eight four-bit edge inboxes fit in a socket's state word.
+#define MAX_SOCKET_CHOICES 8
 
 int cellSize;
-int connectRadius;
-
+int neighborCellRadius;
 int3 firstAnchorGridPosition;
 
 uint bSTART_anchors;
 uint bSTART_dict;
 uint bSTART_paths;
-
 uint bCOUNT_dict;
 uint bCOUNT_paths;
 
-[numthreads(numThreads,1,1)]
-void ClearSockets (uint3 id : SV_DispatchThreadID){
-    if (id.x >= LoadCounters(bCOUNT_dict)) return;
+uint graphChoices;
+uint bSTART_graphHeads;
+uint bSTART_graphStates;
+uint bSTART_graphTips;
+uint bSTART_graphPairs;
+uint bSTART_graphEdges;
+uint bSTART_graphLinks;
 
-    int rtInd = LoadAnchorDict(id.x + bSTART_dict);
+uint SocketIndex(uint anchorIndex, uint face) {
+    return anchorIndex * SOCKETS_PER_ANCHOR + face;
+}
+
+uint GetThreadAnchor(uint dictIndex) {
+    uint anchorIndex = INVALID_PATH;
+    if (dictIndex < (uint)LoadCounters(bCOUNT_dict))
+        anchorIndex = (uint)LoadAnchorDict(bSTART_dict + dictIndex);
+    return anchorIndex;
+}
+
+[numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
+void PrepareSocketTips(uint3 id : SV_DispatchThreadID) {
+    uint anchorIndex = GetThreadAnchor(id.x);
+    if (anchorIndex == INVALID_PATH)
+        return;
+
+    uint socket = SocketIndex(anchorIndex, id.y);
+    WalkTip tip;
+    uint4 entry = uint4(0u, 0u, 0u, INVALID_PATH);
+    if (LoadTip(LoadAnchors(bSTART_anchors + anchorIndex), id.y, tip))
+        entry = uint4(asuint(tip.position), tip.port);
+
+    StoreGraphTip(bSTART_graphTips + socket, entry);
+    StoreGraphWord(bSTART_graphHeads + socket, INVALID_PATH);
+    StoreGraphWord(bSTART_graphStates + socket, 0u);
+}
+
+void NeighborBounds(int3 coord, out int3 minCoord, out int3 maxCoord) {
+    minCoord = max(coord - neighborCellRadius, 0);
+    maxCoord = min(coord + neighborCellRadius, (int)numPointsPerAxis - 1);
+}
+
+uint CellSeed(int3 coord) {
+    return Random(coord * cellSize + firstAnchorGridPosition);
+}
+
+// Within a socket's list, ordering by the other endpoint ID breaks ties in the
+// same order as comparing the canonical (lower socket ID, higher socket ID) pair.
+bool ChoiceBefore(uint2 a, uint2 b) {
+    return a.y < b.y || (a.y == b.y && a.x < b.x);
+}
+
+void NominateEdge(uint2 candidate, inout uint2 favorites[MAX_SOCKET_CHOICES]) {
+    uint slot = graphChoices - 1u;
+    if (!ChoiceBefore(candidate, favorites[slot]))
+        return;
+
+    while (slot > 0u) {
+        uint2 previous = favorites[slot - 1u];
+        if (!ChoiceBefore(candidate, previous))
+            break;
+        favorites[slot] = previous;
+        slot--;
+    }
+    favorites[slot] = candidate;
+}
+
+uint GetEdgeRank(uint2 reachabilityWords, int3 gap, uint2 faces, uint port, uint otherPort, bool forward) {
+    if (all(gap == 0))
+        return CanJoinPorts(port, faces.x, otherPort, faces.y) ? 1u : 0u;
+    if (!WithinReachabilityBounds(gap))
+        return 0u;
+
+    // Evaluate both nominations for an undirected edge in the same orientation.
+    return forward ? ReadRank(reachabilityWords, gap, faces)
+                   : ReadRank(reachabilityWords, -gap, faces.yx);
+}
+
+int ProjectOntoFace(int3 delta, uint face) {
+    int component = delta[face % 3u];
+    return face < 3u ? -component : component;
+}
+
+uint PackEdgeScore(uint rank, int3 gap, uint2 faces) {
+    int3 magnitude = abs(gap);
+    int bestAlignment = 2 * max(magnitude.x, max(magnitude.y, magnitude.z));
+    int alignment = ProjectOntoFace(gap, faces.x) + ProjectOntoFace(-gap, faces.y);
+
+    // Normalize against a pair facing inward along the largest gap axis.
+    // Swapping endpoints reverses the gap and preserves the score.
+    uint facePenalty = (uint)round((bestAlignment - alignment) * (255.0f / max(2 * bestAlignment, 1)));
+    uint distance = (uint)SquaredGap(gap);
+    return (rank << 28u) | (facePenalty << 20u) | min(distance, 0xFFFFFu);
+}
+
+[numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
+void ProposeSocketEdges(uint3 id : SV_DispatchThreadID) {
+    uint anchorIndex = GetThreadAnchor(id.x);
+    if (anchorIndex == INVALID_PATH)
+        return;
+
+    uint socket = SocketIndex(anchorIndex, id.y);
+    uint2 favorites[MAX_SOCKET_CHOICES];
     [unroll]
-    for (uint face = 0u; face < 6u; face++) {
-        StoreSocketUsage(bSTART_sockets + rtInd * 6 + face, 0u);
+    for (uint slot = 0u; slot < MAX_SOCKET_CHOICES; slot++)
+        favorites[slot] = uint2(INVALID_PATH, INVALID_PATH);
+
+    uint4 tip = LoadGraphTip(bSTART_graphTips + socket);
+    if (tip.w != INVALID_PATH) {
+        anchor self = LoadAnchors(bSTART_anchors + anchorIndex);
+        sysInfo system = _SystemInfo[self.system];
+        int3 selfCoord = coordFromIndex(anchorIndex);
+        uint selfSeed = CellSeed(selfCoord);
+        int3 minCoord, maxCoord;
+        NeighborBounds(selfCoord, minCoord, maxCoord);
+
+        for (int x = minCoord.x; x <= maxCoord.x; x++)
+        for (int y = minCoord.y; y <= maxCoord.y; y++)
+        for (int z = minCoord.z; z <= maxCoord.z; z++) {
+            int3 coord = int3(x, y, z);
+            uint otherIndex = indexFromCoord((uint3)coord);
+            if (otherIndex == anchorIndex)
+                continue;
+
+            anchor other = LoadAnchors(bSTART_anchors + otherIndex);
+            if (other.state == -1 || other.system != self.system)
+                continue;
+
+            if (RandomFloat(CellSeed(coord) ^ selfSeed) > system.edgeFrequency)
+                continue;
+
+            [unroll]
+            for (uint face = 0u; face < SOCKETS_PER_ANCHOR; face++) {
+                uint otherSocket = SocketIndex(otherIndex, face);
+                uint4 otherTip = LoadGraphTip(bSTART_graphTips + otherSocket);
+                if (otherTip.w == INVALID_PATH)
+                    continue;
+
+                int3 gap = asint(otherTip.xyz) - asint(tip.xyz);
+                uint2 faces = uint2(id.y, face);
+                uint rank = GetEdgeRank(system.reachabilityWords, gap, faces, tip.w, otherTip.w, socket < otherSocket);
+                if (rank == 0u || rank > WALK_ROUNDS + 1u)
+                    continue;
+
+                NominateEdge(uint2(otherSocket, PackEdgeScore(rank, gap, faces)), favorites);
+            }
+        }
+    }
+
+    uint first = bSTART_graphPairs + socket * graphChoices;
+    for (uint i = 0u; i < graphChoices; i++)
+        StoreGraphPair(first + i, favorites[i]);
+}
+
+bool NominatedBy(uint socket, uint neighbor) {
+    uint first = bSTART_graphPairs + socket * graphChoices;
+    for (uint i = 0u; i < graphChoices; i++) {
+        uint other = LoadGraphPair(first + i).x;
+        if (other == neighbor)
+            return true;
+        if (other == INVALID_PATH)
+            break;
+    }
+    return false;
+}
+
+[numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
+void BuildSocketEdges(uint3 id : SV_DispatchThreadID) {
+    uint anchorIndex = GetThreadAnchor(id.x);
+    if (anchorIndex == INVALID_PATH)
+        return;
+
+    uint socket = SocketIndex(anchorIndex, id.y);
+    for (uint slot = 0u; slot < graphChoices; slot++) {
+        uint edge = socket * graphChoices + slot;
+        uint2 choice = LoadGraphPair(bSTART_graphPairs + edge);
+        if (choice.x == INVALID_PATH)
+            break;
+
+        // Retain the union of the shortlists. The lower socket owns duplicate nominations.
+        if (socket > choice.x && NominatedBy(choice.x, socket))
+            continue;
+
+        uint2 endpoints = uint2(min(socket, choice.x), max(socket, choice.x));
+        StoreGraphEdge(bSTART_graphEdges + edge, uint3(endpoints, choice.y));
+        [unroll]
+        for (uint side = 0u; side < 2u; side++) {
+            uint link = (edge << 1u) | side;
+            uint previous;
+            ExchangeGraphWord(bSTART_graphHeads + endpoints[side], link, previous);
+            StoreGraphWord(bSTART_graphLinks + link, previous);
+        }
     }
 }
 
-uint csum(uint3 v) { return dot(v, float3(1,1,1));}
-
-[numthreads(numThreads,1,1)]
-void SetSocketConnections (uint3 id : SV_DispatchThreadID){
-    if (id.x >= LoadCounters(bCOUNT_dict)) return;
-    
-    int searchRad = ceil((float)connectRadius / cellSize);
-    
-    int3 rtCoord;
-    int rtInd = LoadAnchorDict(id.x + bSTART_dict);
-
-    anchor self = LoadAnchors(rtInd + bSTART_anchors);
-    if (self.system == -1) return;
-    sysInfo system = _SystemInfo[self.system];
-
-    rtCoord = coordFromIndex((uint)rtInd);
-
-    int3 offset;
-    for(offset.x = -searchRad; offset.x <= searchRad; offset.x++) {
-    for(offset.y = -searchRad; offset.y <= searchRad; offset.y++) {
-    for(offset.z = -searchRad; offset.z <= searchRad; offset.z++) {
-        if (all(offset == 0)) continue;
-        int3 coord = rtCoord + offset;
-        if (any(coord < 0) || any(coord >= numPointsPerAxis)) continue;
-
-        int index = indexFromCoord(coord);
-        anchor neighbor = LoadAnchors(index + bSTART_anchors);
-        if (neighbor.kept == 0 || neighbor.system != self.system) continue;
-
-        //To avoid duplicate edges, nodes only consider edges in the positive direction
-        int3 diff = neighbor.pos - self.pos;
-        if (csum(diff) < 0) continue;
-        if (csum(diff) == 0) {
-            //i.e. if the negative coord comes before the positive one
-            if (diff.x < 0 || diff.x == 0 && diff.y < 0)
-                continue;
-        }
-
-        int3 wCoordSelf = rtCoord * cellSize + firstAnchorGridPosition;
-        int3 wCoordNeighbor = coord * cellSize + firstAnchorGridPosition;
-        uint seed = Random(wCoordNeighbor) ^ Random(wCoordSelf);
-        if (RandomFloat(seed) > system.edgeFrequency) continue;
-        TrySetSocketConnection(rtInd, index, self.pos, neighbor.pos);
-    }}}
+uint2 LoadEdgeChoice(uint link) {
+    uint3 edge = LoadGraphEdge(bSTART_graphEdges + (link >> 1u));
+    return uint2(edge[1u ^ (link & 1u)], edge.z);
 }
 
-[numthreads(numThreads,1,1)]
-void ConnectGraph (uint3 id : SV_DispatchThreadID){
-    if (id.x >= LoadCounters(bCOUNT_dict)) return;
-    
-    int searchRad = ceil((float)connectRadius / cellSize);
-    
-    int3 rtCoord;
-    int rtInd = LoadAnchorDict(id.x + bSTART_dict);
+[numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
+void SortSocketEdges(uint3 id : SV_DispatchThreadID) {
+    uint anchorIndex = GetThreadAnchor(id.x);
+    if (anchorIndex == INVALID_PATH)
+        return;
 
-    anchor self = LoadAnchors(rtInd + bSTART_anchors);
-    if (self.system == -1) return;
-    sysInfo system = _SystemInfo[self.system];
+    uint socket = SocketIndex(anchorIndex, id.y);
+    uint head = bSTART_graphHeads + socket;
+    uint unsorted = LoadGraphWord(head);
+    uint sorted = INVALID_PATH;
+    [loop]
+    while (unsorted != INVALID_PATH) {
+        uint link = unsorted;
+        unsorted = LoadGraphWord(bSTART_graphLinks + link);
+        uint2 choice = LoadEdgeChoice(link);
 
-    rtCoord = coordFromIndex((uint)rtInd);
-
-    int3 offset;
-    for(offset.x = -searchRad; offset.x <= searchRad; offset.x++) {
-    for(offset.y = -searchRad; offset.y <= searchRad; offset.y++) {
-    for(offset.z = -searchRad; offset.z <= searchRad; offset.z++) {
-        if (all(offset == 0)) continue;
-        int3 coord = rtCoord + offset;
-        if (any(coord < 0) || any(coord >= numPointsPerAxis)) continue;
-
-        int index = indexFromCoord(coord);
-        anchor neighbor = LoadAnchors(index + bSTART_anchors);
-        if (neighbor.kept == 0 || neighbor.system != self.system) continue;
-
-        //To avoid duplicate edges, nodes only consider edges in the positive direction
-        int3 diff = neighbor.pos - self.pos;
-        if (csum(diff) < 0) continue;
-        if (csum(diff) == 0) {
-            //i.e. if the negative coord comes before the positive one
-            if (diff.x < 0 || diff.x == 0 && diff.y < 0)
-                continue;
+        uint insertAt = head;
+        uint next = sorted;
+        while (next != INVALID_PATH) {
+            if (ChoiceBefore(choice, LoadEdgeChoice(next)))
+                break;
+            insertAt = bSTART_graphLinks + next;
+            next = LoadGraphWord(insertAt);
         }
 
-        int3 wCoordSelf = rtCoord * cellSize + firstAnchorGridPosition;
-        int3 wCoordNeighbor = coord * cellSize + firstAnchorGridPosition;
-        uint seed = Random(wCoordNeighbor) ^ Random(wCoordSelf);
-        if (RandomFloat(seed) > system.edgeFrequency) continue;
-        uint connection = TryGetSocketConnection(rtInd, index, self.pos, neighbor.pos);
-        if (connection == 0) continue;
+        StoreGraphWord(bSTART_graphLinks + link, next);
+        if (insertAt == head)
+            sorted = link;
+        else
+            StoreGraphWord(insertAt, link);
+    }
+    StoreGraphWord(head, sorted);
+}
 
-        int appendInd;
-        InterlockedAddCountersWithOriginal(bCOUNT_paths, 1, appendInd);
-        StoreAnchorPaths(appendInd + bSTART_paths, uint3(rtInd, index, connection));
-    }
-    }
+static const uint READY_MASK = 3u;
+static const uint TAKEN_MASK = 12u;
+static const uint FIRST_TAKEN_BIT = 4u;
+
+void NotifyEdge(uint link, bool taken, inout uint worklist) {
+    if (link == INVALID_PATH)
+        return;
+
+    uint edge = link >> 1u;
+    uint side = link & 1u;
+    uint owner = edge / graphChoices;
+    uint shift = (edge % graphChoices) * 4u;
+    uint signal = (1u | (taken ? FIRST_TAKEN_BIT : 0u)) << side;
+    uint previous;
+    OrGraphWord(bSTART_graphStates + owner, signal << shift, previous);
+    uint state = ((previous >> shift) | signal) & 15u;
+    if ((state & READY_MASK) != READY_MASK)
+        return;
+
+    // The second arrival owns this edge and can reuse its expired nomination
+    // slot as a worklist entry. Only this invocation will read the entry.
+    StoreGraphPair(bSTART_graphPairs + edge, uint2(state, worklist));
+    worklist = edge;
+}
+
+[numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
+void ResolveSocketEdges(uint3 id : SV_DispatchThreadID) {
+    uint anchorIndex = GetThreadAnchor(id.x);
+    if (anchorIndex == INVALID_PATH)
+        return;
+
+    uint socket = SocketIndex(anchorIndex, id.y);
+    uint worklist = INVALID_PATH;
+    NotifyEdge(LoadGraphWord(bSTART_graphHeads + socket), false, worklist);
+    [allow_uav_condition]
+    while (worklist != INVALID_PATH) {
+        uint edge = worklist;
+        uint2 work = LoadGraphPair(bSTART_graphPairs + edge);
+        worklist = work.y;
+        bool accepted = (work.x & TAKEN_MASK) == 0u;
+        if (accepted) {
+            uint2 sockets = LoadGraphEdge(bSTART_graphEdges + edge).xy;
+            uint2 anchorIndices = sockets / SOCKETS_PER_ANCHOR;
+            uint faces = PackFaceDirs(sockets % SOCKETS_PER_ANCHOR);
+            int outputIndex;
+            InterlockedAddCountersWithOriginal(bCOUNT_paths, 1, outputIndex);
+            StoreAnchorPaths(bSTART_paths + (uint)outputIndex, uint3(anchorIndices, faces));
+        }
+
+        uint first = bSTART_graphLinks + (edge << 1u);
+        NotifyEdge(LoadGraphWord(first), accepted || (work.x & FIRST_TAKEN_BIT) != 0u, worklist);
+        NotifyEdge(LoadGraphWord(first + 1u), accepted || (work.x & (FIRST_TAKEN_BIT << 1u)) != 0u, worklist);
     }
 }

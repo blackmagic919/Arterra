@@ -2,14 +2,20 @@
 #pragma kernel CSMain
 
 StructuredBuffer<uint> count;
-int numThreads;
+uint numThreads;
 uint countOffset;
+uint firstItem;
+uint itemLimit;
+uint argsWordOffset;
 
 RWStructuredBuffer<uint> args;
 
 [numthreads(1,1,1)]
 void CSMain (uint3 id : SV_DispatchThreadID)
 {
-    args[0] = ceil(count[countOffset] / (float)numThreads);
-    args[1] = 1; args[2] = 1; //1D
+    uint total = count[countOffset];
+    uint items = min(total - min(total, firstItem), itemLimit);
+    args[argsWordOffset] = (items + numThreads - 1u) / numThreads;
+    args[argsWordOffset + 1u] = 1;
+    args[argsWordOffset + 2u] = 1;
 }

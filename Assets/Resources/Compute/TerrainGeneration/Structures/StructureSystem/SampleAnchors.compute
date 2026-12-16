@@ -1,41 +1,40 @@
 #pragma kernel SamplePoints
-#pragma kernel PoissonPrune
+#pragma kernel AnalyzeAnchorCandidates
+#pragma kernel ElectAnchors
+#pragma kernel WriteAnchors
 #pragma kernel SamplePointsTyped DTYPE_BINDINGS
-#pragma kernel PoissonPruneTyped DTYPE_BINDINGS
+#pragma kernel AnalyzeAnchorCandidatesTyped DTYPE_BINDINGS
+#pragma kernel ElectAnchorsTyped DTYPE_BINDINGS
+#pragma kernel WriteAnchorsTyped DTYPE_BINDINGS
 
 #if defined(DTYPE_BINDINGS)
 #define SamplePoints SamplePointsTyped
-#define PoissonPrune PoissonPruneTyped
+#define AnalyzeAnchorCandidates AnalyzeAnchorCandidatesTyped
+#define ElectAnchors ElectAnchorsTyped
+#define WriteAnchors WriteAnchorsTyped
 #endif
 
+#pragma disable_fastmath
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/BiomeGenerator.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MaterialSampler.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawTerrainChecks.hlsl"
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 
-const static int numThreads = 8;
+static const uint CANDIDATE_INDEX_BITS = 29u;
+static const uint CANDIDATE_INDEX_MASK = (1u << CANDIDATE_INDEX_BITS) - 1u;
 
 uint cellSize;
+uint samplesPerCell;
+uint anchorCellCount;
+uint anchorCandidateCount;
 int3 firstAnchorCell;
 int3 planOrigin;
 int anchorGridOffset;
 
-
-struct anchor {
-    int3 pos;
-    int system;
-    int kept;
-};
-
-struct sysInfo {
-    float edgeFrequency;
-    float poissonRadius;
-    uint cullIsolatedAnchors;
-    uint2 structures;
-};
-
-struct PrefixCounters{
+struct PrefixCounters {
     uint GroundEnd;
     uint SurfaceEnd;
     uint WaterEnd;
@@ -46,84 +45,180 @@ struct PrefixCounters{
 
 StructuredBuffer<PrefixCounters> _BiomePrefCount;
 StructuredBuffer<BMaterial> _BiomeSystems;
-StructuredBuffer<sysInfo> _SystemInfo;
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/SampleAnchors.hlsl"
+
 uint coarseSSystemNoise;
 uint fineSSystemNoise;
+
 uint bSTART_anchors;
-
-[numthreads(numThreads,numThreads,numThreads)]
-void SamplePoints (uint3 id : SV_DispatchThreadID){
-    if (any(id >= numPointsPerAxis)) return;
-    int3 cellCoord = (firstAnchorCell + (int3)id) * (int)cellSize + anchorGridOffset;
-    uint seed = Random(cellCoord);
-
-    float3 offset = Random3(seed);
-    int index = indexFromCoord(id) + bSTART_anchors;
-    int3 pos = cellCoord - planOrigin + (int3)(offset * cellSize);
-    StoreAnchorsPos(index, pos);
-    StoreAnchorsKept(index, 0);
-    
-    //Determine system
-    
-    float weight;
-    int biome = SampleBiome(pos);
-    float heightFactor = SampleHeightFactor(pos);
-    int2 bounds = int2(_BiomePrefCount[biome].StructSystemStart, _BiomePrefCount[biome + 1].StructSystemStart);
-    float coarseNoise = GetNoise(pos, coarseSSystemNoise);
-    float fineNoise = GetNoise(pos, fineSSystemNoise);
-    int systemInd = GetMaterial(_BiomeSystems, bounds, coarseNoise, fineNoise, heightFactor, weight);
-
-    StoreAnchorsSystem(index, (weight < 0.5f || systemInd < 0) ? -1 : systemInd);
-}
-
 uint bSTART_dict;
 uint bCOUNT_dict;
+uint bSTART_anchorCandidates;
+uint bSTART_anchorWinners;
+uint bSTART_anchorColorCounts;
+uint bSTART_anchorColorLists;
+uint anchorColorCapacity;
+uint anchorColor;
 
-[numthreads(numThreads,numThreads,numThreads)]
-void PoissonPrune(uint3 id : SV_DispatchThreadID) {
-    if (any(id >= numPointsPerAxis)) return;
+[numthreads(4, 4, 4)]
+void SamplePoints(uint3 id : SV_DispatchThreadID) {
+    if (any(id >= numPointsPerAxis))
+        return;
 
-    int index = indexFromCoord(id) + bSTART_anchors;
-    anchor self = LoadAnchors(index);
-    if (self.system == -1) return;
+    uint cell = indexFromCoord(id);
+    int3 origin = (firstAnchorCell + (int3)id) * (int)cellSize + anchorGridOffset;
+    uint cellSeed = Random(origin);
 
-    float poissonRadius = max(_SystemInfo[self.system].poissonRadius, 0.0f);
-    int pruneRadius = (int)ceil(poissonRadius / max((float)cellSize, 1.0f));
-    int3 position = self.pos;
-    uint myPriority = Random(position + planOrigin);
+    anchor candidate;
+    candidate.system = -1;
+    candidate.state = -1;
+    uint first = bSTART_anchorCandidates + cell * samplesPerCell;
+    [loop]
+    for (uint ordinal = 0u; ordinal < samplesPerCell; ordinal++) {
+        float3 offset = Random3(cellSeed ^ Random(ordinal));
+        candidate.pos = origin - planOrigin + (int3)(offset * cellSize);
+        StoreAnchors(first + ordinal, candidate);
+    }
+}
 
-    bool alive = true;
+uint CellColor(int3 coord) {
+    uint3 parity = (uint3)(firstAnchorCell + coord) & 1u;
+    return parity.x | (parity.y << 1u) | (parity.z << 2u);
+}
 
-    for (int z = -pruneRadius; z <= pruneRadius; z++) {
-    for (int y = -pruneRadius; y <= pruneRadius; y++) {
-    for (int x = -pruneRadius; x <= pruneRadius; x++) {
-        if (x == 0 && y == 0 && z == 0) continue;
+uint ColorListStart(uint color) {
+    return bSTART_anchorColorLists + color * anchorColorCapacity;
+}
 
-        int3 nid = int3(id) + int3(x, y, z);
-        if (any(nid < 0) || any(nid >= numPointsPerAxis)) continue;
+int SampleSystem(int3 position) {
+    float heightFactor;
+    int biome = SampleBiome(position, heightFactor);
+    if (biome < 0)
+        return -1;
 
-        int nIndex = indexFromCoord(nid) + bSTART_anchors;
-        anchor neighborAnchor = LoadAnchors(nIndex);
-        if (neighborAnchor.system == -1) continue;
+    int2 bounds = int2(_BiomePrefCount[biome].StructSystemStart, _BiomePrefCount[biome + 1].StructSystemStart);
+    if (bounds.x >= bounds.y)
+        return -1;
 
-        int3 neighbor = neighborAnchor.pos;
-        float d = length((float3)neighbor - (float3)position);
+    float weight;
+    int system = GetMaterial(_BiomeSystems, bounds, GetNoise((float3)position, coarseSSystemNoise),
+                             GetNoise((float3)position, fineSSystemNoise), heightFactor, weight);
+    return weight >= 0.5f ? system : -1;
+}
 
-        if (d <= poissonRadius) {
-            uint neighborPriority = Random(neighbor + planOrigin);
+uint SampleStructure(uint2 range, uint seed) {
+    if (range.x == range.y)
+        return INVALID_PATH;
 
-            if (neighborPriority > myPriority || (neighborPriority == myPriority && nIndex > index)) {
-                alive = false;
-            }
-        }
-    }}}
+    uint weight = _SystemStructures[range.y - 1u].anchorWeightEnd;
+    if (weight == 0u)
+        return INVALID_PATH;
 
-    if (!alive) return;
+    // Excluded structures have no interval in the cumulative weights.
+    uint ticket = Random(seed) % weight;
+    while (range.x < range.y) {
+        uint middle = range.x + (range.y - range.x) / 2u;
+        if (_SystemStructures[middle].anchorWeightEnd <= ticket)
+            range.x = middle + 1u;
+        else
+            range.y = middle;
+    }
+    return range.x;
+}
 
-    // Leave the candidate's system intact while neighboring threads test it.
-    StoreAnchorsKept(index, 1);
-    int appendInd;
-    InterlockedAddCountersWithOriginal(bCOUNT_dict, 1, appendInd);
-    StoreAnchorDict(bSTART_dict + appendInd, index - bSTART_anchors);
+[numthreads(128, 1, 1)]
+void AnalyzeAnchorCandidates(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= anchorCandidateCount)
+        return;
+
+    uint index = bSTART_anchorCandidates + id.x;
+    anchor candidate = LoadAnchors(index);
+    int system = SampleSystem(candidate.pos);
+    if (system < 0)
+        return;
+
+    uint ordinal = id.x % samplesPerCell;
+    uint seed = Random(candidate.pos + planOrigin) ^ Random(ordinal);
+    uint systemStructure = SampleStructure(_SystemInfo[system].structures, seed);
+    if (systemStructure == INVALID_PATH)
+        return;
+
+    uint structureIndex = _SystemStructures[systemStructure].structureIndex;
+    settings piece = _StructureSettings[structureIndex];
+    uint3 rot = GetRot(Random(seed ^ 0x3C6EF372u));
+    rot.x = HadRandXRot(piece.config) ? rot.x : 0u;
+    rot.y = HadRandYRot(piece.config) ? rot.y : 0u;
+    rot.z = HadRandZRot(piece.config) ? rot.z : 0u;
+    uint rotation = PackRot(rot);
+    if (!StructureFitsTerrain(structureIndex, rotation, candidate.pos, true))
+        return;
+
+    candidate.system = system;
+    candidate.state = (int)ConcatStct(rotation, systemStructure);
+    StoreAnchors(index, candidate);
+
+    uint color = CellColor(coordFromIndex(id.x / samplesPerCell));
+    int slot;
+    InterlockedAddCountersWithOriginal(bSTART_anchorColorCounts + color, 1, slot);
+    StoreAnchorWord(ColorListStart(color) + (uint)slot, id.x);
+}
+
+[numthreads(128, 1, 1)]
+void ElectAnchors(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)LoadCounters(bSTART_anchorColorCounts + anchorColor))
+        return;
+
+    uint index = LoadAnchorWord(ColorListStart(anchorColor) + id.x);
+    anchor candidate = LoadAnchors(bSTART_anchorCandidates + index);
+    uint cell = index / samplesPerCell;
+    int3 coord = coordFromIndex(cell);
+    int3 minCoord = max(coord - 1, 0);
+    int3 maxCoord = min(coord + 1, (int)numPointsPerAxis - 1);
+    float radiusSquared = (float)cellSize * cellSize;
+
+    // Integer samples occupy [0, cellSize - 1]. Same-color cells are at
+    // least cellSize + 1 apart, so only earlier colors can have nearby winners.
+    for (int x = minCoord.x; x <= maxCoord.x; x++)
+    for (int y = minCoord.y; y <= maxCoord.y; y++)
+    for (int z = minCoord.z; z <= maxCoord.z; z++) {
+        uint neighbor = indexFromCoord(uint3(x, y, z));
+        if (neighbor == cell)
+            continue;
+
+        uint winner = LoadAnchorWord(bSTART_anchorWinners + neighbor);
+        if (winner == 0u)
+            continue;
+
+        anchor other = LoadAnchors(bSTART_anchorCandidates + (winner & CANDIDATE_INDEX_MASK));
+        float3 gap = (float3)candidate.pos - (float3)other.pos;
+        if (dot(gap, gap) <= radiusSquared)
+            return;
+    }
+
+    uint systemStructure = UnpackStct((uint)candidate.state).y;
+    uint ports = countbits(_SystemStructures[systemStructure].basePorts);
+    // Candidate indices increase with the sample ordinal within each cell.
+    uint priority = ((ports + 1u) << CANDIDATE_INDEX_BITS) | index;
+    InterlockedMaxAnchorWord(bSTART_anchorWinners + cell, priority);
+}
+
+[numthreads(128, 1, 1)]
+void WriteAnchors(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= anchorCellCount)
+        return;
+
+    uint winner = LoadAnchorWord(bSTART_anchorWinners + id.x);
+    if (winner == 0u) {
+        anchor empty;
+        empty.pos = 0;
+        empty.system = -1;
+        empty.state = -1;
+        StoreAnchors(bSTART_anchors + id.x, empty);
+        return;
+    }
+
+    anchor candidate = LoadAnchors(bSTART_anchorCandidates + (winner & CANDIDATE_INDEX_MASK));
+    StoreAnchors(bSTART_anchors + id.x, candidate);
+    int slot;
+    InterlockedAddCountersWithOriginal(bCOUNT_dict, 1, slot);
+    StoreAnchorDict(bSTART_dict + (uint)slot, (int)id.x);
 }

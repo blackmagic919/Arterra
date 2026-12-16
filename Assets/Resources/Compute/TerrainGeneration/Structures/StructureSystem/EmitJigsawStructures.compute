@@ -1,0 +1,287 @@
+#pragma kernel EmitPaths
+#pragma kernel EmitAnchors
+#pragma kernel EmitSocketCaps
+#pragma kernel EmitPathsTyped DTYPE_BINDINGS
+#pragma kernel EmitAnchorsTyped DTYPE_BINDINGS
+#pragma kernel EmitSocketCapsTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define EmitPaths EmitPathsTyped
+#define EmitAnchors EmitAnchorsTyped
+#define EmitSocketCaps EmitSocketCapsTyped
+#endif
+
+#pragma disable_fastmath
+
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawTerrainChecks.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/StructurePathHelpers.hlsl"
+
+static const int PATH_THREADS = 64;
+static const int ANCHOR_THREADS = 128;
+
+uint bCOUNT_paths;
+uint bSTART_paths;
+uint bCOUNT_dict;
+uint bSTART_dict;
+uint bSTART_anchors;
+uint bSTART_anchorConnections;
+uint bSTART_stepStates;
+
+uint bCOUNT_struct;
+uint bSTART_struct;
+int structureCapacity;
+
+uint bSTART_capCounts;
+uint bSTART_caps;
+uint bSTART_danglingDepths;
+uint capCapacity;
+
+inline uint PackStctMeta(uint index, uint rotMeta) {
+    settings set = _StructureSettings[index];
+    return rotMeta
+        | ((IsEnhanced(set.config) ? 1u : 0u) << 6)
+        | (index << 7);
+}
+
+bool ReserveStructures(int count, int limit, out int start) {
+    start = 0;
+    if (count == 0)
+        return true;
+
+    int current = LoadCounters(bCOUNT_struct);
+    [loop]
+    while (current <= limit - count) {
+        int previous;
+        CompareExchangeCounters(bCOUNT_struct, current, current + count, previous);
+        if (previous == current) {
+            start = current;
+            return true;
+        }
+        current = previous;
+    }
+    return false;
+}
+
+void WriteStructure(uint index, structureData st, uint2 info) {
+    intermediateStructureData entry;
+    entry.structure = st;
+    entry.info = info;
+    StoreIntermediateStructure(bSTART_struct + index, entry);
+}
+
+bool AppendStructureWithInfo(structureData st, uint2 info) {
+    int index;
+    if (!ReserveStructures(1, structureCapacity, index))
+        return false;
+
+    WriteStructure((uint)index, st, info);
+    return true;
+}
+
+void AppendSocketCap(uint port, int3 position, uint face, uint path, uint depth, bool hasParent) {
+    int3 local = position - oCellOffset;
+    if (any(local < 0) || any(local >= numVoxelsPerChunk))
+        return;
+
+    int index;
+    InterlockedAddCountersWithOriginal(bSTART_capCounts, 1, index);
+    if ((uint)index < capCapacity)
+        StoreSocketCaps(bSTART_caps + (uint)index, MakeSocketCapMeta(port, position, face, path, depth, hasParent));
+}
+
+void QueueSocketCaps(int3 origin, uint structureIndex, uint2 meta, uint faces, uint path, uint depth, bool hasParent) {
+    for (uint face = 0u; face < SOCKETS_PER_ANCHOR; face++) {
+        if ((faces & FaceBit(face)) == 0u)
+            continue;
+
+        uint port = GetBasePortIndex(meta.y, GetBaseFaceFromObjectFace(face, meta.x));
+        int3 position = GetSocketPosition(origin, structureIndex, meta.x, port);
+        AppendSocketCap(port, position, face, path, depth, hasParent);
+    }
+}
+
+void WritePathPiece(int3 tipPosition, uint depth, TransDeltas move, uint path, uint index) {
+    uint2 meta = UnpackStct((uint)move.structMeta);
+    SystemStructure structure = _SystemStructures[meta.y];
+    int3 origin = tipPosition + move.originDelta;
+    depth = min(depth, 63u);
+    structureData data;
+    data.structurePos = origin;
+    data.meta = PackStctMeta(structure.structureIndex, meta.x);
+    WriteStructure(index, data, PackStructInfo(depth, false, path, 0u));
+
+    if (countbits(structure.basePorts) <= 2u)
+        return;
+
+    uint sparePorts = GetRotatedPortMask(structure.basePorts, meta.x)
+        & ~(FaceBit(TransitionInputFace(move)) | FaceBit(TransitionExitFace(move)));
+    QueueSocketCaps(origin, structure.structureIndex, meta, sparePorts, path, depth, true);
+}
+
+void WriteCommittedPiece(inout int3 position, inout uint depth, TransDeltas move, uint path, uint index) {
+    depth++;
+    WritePathPiece(position, depth, move, path, index);
+    position += move.deltaPosition;
+}
+
+void WriteCommittedMoves(WalkRoute route, uint path, uint steps, uint outputStart) {
+    uint stateIndex = bSTART_stepStates + path;
+    uint startDepth = 0u;
+    uint endDepth = 0u;
+    [loop]
+    for (uint i = 0u; i < steps; i++) {
+        uint token = LoadWalkMove(stateIndex, i);
+        TransDeltas move = LoadTransition(token);
+        if ((token & END_TIP) != 0u)
+            WriteCommittedPiece(route.end.position, endDepth, move, path, outputStart + i);
+        else
+            WriteCommittedPiece(route.start.position, startDepth, move, path, outputStart + i);
+    }
+}
+
+void MarkAnchorConnections(uint3 connection) {
+    uint2 faces = GetFaceDirs(connection.z);
+    InterlockedOrAnchorConnections(bSTART_anchorConnections + connection.x, FaceBit(faces.x));
+    InterlockedOrAnchorConnections(bSTART_anchorConnections + connection.y, FaceBit(faces.y));
+}
+
+[numthreads(PATH_THREADS, 1, 1)]
+void EmitPaths(uint3 id : SV_DispatchThreadID) {
+    uint path = id.x;
+    if (path >= (uint)LoadCounters(bCOUNT_paths))
+        return;
+
+    WalkState state = LoadWalkState(bSTART_stepStates + path);
+    if (state.connected == 0u)
+        return;
+
+    uint3 connection = LoadAnchorPaths(bSTART_paths + path);
+    if (state.steps == 0u) {
+        MarkAnchorConnections(connection);
+        return;
+    }
+
+    WalkRoute route;
+    if (!LoadRoute(connection, bSTART_anchors, route))
+        return;
+
+    int outputStart;
+    int pathCapacity = structureCapacity - LoadCounters(bCOUNT_dict);
+    if (!ReserveStructures((int)state.steps, pathCapacity, outputStart))
+        return;
+
+    WriteCommittedMoves(route, path, state.steps, (uint)outputStart);
+    MarkAnchorConnections(connection);
+}
+
+[numthreads(ANCHOR_THREADS, 1, 1)]
+void EmitAnchors(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)LoadCounters(bCOUNT_dict))
+        return;
+
+    int anchorIndex = LoadAnchorDict(id.x + bSTART_dict);
+    anchor self = LoadAnchors(anchorIndex + bSTART_anchors);
+    if (self.system == -1 || self.state == -1)
+        return;
+
+    uint2 stct = UnpackStct((uint)self.state);
+    SystemStructure selected = _SystemStructures[stct.y];
+    uint rotatedPorts = GetRotatedPortMask(selected.basePorts, stct.x);
+
+    uint connectedMask = LoadAnchorConnections(bSTART_anchorConnections + anchorIndex) & SOCKET_USED_MASK;
+    bool cullIsolated = _SystemInfo[self.system].cullIsolatedAnchors != 0u;
+    if (cullIsolated && (rotatedPorts & connectedMask) == 0u)
+        return;
+
+    structureData data;
+    data.structurePos = self.pos;
+    data.meta = PackStctMeta(selected.structureIndex, stct.x);
+    if (!AppendStructureWithInfo(data, PackStructInfo(0u, false, INVALID_OWNER_ID, 0u)))
+        return;
+
+    QueueSocketCaps(self.pos, selected.structureIndex, stct, rotatedPorts & ~connectedMask, INVALID_OWNER_ID, 0u, false);
+}
+
+[numthreads(PATH_THREADS, 1, 1)]
+void EmitSocketCaps(uint3 id : SV_DispatchThreadID) {
+    uint capCount = min((uint)LoadCounters(bSTART_capCounts), capCapacity);
+    if (id.x >= capCount)
+        return;
+
+    uint capPathId = id.x;
+
+    uint3 capEntry = LoadSocketCaps(bSTART_caps + id.x);
+    int3 socketWorldPos;
+    uint currentPortIndex;
+    uint currentObjectFace;
+    DecodeSocketCap(capEntry.xy, currentPortIndex, socketWorldPos, currentObjectFace);
+    uint parentMainPathId = CapOwnerPath(capEntry.z);
+    uint spawnParentDepth = CapOwnerParentDepth(capEntry.z);
+    bool spawnHasParent = CapOwnerHasParent(capEntry.z);
+    StoreDanglingDepths(bSTART_danglingDepths + capPathId, uint2(0x7FFFFFFFu, parentMainPathId));
+
+    uint currentDepth = spawnHasParent ? (spawnParentDepth + 1u) : 1u;
+    int3 socketWorldSeedPos = socketWorldPos + (int3)sOffset;
+
+    [loop]
+    for (uint step = 0u; step < 6u; step++) {
+        bool placed = false;
+        StructurePort curPort = _StructurePorts[currentPortIndex];
+        int optionCount = curPort.sockets.y - curPort.sockets.x;
+        if (optionCount <= 0)
+            return;
+        uint baseSeed = Random(socketWorldSeedPos ^ currentPortIndex ^ step);
+        int startOffset = (int)(baseSeed % (uint)optionCount);
+
+        [loop]
+        for (int optionOffset = 0; optionOffset < optionCount && !placed; optionOffset++) {
+            int optionIdx = curPort.sockets.x + (startOffset + optionOffset) % optionCount;
+            PortSocketOption candidate = _PortSocketOptions[optionIdx];
+            SocketPortTransitions bucket = _SocketPortAtlas[GetSocketAtlasIndex(currentPortIndex, candidate.socketSystemId, OppositeFace(currentObjectFace))];
+            if (bucket.range.x >= bucket.range.y)
+                continue;
+
+            int transitionCount = bucket.range.y - bucket.range.x;
+            uint transitionSeed = baseSeed ^ ((uint)(optionIdx + 1) * 0x85EBCA6Bu);
+            int transitionStartOffset = (int)(transitionSeed % (uint)transitionCount);
+
+            for (int transitionOffset = 0; transitionOffset < transitionCount; transitionOffset++) {
+                int transIdx = bucket.range.x + (transitionStartOffset + transitionOffset) % transitionCount;
+                TransDeltas transition = _TransitionDeltasAtlas[transIdx];
+                uint2 nextMeta = UnpackStct((uint)transition.structMeta);
+                uint nextRotMeta = nextMeta.x;
+                uint nextSysStructIndex = nextMeta.y;
+                SystemStructure nextSysStruct = _SystemStructures[nextSysStructIndex];
+                // The atlas already identifies a valid input socket and its exit.
+                uint remainingPorts = countbits(nextSysStruct.basePorts) - 1u;
+                if (remainingPorts > 1u)
+                    continue;
+
+                int3 originWorld = socketWorldPos + transition.originDelta;
+
+                if (!StructureFitsTerrain(nextSysStruct.structureIndex, nextRotMeta, originWorld, true))
+                    return;
+
+                structureData data;
+                data.structurePos = originWorld;
+                data.meta = PackStctMeta(nextSysStruct.structureIndex, nextRotMeta);
+                if (!AppendStructureWithInfo(data, PackStructInfo(min(currentDepth, 63u), true, capPathId, spawnParentDepth)))
+                    return;
+
+                if (remainingPorts == 0u)
+                    return;
+
+                socketWorldPos += transition.deltaPosition;
+                socketWorldSeedPos += transition.deltaPosition;
+                currentPortIndex = (uint)transition.nextPort;
+                currentObjectFace = TransitionExitFace(transition);
+                currentDepth = min(currentDepth + 1u, 63u);
+                placed = true;
+                break;
+            }
+        }
+
+        if (!placed)
+            return;
+    }
+}

@@ -11,63 +11,59 @@ int _BSkyStart;
 int _BSeaStart;
 int _BIgnoreBiome;
 
-int SampleBiome (float3 position)
+int SampleBiome(float3 position, out float heightFactor)
 {
-    float surfData[6];
-    surfData[1] = GetRawNoise2D(position.xz, erosionSampler);
-    surfData[2] = GetRawNoise2D(position.xz, squashSampler);
-
+    float rawErosion = GetRawNoise2D(position.xz, erosionSampler);
+    float rawSquash = GetRawNoise2D(position.xz, squashSampler);
     float2x2 warpJacobian;
     float2 warpOffset = GetDomainWarpOffset2D(position.xz, majorWarpSampler, minorWarpSampler, warpJacobian);
-    float erosionNoise = interpolateValue(surfData[1], erosionSampler);
+    float erosionNoise = interpolateValue(rawErosion, erosionSampler);
     float2 terrainSample = GetErodedNoise2D(position.xz, erosionNoise, warpOffset, warpJacobian, continentalSampler);
-    surfData[0] = terrainSample.x;
-    surfData[3] = GetRawNoise2D(position.xz, InfHeightSampler);
-    surfData[4] = SlopeToSteepness(terrainSample.y * abs(maxTerrainHeight));
-    surfData[5] = GetRawNoise2D(position.xz, atmosphereSampler);
-
-    float infHeight = interpolateValue(surfData[3], InfHeightSampler);
-    float infMax = maxInfluenceHeight * infHeight;
-    
-    float squashNoise = interpolateValue(surfData[2], squashSampler) * squashHeight;
-    float terrainHeight = surfData[0] * maxTerrainHeight + heightOffset;
+    float squashNoise = interpolateValue(rawSquash, squashSampler) * squashHeight;
+    float terrainHeight = terrainSample.x * maxTerrainHeight + heightOffset;
     float actualHeight = position.y + sOffset.y;
     float groundHeight = actualHeight - terrainHeight;
     float surfaceBase = terrainHeight - squashNoise;
+    heightFactor = groundHeight / SurfaceInfluenceMinimum;
+
+    [branch]
+    if (groundHeight >= SurfaceInfluenceMinimum) {
+        float rawInfluence = GetRawNoise2D(position.xz, InfHeightSampler);
+        float infMax = maxInfluenceHeight * interpolateValue(rawInfluence, InfHeightSampler);
+        if (groundHeight > 0.0f)
+            heightFactor = groundHeight / infMax;
+
+        [branch]
+        if (groundHeight <= infMax) {
+            float surfData[6];
+            surfData[0] = terrainSample.x;
+            surfData[1] = rawErosion;
+            surfData[2] = rawSquash;
+            surfData[3] = rawInfluence;
+            surfData[4] = SlopeToSteepness(terrainSample.y * abs(maxTerrainHeight));
+            surfData[5] = GetRawNoise2D(position.xz, atmosphereSampler);
+            int offset = surfaceBase > waterHeight ? _BSurfaceStart : _BSeafloorStart;
+            int surfaceBiome = GetBiome(surfData, offset);
+            if (surfaceBiome != _BIgnoreBiome)
+                return surfaceBiome;
+        }
+    }
 
     float mapData[4];
     mapData[0] = GetRawNoise(position, caveFreqSampler);
     mapData[1] = GetRawNoise(position, caveSizeSampler);
     mapData[2] = GetRawNoise(position, caveShapeSampler);
-    mapData[3] =  1.0f - exp(-abs(groundHeight)/heightSFalloff);
+    mapData[3] = 1.0f - exp(-abs(groundHeight)/heightSFalloff);
 
-    int offset = surfaceBase > waterHeight ? _BSurfaceStart : _BSeafloorStart;
-    int surfaceBiome = GetBiome(surfData, offset);
-
-    offset = _BCaveStart;
-    if(groundHeight > 0) offset = _BSkyStart;
-    if(actualHeight > surfaceBase && actualHeight < waterHeight) offset = _BSeaStart;
-    int caveBiome = GetBiome(mapData, offset);
-    
-    if(surfaceBiome != _BIgnoreBiome
-        && SurfaceInfluenceMinimum <= groundHeight
-        && groundHeight <= infMax)
-        return surfaceBiome;
-    else
-        return caveBiome;
+    int offset = _BCaveStart;
+    if (groundHeight > 0)
+        offset = _BSkyStart;
+    if (actualHeight > surfaceBase && actualHeight < waterHeight)
+        offset = _BSeaStart;
+    return GetBiome(mapData, offset);
 }
 
-float SampleHeightFactor(float3 position) {
-    float2x2 warpJacobian;
-    float2 warpOffset = GetDomainWarpOffset2D(position.xz, majorWarpSampler, minorWarpSampler, warpJacobian);
-    float erosionNoise = GetNoise2D(position.xz, erosionSampler);
-    float terrainHeight = GetErodedNoise2D(position.xz, erosionNoise, warpOffset, warpJacobian, continentalSampler).x;
-    float infHeight = GetNoise2D(position.xz, InfHeightSampler);
-    float infMax = maxInfluenceHeight * infHeight;
-
-    terrainHeight = terrainHeight * maxTerrainHeight + heightOffset;
-    float actualHeight = position.y + sOffset.y;
-    float groundHeight = actualHeight - terrainHeight;
-
-    return groundHeight > 0 ? groundHeight / infMax : groundHeight / SurfaceInfluenceMinimum;
+int SampleBiome(float3 position) {
+    float heightFactor;
+    return SampleBiome(position, heightFactor);
 }

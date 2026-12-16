@@ -10,7 +10,7 @@ float3 StructureCheckPosition(float3 origin, float3 size, float3x3 rotation, flo
     return floor(origin) + mul(rotation, offset) - min(rotatedExtent, 0.0);
 }
 
-uint SampleTerrain(float3 position)
+uint SampleTerrain(float3 position, bool useDistanceBand = true)
 {
     float2x2 warpJacobian;
     float2 warpOffset = GetDomainWarpOffset2D(position.xz, majorWarpSampler, minorWarpSampler, warpJacobian);
@@ -22,7 +22,7 @@ uint SampleTerrain(float3 position)
     precise float2 gridPosition = position.xz * skipInc + sOffset.xz;
     float3 squash;
     float3 atmosphere;
-    if (densityDistanceBand > 0) {
+    if (useDistanceBand && densityDistanceBand > 0) {
         squash = GetNoise2DGradient(gridPosition, squashSampler) * squashHeight;
         atmosphere = GetNoise2DGradient(gridPosition, atmosphereSampler);
     } else {
@@ -30,15 +30,14 @@ uint SampleTerrain(float3 position)
         atmosphere = float3(GetNoise2D(position.xz, atmosphereSampler), 0, 0);
     }
 
-    float4 cave = CaveDensity(position,
-        MapDensityNoise(SampleDensityNoise(position, caveFreqSampler), caveFreqSampler),
-        MapDensityNoise(SampleDensityNoise(position, caveSizeSampler), caveSizeSampler),
-        MapDensityNoise(SampleDensityNoise(position, caveShapeSampler), caveShapeSampler),
-        caveCoarseSampler, caveFineSampler);
+    float4 frequency = MapDensityNoise(SampleDensityNoise(position, caveFreqSampler, useDistanceBand), caveFreqSampler, useDistanceBand);
+    float4 size = MapDensityNoise(SampleDensityNoise(position, caveSizeSampler, useDistanceBand), caveSizeSampler, useDistanceBand);
+    float4 shape = MapDensityNoise(SampleDensityNoise(position, caveShapeSampler, useDistanceBand), caveShapeSampler, useDistanceBand);
+    float4 cave = CaveDensity(position, frequency, size, shape, caveCoarseSampler, caveFineSampler, useDistanceBand);
 
     float actualHeight = position.y * skipInc + sOffset.y;
     float density = TerrainDensity(cave, ColumnDensityTerm(terrain), ColumnDensityTerm(squash),
-        ColumnDensityTerm(atmosphere), actualHeight, IsoLevel, atmoStrength);
+        ColumnDensityTerm(atmosphere), actualHeight, IsoLevel, atmoStrength, useDistanceBand);
     float terrainHeight = terrain.x;
     float squashFactor = squash.x;
 

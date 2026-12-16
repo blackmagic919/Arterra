@@ -5,7 +5,6 @@ using Arterra.Configuration;
 using Arterra.Editor;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.Serialization;
 
 namespace Arterra.Data.Structure.Jigsaw {
     [CreateAssetMenu(menuName = "Generation/Structure/Jigsaw/System")]
@@ -16,9 +15,24 @@ namespace Arterra.Data.Structure.Jigsaw {
         public Option<List<string>> Names;
         public Option<List<JigsawStructure>> Structures;
         public float edgeFrequency;
-        [FormerlySerializedAs("anchorDensity")]
-        public float PoissonRadius = 1.0f;
         public bool cullIsolatedAnchors = false;
+
+        [SerializeField, HideInInspector] private int reachabilityRadius;
+        [SerializeField, HideInInspector] private uint reachabilitySignature;
+        [SerializeField, HideInInspector] private byte[] reachabilityBitmap;
+
+        public int BakedReachabilityRadius => reachabilityRadius;
+        public int BakedReachabilityBytes => reachabilityBitmap?.Length ?? 0;
+
+        internal byte[] GetReachability(int radius, uint signature, int byteCount) =>
+            reachabilityRadius == radius && reachabilitySignature == signature
+            && BakedReachabilityBytes == byteCount ? reachabilityBitmap : null;
+
+        internal void SetReachability(int radius, uint signature, byte[] bitmap) {
+            reachabilityRadius = radius;
+            reachabilitySignature = signature;
+            reachabilityBitmap = bitmap;
+        }
 
         [Serializable]
         public struct JigsawStructure {
@@ -47,10 +61,11 @@ namespace Arterra.Data.Structure.Jigsaw {
         };
 
         public struct SystemStructure {
-            public static int size => 3 * sizeof(uint);
+            public static int size => 4 * sizeof(uint);
             public uint structureIndex;
             public uint basePorts;
             public uint socketAtlasStart;
+            public uint anchorWeightEnd;
         };
     }
 }

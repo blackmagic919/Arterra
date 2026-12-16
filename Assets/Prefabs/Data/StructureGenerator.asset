@@ -73,13 +73,13 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 609f1eeab046b4211afcb6b8a0cc7dc1, type: 2}
   StructureSystemSettings:
     value:
-      CellSizeFactor: 4
+      CellSizeFactor: 5
       MaxConnectionDist: 64
+      AnchorSamplesPerCell: 16
       coarseSSystemNoise: StructureCoarse
       fineSSystemNoise: StructureFine
       MaxSystemLoD: 2
       StructureColoringBinSize: 8
-      MaxBatchExecute: 16
   StructureChecksPerChunk: 55
   LoDFalloff: 3
   maxLoD: 3
