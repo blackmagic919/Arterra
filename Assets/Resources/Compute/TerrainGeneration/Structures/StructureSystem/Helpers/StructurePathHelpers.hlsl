@@ -9,6 +9,15 @@
 // Atlas indices are signed ints on the host, leaving the high bit free for the tip.
 static const uint END_TIP = 0x80000000u;
 
+int ChooseSocketOption(int2 options, uint seed) {
+    for (int i = 0; i < options.y - options.x; i++) {
+        float chance = _PortSocketOptions[options.x + i].chance;
+        if (RandomFloat(seed ^ ((uint)(i + 1) * 0x9E3779B9u)) < saturate(chance))
+            return i;
+    }
+    return -1;
+}
+
 bool LoadRoute(uint3 connection, uint anchorStart, out WalkRoute route) {
     route = (WalkRoute)0;
     uint2 faces = GetFaceDirs(connection.z);

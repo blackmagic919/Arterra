@@ -76,6 +76,8 @@ MonoBehaviour:
       CellSizeFactor: 5
       MaxConnectionDist: 64
       AnchorSamplesPerCell: 16
+      WalkRounds: 8
+      AdditionalSurfacePenetrationDepth: 4
       coarseSSystemNoise: StructureCoarse
       fineSSystemNoise: StructureFine
       MaxSystemLoD: 2

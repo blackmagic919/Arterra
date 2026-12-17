@@ -695,14 +695,24 @@ public static class GenerationPreset
         ComputeBuffer settingsBuffer;
         ComputeBuffer matSetsBuffer;
         ComputeBuffer matRefsBuffer;
+        ComputeBuffer matCheckSetsBuffer;
+        ComputeBuffer matCheckRefsBuffer;
+        ComputeBuffer modificationsBuffer;
 
+        // Keep the density flags and layout in sync with StructureChunkGenerator.compute.
+        private struct ModificationData {
+            public uint densityFlags;
+            public uint denCheck;
+            public uint denPlacement;
+            public int matCheck;
+            public int matPlacement;
+        }
 
         /// <summary>
         /// Initializes the <see cref="StructHandle"/>. Deserializes and copies all information contained by
         /// <see cref="Config.GenerationSettings.Structures"/> to the GPU. Information about a structure's in
         /// generation is stored in global GPU buffers <c>_StructureIndexes</c>, <c>_StructureChecks</c>, and  <c>_StructureSettings</c>.
-        ///  <c>_StructureSettings</c> also includes information on each structure's start and length of information in the other buffers,
-        ///  including the raw point data in <c>_StructureMap</c>.
+        /// <c>_StructureIndexes</c> stores the prefix offsets into the map, checks, and modification buffers.
         /// </summary>
         public void Initialize()
         {
@@ -712,7 +722,22 @@ public static class GenerationPreset
             Catalogue<MaterialData> matReg = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
             Dictionary<TagRegistry.Tags, int2> CollapsedTagSpan = new Dictionary<TagRegistry.Tags, int2>();
             List<int> matReferences = Enumerable.Range(0, matReg.Count()).ToList();
+            List<int> matCheckReferences = new(matReferences);
+            Dictionary<TagRegistry.Tags, int2> tagCheckSpans = new();
             foreach(var tagRange in matReg.TagRanges) {
+                // Catalogue ranges are sorted by start and can overlap through nested tags.
+                int checkStart = matCheckReferences.Count;
+                foreach (int2 range in tagRange.Value) {
+                    if (range.x >= range.y) continue;
+                    if (matCheckReferences.Count > checkStart && range.x <= matCheckReferences[^1]) {
+                        matCheckReferences[^1] = math.max(matCheckReferences[^1], range.y);
+                    } else {
+                        matCheckReferences.Add(range.x);
+                        matCheckReferences.Add(range.y);
+                    }
+                }
+                tagCheckSpans[tagRange.Key] = new int2(checkStart, matCheckReferences.Count);
+
                 if (tagRange.Value.Count() <= 1) {
                     CollapsedTagSpan[tagRange.Key] = tagRange.Value.First();
                     continue;
@@ -729,49 +754,108 @@ public static class GenerationPreset
             List<StructureData> StructureDictionary = generation.StructureDictionary.Reg;
             StructureData.Settings[] settings = new StructureData.Settings[StructureDictionary.Count];
             List<int2> matSets = new ();
+            List<int2> matCheckSets = new();
             List<StructureData.PointInfo> map = new ();
             List<StructureData.CheckPoint> checks = new ();
-            uint[] indexPrefixSum = new uint[(StructureDictionary.Count+1)*2];
+            List<ModificationData> modifications = new();
+            uint[,] indexPrefixSum = new uint[StructureDictionary.Count + 1, 3];
 
             for(int i = 0; i < StructureDictionary.Count; i++)
             {
                 StructureData data = StructureDictionary[i];
-                indexPrefixSum[2 * (i + 1)] = (uint)data.map.value.Count + indexPrefixSum[2*i]; //Density is same length as materials
-                indexPrefixSum[2 * (i + 1) + 1] = (uint)data.checks.value.Count + indexPrefixSum[2 * i + 1];
                 settings[i] = data.settings.value;
-                settings[i].config = (settings[i].config & 0xFFu) | ((uint)settings[i].GetMinimumLOD(gridSize) << 8);
-                settings[i].matSetStart =  matSets.Count();
+                settings[i].config = (settings[i].config & 0x7u) | ((uint)settings[i].GetMinimumLOD(gridSize) << 8);
+                settings[i].options = StructureData.PlacementOptions.None;
+                if (data.MapData.Enabled) settings[i].options |= StructureData.PlacementOptions.MapData;
+                if (data.Entities.Enabled) settings[i].options |= StructureData.PlacementOptions.Entities;
+                if (data.MapMetaData.Enabled) settings[i].options |= StructureData.PlacementOptions.MapMetaData;
+                int matSetStart = settings[i].matSetStart = matSets.Count;
+                int nameCount = data.Names.value?.Count ?? 0;
+                var rules = data.Modifications.Enabled ? data.Modifications.Value : null;
+                int ruleCount = rules?.Count ?? 0;
 
-                foreach(string name in data.Names.value) {
-                    int2 range;
-                    if (name.StartsWith(StructureData.MATERIAL_PREFIX)) {
-                        if (!matReg.Contains(StructureData.DecodeMaterialEntry(name)))
-                            Debug.Log(data.name);
-                        range.x = matReg.RetrieveIndex(StructureData.DecodeMaterialEntry(name));
-                        range.y = range.x + 1;
-                    } else {
-                        if (!CollapsedTagSpan.TryGetValue(StructureData.DecodeTagEntry(name), out range))
-                            range = new int2(0, matReg.Count());
-                    } matSets.Add(range);
+                if ((data.MapData.Enabled || ruleCount > 0) && nameCount > 0) {
+                    foreach (string name in data.Names.value) {
+                        int2 range;
+                        int2 checkRange;
+                        if (name?.StartsWith(StructureData.MATERIAL_PREFIX) == true) {
+                            string materialName = StructureData.DecodeMaterialEntry(name);
+                            if (matReg.Contains(materialName)) {
+                                int materialIndex = matReg.RetrieveIndex(materialName);
+                                range = checkRange = new int2(materialIndex, materialIndex + 1);
+                            } else {
+                                range = checkRange = 0;
+                            }
+                        } else {
+                            TagRegistry.Tags tag = StructureData.DecodeTagEntry(name);
+                            tagCheckSpans.TryGetValue(tag, out checkRange);
+                            if (!CollapsedTagSpan.TryGetValue(tag, out range))
+                                range = new int2(0, matReg.Count());
+                        }
+                        matSets.Add(range);
+                        matCheckSets.Add(checkRange);
+                    }
                 }
 
-                map.AddRange(data.map.value);
-                checks.AddRange(data.checks.value);
+                if (data.MapData.Enabled) {
+                    uint3 size = settings[i].GridSize;
+                    if (data.MapData.Value == null || data.MapData.Value.Count != (long)size.x * size.y * size.z)
+                        throw new System.InvalidOperationException($"Structure '{data.name}' map data must match its grid size.");
+                    map.AddRange(data.MapData.Value);
+                }
+
+                int modificationStart = modifications.Count;
+                for (int j = 0; j < ruleCount; j++) {
+                    StructureData.Modification rule = rules[j];
+                    if (!TryResolveModificationMaterial(rule.matCheck, matSetStart, nameCount, out int matCheck)
+                        || !TryResolveModificationMaterial(rule.matPlacement, matSetStart, nameCount, out int matPlacement)) {
+                        Debug.LogWarning($"Structure '{data.name}' modification {j} references a missing material or tag.", data);
+                        continue;
+                    }
+
+                    StructureData.CheckInfo placement = rule.denPlacement.Value;
+                    if (rule.denPlacement.Enabled && (placement.MinSolid > placement.MaxSolid
+                        || placement.MinLiquid > placement.MaxLiquid || placement.MinSolid + placement.MinLiquid > 255)) {
+                        Debug.LogWarning($"Structure '{data.name}' modification {j} has no valid density placement values.", data);
+                        continue;
+                    }
+
+                    modifications.Add(new ModificationData {
+                        densityFlags = (rule.denCheck.Enabled ? 1u : 0u) | (rule.denPlacement.Enabled ? 2u : 0u),
+                        denCheck = rule.denCheck.Value.data,
+                        denPlacement = placement.data,
+                        matCheck = matCheck,
+                        matPlacement = matPlacement,
+                    });
+                }
+                if (modifications.Count > modificationStart)
+                    settings[i].options |= StructureData.PlacementOptions.Modifications;
+
+                if (data.checks.value != null) checks.AddRange(data.checks.value);
+                indexPrefixSum[i + 1, 0] = (uint)map.Count;
+                indexPrefixSum[i + 1, 1] = (uint)checks.Count;
+                indexPrefixSum[i + 1, 2] = (uint)modifications.Count;
             }
 
-            indexBuffer = new ComputeBuffer(StructureDictionary.Count + 1, sizeof(uint) * 2, ComputeBufferType.Structured); //By doubling stride, we compress the prefix sums
-            mapBuffer = new ComputeBuffer(map.Count, sizeof(uint), ComputeBufferType.Structured);
-            checksBuffer = new ComputeBuffer(checks.Count, sizeof(float) * 3 + sizeof(uint), ComputeBufferType.Structured);
-            settingsBuffer = new ComputeBuffer(StructureDictionary.Count, sizeof(int) * 1 + sizeof(uint) * 4, ComputeBufferType.Structured);
-            matSetsBuffer = new ComputeBuffer(matSets.Count, sizeof(int) * 2, ComputeBufferType.Structured);
-            matRefsBuffer = new ComputeBuffer(matReferences.Count, sizeof(uint), ComputeBufferType.Structured);
+            indexBuffer = new ComputeBuffer(StructureDictionary.Count + 1, sizeof(uint) * 3, ComputeBufferType.Structured);
+            mapBuffer = new ComputeBuffer(math.max(1, map.Count), sizeof(uint), ComputeBufferType.Structured);
+            checksBuffer = new ComputeBuffer(math.max(1, checks.Count), sizeof(float) * 3 + sizeof(uint), ComputeBufferType.Structured);
+            settingsBuffer = new ComputeBuffer(math.max(1, settings.Length), Marshal.SizeOf<StructureData.Settings>(), ComputeBufferType.Structured);
+            matSetsBuffer = new ComputeBuffer(math.max(1, matSets.Count), sizeof(int) * 2, ComputeBufferType.Structured);
+            matRefsBuffer = new ComputeBuffer(math.max(1, matReferences.Count), sizeof(uint), ComputeBufferType.Structured);
+            matCheckSetsBuffer = new ComputeBuffer(math.max(1, matCheckSets.Count), sizeof(int) * 2, ComputeBufferType.Structured);
+            matCheckRefsBuffer = new ComputeBuffer(math.max(1, matCheckReferences.Count), sizeof(int), ComputeBufferType.Structured);
+            modificationsBuffer = new ComputeBuffer(math.max(1, modifications.Count), Marshal.SizeOf<ModificationData>(), ComputeBufferType.Structured);
 
             gpuContext.SetBufferData(indexBuffer, indexPrefixSum);
-            gpuContext.SetBufferData(mapBuffer, map.ToArray());
-            gpuContext.SetBufferData(checksBuffer, checks.ToArray());
-            gpuContext.SetBufferData(settingsBuffer, settings);
-            gpuContext.SetBufferData(matSetsBuffer, matSets);
-            gpuContext.SetBufferData(matRefsBuffer, matReferences);
+            if (map.Count > 0) gpuContext.SetBufferData(mapBuffer, map);
+            if (checks.Count > 0) gpuContext.SetBufferData(checksBuffer, checks);
+            if (settings.Length > 0) gpuContext.SetBufferData(settingsBuffer, settings);
+            if (matSets.Count > 0) gpuContext.SetBufferData(matSetsBuffer, matSets);
+            if (matReferences.Count > 0) gpuContext.SetBufferData(matRefsBuffer, matReferences);
+            if (matCheckSets.Count > 0) gpuContext.SetBufferData(matCheckSetsBuffer, matCheckSets);
+            if (matCheckReferences.Count > 0) gpuContext.SetBufferData(matCheckRefsBuffer, matCheckReferences);
+            if (modifications.Count > 0) gpuContext.SetBufferData(modificationsBuffer, modifications);
 
 
             Shader.SetGlobalBuffer("_StructureIndexes", indexBuffer);
@@ -780,9 +864,21 @@ public static class GenerationPreset
             Shader.SetGlobalBuffer("_StructureSettings", settingsBuffer);
             Shader.SetGlobalBuffer("_StructureMatSets", matSetsBuffer);
             Shader.SetGlobalBuffer("_StructureMatRefs", matRefsBuffer);
+            Shader.SetGlobalBuffer("_StructureMatCheckSets", matCheckSetsBuffer);
+            Shader.SetGlobalBuffer("_StructureMatCheckRefs", matCheckRefsBuffer);
+            Shader.SetGlobalBuffer("_StructureModifications", modificationsBuffer);
 
             systems = new StructSystem();
             systems.Initialize();
+
+            bool TryResolveModificationMaterial(Optional<int> option, int start, int count, out int index) {
+                index = -1;
+                if (!option.Enabled) return true;
+                if ((uint)option.Value >= (uint)count) return false;
+                index = start + option.Value;
+                int2 range = matCheckSets[index];
+                return range.x < range.y;
+            }
         }
 
 
@@ -798,6 +894,9 @@ public static class GenerationPreset
             settingsBuffer?.Release();
             matSetsBuffer?.Release();
             matRefsBuffer?.Release();
+            matCheckSetsBuffer?.Release();
+            matCheckRefsBuffer?.Release();
+            modificationsBuffer?.Release();
             systems.Release();
         }
     }

@@ -43,7 +43,7 @@ bool IntersectsWalkBlocker(int3 minBounds, int3 maxBounds, uint round) {
             WalkBinNode node = LoadWalkBinNode(bSTART_walkBinNodes + index);
             link = node.previous;
             // Earlier batches of this round may already have inserted their placements.
-            if (index >= walkStepNodeBase && (index - walkStepNodeBase) % WALK_ROUNDS >= round)
+            if (index >= walkStepNodeBase && (index - walkStepNodeBase) % walkRoundCount >= round)
                 continue;
 
             if (IntersectsAABB(minBounds, maxBounds, node.minBounds, node.maxBounds))

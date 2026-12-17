@@ -1,5 +1,6 @@
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/TerrainDensity.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructIDSettings.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureTypes.hlsl"
 
 float atmoStrength;
 
@@ -47,10 +48,4 @@ uint SampleTerrain(float3 position, bool useDistanceBand = true)
         mapInfo = (mapInfo & 0xFFFF) | 0xFF; //set density to one
     
     return mapInfo;
-}
-
-bool InBounds(uint data, uint bounds) { 
-    uint solid = (data >> 8) & 0xFF; //viscosity
-    uint liquid = (data & 0xFF) - solid; //density - viscosity
-    return liquid >= (bounds & 0xFF) && liquid <= ((bounds >> 8) & 0xFF) && solid >= ((bounds >> 16) & 0xFF) && solid <= ((bounds >> 24) & 0xFF); 
 }

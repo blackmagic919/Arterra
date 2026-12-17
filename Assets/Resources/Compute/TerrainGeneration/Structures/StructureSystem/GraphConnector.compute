@@ -176,7 +176,7 @@ void ProposeSocketEdges(uint3 id : SV_DispatchThreadID) {
                 int3 gap = asint(otherTip.xyz) - asint(tip.xyz);
                 uint2 faces = uint2(id.y, face);
                 uint rank = GetEdgeRank(system.reachabilityWords, gap, faces, tip.w, otherTip.w, socket < otherSocket);
-                if (rank == 0u || rank > WALK_ROUNDS + 1u)
+                if (rank == 0u || rank > walkRoundCount + 1u)
                     continue;
 
                 NominateEdge(uint2(otherSocket, PackEdgeScore(rank, gap, faces)), favorites);

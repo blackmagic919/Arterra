@@ -29,8 +29,9 @@ MonoBehaviour:
     - M:Air
     - M:PalmLeaves
     - M:Wood
-  map:
-    value:
+  MapData:
+    Enabled: 1
+    Value:
     - data: 0
     - data: 0
     - data: 0
@@ -2911,6 +2912,12 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
+  Entities:
+    Enabled: 0
+    Value: []
+  MapMetaData:
+    Enabled: 0
+    Value: []
   checks:
     value:
     - position:
@@ -2931,11 +2938,6 @@ MonoBehaviour:
         z: 6
       checkInfo:
         data: 2130738944
-  Enhancements:
-    Entities:
-      value: []
-    MapMetaData:
-      value: []
   references:
     version: 2
     RefIds: []

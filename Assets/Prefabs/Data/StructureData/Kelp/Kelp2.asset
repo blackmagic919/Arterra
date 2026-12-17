@@ -27,8 +27,9 @@ MonoBehaviour:
   Names:
     value:
     - M:Kelp
-  map:
-    value:
+  MapData:
+    Enabled: 1
+    Value:
     - data: 44975
     - data: 44975
     - data: 44975
@@ -69,6 +70,12 @@ MonoBehaviour:
     - data: 44975
     - data: 44975
     - data: 44975
+  Entities:
+    Enabled: 0
+    Value: []
+  MapMetaData:
+    Enabled: 0
+    Value: []
   checks:
     value:
     - position:
@@ -89,11 +96,6 @@ MonoBehaviour:
         z: 0
       checkInfo:
         data: 2130771840
-  Enhancements:
-    Entities:
-      value: []
-    MapMetaData:
-      value: []
   references:
     version: 2
     RefIds: []

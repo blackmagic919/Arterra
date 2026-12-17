@@ -2,6 +2,7 @@
 #define STRUCTURE_PATH_TYPES
 
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureTypes.hlsl"
 
 static const uint CAP_COORD_MASK = 0x1FFFFFFFu;
 static const uint INVALID_PATH = 0xFFFFFFFFu;
@@ -36,6 +37,7 @@ struct PortSocketOption {
 
 struct SocketPortTransitions {
     int2 range;
+    int2 capStructures;
 };
 
 struct TransDeltas {
@@ -46,7 +48,7 @@ struct TransDeltas {
     uint faceInfo;
 };
 
-#define WALK_ROUNDS 8
+uint walkRoundCount;
 
 struct WalkTip {
     int3 position;
@@ -66,10 +68,9 @@ struct WalkState {
     uint connected;
 };
 
-struct WalkPathRecord {
-    WalkState state;
-    uint moves[WALK_ROUNDS];
-};
+uint WalkStateWord(uint index) {
+    return index * (2u + walkRoundCount);
+}
 
 struct WalkCandidate {
     uint rank;
@@ -98,14 +99,6 @@ uint PlacementExitCount(TransDeltas move) {
     return move.faceInfo >> 6;
 }
 
-struct settings {
-    uint3 size;
-    int matSetStart;
-    uint config;
-};
-
-StructuredBuffer<settings> _StructureSettings;
-
 struct checkData {
     float3 position;
     uint bounds;
@@ -124,11 +117,6 @@ struct anchor {
     int state; // Packed structure and rotation, or -1 for an empty cell.
 };
 
-struct structureData {
-    float3 structurePos;
-    uint meta;
-};
-
 struct intermediateStructureData {
     structureData structure;
     uint2 info;
@@ -145,8 +133,6 @@ struct WalkBinNode {
     uint previous;
 };
 
-inline uint3 GetRot(uint meta) { return uint3((meta >> 2) & 0x3u, meta & 0x3u, (meta >> 4) & 0x3u); }
-inline uint PackRot(uint3 rot) { return (rot.y & 0x3u) | ((rot.x & 0x3u) << 2) | ((rot.z & 0x3u) << 4); }
 inline uint ConcatStct(uint rot, uint index) { return (rot << 24) | (index & 0xFFFFFFu); }
 inline uint2 UnpackStct(uint stct) { return uint2((stct >> 24) & 0x3Fu, stct & 0xFFFFFFu); }
 inline uint2 PackStructInfo(uint depth, bool isCap, uint ownerPathId, uint parentDepth)

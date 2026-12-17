@@ -90,9 +90,14 @@ public class StructureData : Category<StructureData>
     /// The size of the map must be equal to the product of the dimensions specified in <see cref="Settings.GridSize"/>
     /// to avoid undefined behavior. The layout of each map entry also contains metadata on how it 
     /// should be placed in the world, see <see cref="PointInfo"/> for more information.
-    /// </summary> <remarks> As structures need to define the entire grid space they occupy, it is recommended that 
-    /// the size of structures be not too big to avoid excessive memory usage. </remarks>
-    public Option<List<PointInfo>> map;
+    /// </summary>
+    public Optional<List<PointInfo>> MapData;
+    /// <summary> Entities to spawn when the structure is placed. </summary>
+    public Optional<List<StructureEntity>> Entities;
+    /// <summary> Map metadata to construct when the structure is placed. </summary>
+    public Optional<List<MaterialData.MetaConstructor>> MapMetaData;
+    /// <summary> Rules applied within the structure bounds after raw map placement. Later rules take priority. </summary>
+    public Optional<List<Modification>> Modifications;
     /// <summary>
     /// The list of checks that need to be verified before a structure can be placed at a certain location.
     /// Each check samples the map to verify its information such that the time required to place a 
@@ -101,15 +106,9 @@ public class StructureData : Category<StructureData>
     [SerializeField]
     public Option<List<CheckPoint>> checks;
 
-    /// <summary> Enhanced features allowing structures to dictate more aspects of its generation than the 
-    /// raw map data. This feature will only be used if enabled via <see cref="Settings.IsEnhanced"/>.
-    /// See <see cref="EnhancedFeatures"/> </summary>
-    public EnhancedFeatures Enhancements;
-
-    /// <summary> When modifiying a structure through the <see cref="DensityDeconstructor"/> editor, initializes the sturcture's map 
-    /// to match the grid size of the structure. Additionally ensures that no elements of the structure are null. </summary>
+    /// <summary> Initializes the lists edited by the <see cref="DensityDeconstructor"/>. </summary>
     public void Initialize(){
-        map.value ??= new List<PointInfo>((int)(settings.value.GridSize.x * settings.value.GridSize.y * settings.value.GridSize.z));
+        MapData.Value ??= new List<PointInfo>();
         checks.value ??= new List<CheckPoint>();
         Names.value ??= new List<string>();
     }
@@ -149,7 +148,7 @@ public class StructureData : Category<StructureData>
     [System.Serializable] 
     public struct Settings{
         /// <summary>
-        /// The size of the structure in grid space that the structure occupies. The structure's <see cref="map">contents</see>
+        /// The size of the structure in grid space that the structure occupies. When enabled, its <see cref="MapData">map data</see>
         /// must match these dimensions to avoid undefined behavior. Ignoring rotations, the structure contents will be 
         /// read with the third(z) component as the minor axis and the first(x) component as the major axis.
         /// </summary>
@@ -161,6 +160,9 @@ public class StructureData : Category<StructureData>
 
         /// <summary> The raw configuration bitmap </summary>
         public uint config;
+        /// <summary> The optional operations enabled on the definition, populated for the GPU. </summary>
+        [System.NonSerialized]
+        public PlacementOptions options;
         /// <summary> Whether or not placement of the structure may include random rotations around the vertical(y)-axis. Rotations are
         /// possible by changing the axis and order the structure's contents are read when being placed in the world.
         /// </summary> 
@@ -178,14 +180,33 @@ public class StructureData : Category<StructureData>
         /// </summary>
         public bool randZRot => (config & 0x4) != 0;
 
-        /// <summary> Whether or not the structure has enhanced features. See <see cref="Enhancements"/> for more info. </summary>
-        public bool IsEnhanced => (config & 0x8) != 0;
         /// <summary>
         /// The minimum sampling LOD, derived from the largest side in sampling cells.
         /// An authored LOD may raise this minimum to reduce generation frequency.
         /// </summary>
         public int GetMinimumLOD(int structureGridSize) => (int)(math.cmax(GridSize) / (uint)structureGridSize);
     }
+
+    // Keep these bits in sync with StructureTypes.hlsl.
+    [System.Flags]
+    public enum PlacementOptions : uint {
+        None = 0,
+        MapData = 1u << 0,
+        Entities = 1u << 1,
+        MapMetaData = 1u << 2,
+        Modifications = 1u << 3,
+    }
+
+    [System.Serializable]
+    public struct Modification {
+        public Optional<CheckInfo> denCheck;
+        /// <summary> Index in <see cref="Names"/> of the required material or tag. </summary>
+        public Optional<int> matCheck;
+        /// <summary> Index in <see cref="Names"/> of the material or tag to place. </summary>
+        public Optional<int> matPlacement;
+        public Optional<CheckInfo> denPlacement;
+    }
+
     /// <summary>
     /// The requirements that are tested against a map entry sampled by a <see cref="CheckPoint"/>. The
     /// ranges of different measurements that the map entry must fall within to be considered valid. See
@@ -201,7 +222,7 @@ public class StructureData : Category<StructureData>
         public uint data;
         /// <summary>
         /// The lower bound of the liquid density that the map entry must be above to be considered valid.
-        /// The liquid density is defined by <see cref="MapData.LiquidDensity"/>. 
+        /// The liquid density is defined by <see cref="Arterra.Core.Storage.MapData.LiquidDensity"/>.
         /// </summary>
         public uint MinLiquid{
             readonly get => data & 0xFF;
@@ -210,7 +231,7 @@ public class StructureData : Category<StructureData>
         
         /// <summary>
         /// The upper bound of the liquid density that the map entry must be below to be considered valid.
-        /// The liquid density is defined by <see cref="MapData.LiquidDensity"/>.
+        /// The liquid density is defined by <see cref="Arterra.Core.Storage.MapData.LiquidDensity"/>.
         /// </summary>
         public uint MaxLiquid{
             readonly get => (data >> 8) & 0xFF;
@@ -219,7 +240,7 @@ public class StructureData : Category<StructureData>
 
         /// <summary>
         /// The lower bound of the solid density that the map entry must be above to be considered valid.
-        /// The solid density is defined by <see cref="MapData.SolidDensity"/>.
+        /// The solid density is defined by <see cref="Arterra.Core.Storage.MapData.SolidDensity"/>.
         /// </summary>
         public uint MinSolid{
             readonly get => (data >> 16) & 0xFF;
@@ -228,7 +249,7 @@ public class StructureData : Category<StructureData>
 
         /// <summary>
         /// The upper bound of the solid density that the map entry must be below to be considered valid.
-        /// The solid density is defined by <see cref="MapData.SolidDensity"/>.
+        /// The solid density is defined by <see cref="Arterra.Core.Storage.MapData.SolidDensity"/>.
         /// </summary>
         public uint MaxSolid{
             readonly get => (data >> 24) & 0xFF;
@@ -243,7 +264,7 @@ public class StructureData : Category<StructureData>
         /// <param name="pt">The map data which is tested against the bounds</param>
         /// <returns>Whether or not the <paramref name="pt"/> is within the bound</returns>
         [BurstCompile]
-        public readonly bool Contains(in MapData pt){
+        public readonly bool Contains(in Arterra.Core.Storage.MapData pt){
             return pt.LiquidDensity >= (data & 0xFF) && pt.LiquidDensity <= ((data >> 8) & 0xFF) && 
                pt.SolidDensity >= ((data >> 16) & 0xFF) && pt.SolidDensity <= ((data >> 24) & 0xFF);
         }
@@ -253,7 +274,7 @@ public class StructureData : Category<StructureData>
         public bool IsNull => data == 0xFF00FF00;
     }
 
-    /// <summary> A single map entry contained by the structure. Contains <see cref="MapData">
+    /// <summary> A single map entry contained by the structure. Contains <see cref="Arterra.Core.Storage.MapData">
     /// standard map information</see> as well as metadata on how it should be interpreted when the 
     /// structured is placed. </summary>
     [System.Serializable]
@@ -302,33 +323,18 @@ public class StructureData : Category<StructureData>
         }
     }
 
-    /// <summary>Optional features structures can specify if they have it enabled
-    /// via <see cref="Settings.IsEnhanced"/> </summary>
+    /// <summary> Spawning information for a single entity. </summary>
     [System.Serializable]
-    public struct EnhancedFeatures {
-        /// <summary> List of entities that this structure can spawn. </summary>
-        public Option<List<StructureEntity>> Entities;
-        /// <summary> List of map meta data that this structure can spawn.</summary>
-        public Option<List<MaterialData.MetaConstructor>> MapMetaData;
-        
-
-        /// <summary>Spawning information for a
-        /// single entity by the structure. </summary>
-        [System.Serializable]
-        public struct StructureEntity {
-            /// <summary> The index within the <see cref="Config.GenerationSettings.Entities"/> registry
-            /// of the entity to spawn if its profile matches. </summary>
-            [RegistryReference("Entities")]
-            public string Entity;
-            /// <summary> The minimum offset from the structure origin
-            /// the entity can attempt to spawn at </summary>
-            public float3 offsetMin;
-            /// <summary> The maximum offset from the structure origin
-            /// the entity can attempt to spawn at </summary>
-            public float3 offsetMax;
-            /// <summary>The average amount of entities to spawn in the given region.</summary>
-            public float GenCount;
-        }
+    public struct StructureEntity {
+        /// <summary> The entity to spawn from the <see cref="Config.GenerationSettings.Entities"/> registry. </summary>
+        [RegistryReference("Entities")]
+        public string Entity;
+        /// <summary> The minimum spawn offset from the structure origin. </summary>
+        public float3 offsetMin;
+        /// <summary> The maximum spawn offset from the structure origin. </summary>
+        public float3 offsetMax;
+        /// <summary> The average number of entities to spawn in the given region. </summary>
+        public float GenCount;
     }
 }
 
@@ -440,7 +446,6 @@ public class SettingsDrawer : PropertyDrawer
     const uint RandYRotBit   = 1 << 0; // 0x1
     const uint RandXRotBit   = 1 << 1; // 0x2
     const uint RandZRotBit   = 1 << 2; // 0x4
-    const uint EnhancedBit  = 1 << 3; // 0x8
 
     const float Spacing = 2f;
 
@@ -451,8 +456,8 @@ public class SettingsDrawer : PropertyDrawer
         h += EditorGUI.GetPropertyHeight(property.FindPropertyRelative("GridSize")) + Spacing;
         h += EditorGUI.GetPropertyHeight(property.FindPropertyRelative("matSetStart")) + Spacing;
 
-        // Config header + 4 toggles
-        h += (EditorGUIUtility.singleLineHeight + Spacing) * 5;
+        // Config header + 3 toggles
+        h += (EditorGUIUtility.singleLineHeight + Spacing) * 4;
 
         return h;
     }
@@ -498,7 +503,6 @@ public class SettingsDrawer : PropertyDrawer
         DrawToggle(ref line, "Random Y Rotation", RandYRotBit, ref value);
         DrawToggle(ref line, "Random X Rotation", RandXRotBit, ref value);
         DrawToggle(ref line, "Random Z Rotation", RandZRotBit, ref value);
-        DrawToggle(ref line, "Enhanced Features", EnhancedBit, ref value);
 
         config.longValue = value;
 

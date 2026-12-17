@@ -23,6 +23,8 @@ public struct StructSystem {
     ComputeBuffer PortSocketOptions;
     ComputeBuffer SocketPortAtlas;
     ComputeBuffer TransitionDeltasAtlas;
+    ComputeBuffer CapStructureRanges;
+    ComputeBuffer CapTransitionIndices;
     ComputeBuffer ReachabilityBitmaps;
 
     private struct SharedSocketBucket {
@@ -40,6 +42,8 @@ public struct StructSystem {
         private readonly List<PortSocketOption> portSocketOptions;
         private readonly List<SocketPortTransitions> socketPortAtlas;
         private readonly List<TransDeltas> transitionDeltasAtlas;
+        private readonly List<int2> capStructureRanges;
+        private readonly List<uint> capTransitionIndices;
 
         private readonly Dictionary<string, int> socketNameIds = new();
         private readonly Dictionary<(uint inputFace, int socketNameId), SharedSocketBucket> socketBuckets = new();
@@ -89,7 +93,9 @@ public struct StructSystem {
             List<uint> portAllowedSockets,
             List<PortSocketOption> portSocketOptions,
             List<SocketPortTransitions> socketPortAtlas,
-            List<TransDeltas> transitionDeltasAtlas)
+            List<TransDeltas> transitionDeltasAtlas,
+            List<int2> capStructureRanges = null,
+            List<uint> capTransitionIndices = null)
         {
             this.system = system;
             this.structureDictionary = structureDictionary;
@@ -99,6 +105,8 @@ public struct StructSystem {
             this.portSocketOptions = portSocketOptions;
             this.socketPortAtlas = socketPortAtlas;
             this.transitionDeltasAtlas = transitionDeltasAtlas;
+            this.capStructureRanges = capStructureRanges;
+            this.capTransitionIndices = capTransitionIndices;
             sourceStructures = system.Structures.value ?? new List<JigsawSystem.JigsawStructure>();
         }
 
@@ -339,8 +347,38 @@ public struct StructSystem {
             socketBuckets[bucketKey] = bucket;
             socketPortAtlas[GetSocketAtlasIndex(systemSocketAtlasStart, socketNameId, inputFace)] = new SocketPortTransitions {
                 range = bucket.range,
+                capStructures = BuildCapStructureRanges(bucket.range),
             };
             return bucket;
+        }
+
+        private int2 BuildCapStructureRanges(int2 transitions)
+        {
+            if (capStructureRanges == null)
+                return int2.zero;
+
+            // Group by asset so extra rotations or authored variants don't increase its odds.
+            SortedDictionary<uint, List<uint>> byStructure = new();
+            for (int index = transitions.x; index < transitions.y; index++) {
+                uint systemIndex = (uint)transitionDeltasAtlas[index].structMeta & 0xFFFFFFu;
+                JigsawSystem.SystemStructure structure = structures[(int)systemIndex];
+                if (math.countbits(structure.basePorts) > 2)
+                    continue;
+
+                if (!byStructure.TryGetValue(structure.structureIndex, out List<uint> candidates)) {
+                    candidates = new();
+                    byStructure.Add(structure.structureIndex, candidates);
+                }
+                candidates.Add((uint)index);
+            }
+
+            int firstGroup = capStructureRanges.Count;
+            foreach (List<uint> candidates in byStructure.Values) {
+                int firstCandidate = capTransitionIndices.Count;
+                capTransitionIndices.AddRange(candidates);
+                capStructureRanges.Add(new int2(firstCandidate, capTransitionIndices.Count));
+            }
+            return new int2(firstGroup, capStructureRanges.Count);
         }
 
         private static int GetSocketAtlasIndex(int systemSocketAtlasStart, int socketSystemId, uint inputFace)
@@ -414,6 +452,8 @@ public struct StructSystem {
         List<PortSocketOption> portSocketOptions = new ();
         List<SocketPortTransitions> socketPortAtlas = new ();
         List<TransDeltas> transitionDeltasAtlas = new ();
+        List<int2> capStructureRanges = new();
+        List<uint> capTransitionIndices = new();
 
         for (int i = 0; i < systems.Length; i++) {
             JigsawSystem system = systemDictionary[i];
@@ -429,7 +469,9 @@ public struct StructSystem {
                 portAllowedSockets,
                 portSocketOptions,
                 socketPortAtlas,
-                transitionDeltasAtlas);
+                transitionDeltasAtlas,
+                capStructureRanges,
+                capTransitionIndices);
 
             uint2 systemStructRange = builder.Build();
             BuildAnchorWeights(structures, systemStructRange);
@@ -465,6 +507,10 @@ public struct StructSystem {
             socketPortAtlas.Add(default);
         if (transitionDeltasAtlas.Count == 0)
             transitionDeltasAtlas.Add(default);
+        if (capStructureRanges.Count == 0)
+            capStructureRanges.Add(default);
+        if (capTransitionIndices.Count == 0)
+            capTransitionIndices.Add(default);
 
         StructureSystems = new ComputeBuffer(systems.Length, StructSystemInfo.size, ComputeBufferType.Structured);
         SystemStructures = new ComputeBuffer(structures.Count, JigsawSystem.SystemStructure.size, ComputeBufferType.Structured);
@@ -473,6 +519,8 @@ public struct StructSystem {
         PortSocketOptions = new ComputeBuffer(portSocketOptions.Count, PortSocketOption.size, ComputeBufferType.Structured);
         SocketPortAtlas = new ComputeBuffer(socketPortAtlas.Count, SocketPortTransitions.size, ComputeBufferType.Structured);
         TransitionDeltasAtlas = new ComputeBuffer(transitionDeltasAtlas.Count, TransDeltas.size, ComputeBufferType.Structured);
+        CapStructureRanges = new ComputeBuffer(capStructureRanges.Count, sizeof(int) * 2, ComputeBufferType.Structured);
+        CapTransitionIndices = new ComputeBuffer(capTransitionIndices.Count, sizeof(uint), ComputeBufferType.Structured);
         ReachabilityBitmaps = new ComputeBuffer(reachabilityWords.Count, sizeof(uint), ComputeBufferType.Structured);
 
         gpuContext.SetBufferData(StructureSystems, systems);
@@ -482,6 +530,8 @@ public struct StructSystem {
         gpuContext.SetBufferData(PortSocketOptions, portSocketOptions);
         gpuContext.SetBufferData(SocketPortAtlas, socketPortAtlas);
         gpuContext.SetBufferData(TransitionDeltasAtlas, transitionDeltasAtlas);
+        gpuContext.SetBufferData(CapStructureRanges, capStructureRanges);
+        gpuContext.SetBufferData(CapTransitionIndices, capTransitionIndices);
         gpuContext.SetBufferData(ReachabilityBitmaps, reachabilityWords);
 
         Shader.SetGlobalBuffer("_SystemInfo", StructureSystems);
@@ -491,6 +541,8 @@ public struct StructSystem {
         Shader.SetGlobalBuffer("_PortSocketOptions", PortSocketOptions);
         Shader.SetGlobalBuffer("_SocketPortAtlas", SocketPortAtlas);
         Shader.SetGlobalBuffer("_TransitionDeltasAtlas", TransitionDeltasAtlas);
+        Shader.SetGlobalBuffer("_CapStructureRanges", CapStructureRanges);
+        Shader.SetGlobalBuffer("_CapTransitionIndices", CapTransitionIndices);
         Shader.SetGlobalBuffer("_JigsawReachability", ReachabilityBitmaps);
     }
 
@@ -681,9 +733,11 @@ public struct StructSystem {
     public struct SocketPortTransitions {
         /// <summary>The range within <see cref="TransitionDeltasAtlas"/>.</summary>
         public int2 range;
+        /// <summary>The range of eligible cap groups within <see cref="CapStructureRanges"/>.</summary>
+        public int2 capStructures;
 
         /// <summary>The GPU stride for <see cref="SocketPortTransitions"/>.</summary>
-        public static int size => sizeof(int) * 2;
+        public static int size => sizeof(int) * 4;
     }
     /// <summary>
     /// A concrete transition candidate emitted by the CPU atlas builder.
@@ -756,6 +810,8 @@ public struct StructSystem {
         PortSocketOptions?.Release();
         SocketPortAtlas?.Release();
         TransitionDeltasAtlas?.Release();
+        CapStructureRanges?.Release();
+        CapTransitionIndices?.Release();
         ReachabilityBitmaps?.Release();
     }
 }

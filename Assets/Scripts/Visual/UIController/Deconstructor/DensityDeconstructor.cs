@@ -154,9 +154,17 @@ namespace Arterra.Editor {
                 Structure.Initialize();
                 EnsureSerializedMaterials();
 
+                uint3 size = Structure.settings.value.GridSize;
+                List<StructureData.PointInfo> map = Structure.MapData.Value.ToList();
+                if (map.Count == 0 && math.all(size > 0)) {
+                    var materials = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
+                    string material = StructureData.EncodeMaterialEntry(materials.RetrieveName(0));
+                    var point = new StructureData.PointInfo { material = GetOrAddLocalMaterialIndex(material) };
+                    map = Enumerable.Repeat(point, (int)(size.x * size.y * size.z)).ToList();
+                }
                 currentState = new EditorState {
-                    GridSize = Structure.settings.value.GridSize,
-                    MapData = Structure.map.value.ToList(),
+                    GridSize = size,
+                    MapData = map,
                     CurData = default,
                     PrevData = default,
                     SelectedArray = default
@@ -185,7 +193,7 @@ namespace Arterra.Editor {
 
         public void SaveData() {
             if (currentState.MapData != null) {
-                Structure.map.value = currentState.MapData.ToList();
+                Structure.MapData.Value = currentState.MapData.ToList();
                 Structure.settings.value.GridSize = currentState.GridSize;
             }
 
@@ -295,11 +303,11 @@ namespace Arterra.Editor {
         }
         private Dictionary<uint, ModelRenderInfo> BuildModelMetadata(MapData[] map) {
             var metadata = new Dictionary<uint, ModelRenderInfo>();
-            if (!Structure.settings.value.IsEnhanced || Structure.Enhancements.MapMetaData.value == null)
+            if (!Structure.MapMetaData.Enabled || Structure.MapMetaData.Value == null)
                 return metadata;
 
             var materials = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
-            foreach (var entry in Structure.Enhancements.MapMetaData.value) {
+            foreach (var entry in Structure.MapMetaData.Value) {
                 if (!entry.ModelData.Enabled || math.any(entry.offset < 0) || math.any(entry.offset >= (int3)GridSize)) continue;
                 uint index = (uint)CustomUtility.irregularIndexFromCoord(entry.offset, (int2)GridSize.yz);
                 if (!materials.Contains(entry.Material) || map[index].material != materials.RetrieveIndex(entry.Material)) continue;
@@ -762,8 +770,8 @@ namespace Arterra.Editor {
         }
 
         private void EnsureSerializedMaterials() {
-            if (Structure.map.value == null)
-                Structure.map.value = new List<StructureData.PointInfo>();
+            if (Structure.MapData.Value == null)
+                Structure.MapData.Value = new List<StructureData.PointInfo>();
 
             if (Structure.Names.value != null && Structure.Names.value.Count > 0) {
                 NormalizeNamePrefixes();
@@ -773,15 +781,15 @@ namespace Arterra.Editor {
             Dictionary<int, int> materialDict = new Dictionary<int, int>();
             var reg = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
 
-            for (int i = 0; i < Structure.map.value.Count; i++) {
-                StructureData.PointInfo point = Structure.map.value[i];
+            for (int i = 0; i < Structure.MapData.Value.Count; i++) {
+                StructureData.PointInfo point = Structure.MapData.Value[i];
                 if (!materialDict.TryGetValue(point.material, out int localIndex)) {
                     localIndex = materialDict.Count;
                     materialDict[point.material] = localIndex;
                 }
 
                 point.material = localIndex;
-                Structure.map.value[i] = point;
+                Structure.MapData.Value[i] = point;
             }
 
             string[] materials = new string[materialDict.Count];
@@ -885,34 +893,40 @@ namespace Arterra.Editor {
         }
 
         private void CompactSerializedMaterials() {
-            if (Structure.map.value == null)
-                Structure.map.value = new List<StructureData.PointInfo>();
+            if (Structure.MapData.Value == null)
+                Structure.MapData.Value = new List<StructureData.PointInfo>();
 
             List<string> names = Structure.Names.value ?? new List<string>();
             Dictionary<int, int> remap = new Dictionary<int, int>();
             List<string> compactNames = new List<string>();
 
-            for (int i = 0; i < Structure.map.value.Count; i++) {
-                StructureData.PointInfo point = Structure.map.value[i];
-                int oldIndex = point.material;
+            for (int i = 0; i < Structure.MapData.Value.Count; i++) {
+                StructureData.PointInfo point = Structure.MapData.Value[i];
+                point.material = RemapMaterial(point.material);
+                Structure.MapData.Value[i] = point;
+            }
 
-                if (oldIndex < 0 || oldIndex >= names.Count) {
-                    point.material = -1;
-                    Structure.map.value[i] = point;
-                    continue;
+            List<StructureData.Modification> modifications = Structure.Modifications.Value;
+            if (modifications != null) {
+                for (int i = 0; i < modifications.Count; i++) {
+                    StructureData.Modification modification = modifications[i];
+                    modification.matCheck.Value = RemapMaterial(modification.matCheck.Value);
+                    modification.matPlacement.Value = RemapMaterial(modification.matPlacement.Value);
+                    modifications[i] = modification;
                 }
+            }
 
+            Structure.Names.value = compactNames;
+
+            int RemapMaterial(int oldIndex) {
+                if (oldIndex < 0 || oldIndex >= names.Count) return -1;
                 if (!remap.TryGetValue(oldIndex, out int newIndex)) {
                     newIndex = compactNames.Count;
                     remap[oldIndex] = newIndex;
                     compactNames.Add(names[oldIndex] ?? string.Empty);
                 }
-
-                point.material = newIndex;
-                Structure.map.value[i] = point;
+                return newIndex;
             }
-
-            Structure.Names.value = compactNames;
         }
 
         void GetDataFromMesh(Mesh mesh) {

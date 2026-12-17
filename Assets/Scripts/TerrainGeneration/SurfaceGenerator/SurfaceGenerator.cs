@@ -68,6 +68,13 @@ public class Creator
         surfaceDataSampler = Resources.Load<ComputeShader>("Compute/TerrainGeneration/SurfaceChunk/SurfaceMapSampler");
     }
 
+    internal static void BindSurfaceInfluenceMinimum(GraphicsResourceContext gpuContext, ComputeShader shader,
+        float additionalPenetrationDepth = 0f) {
+        float minimum = Config.CURRENT.Generation.Surface.value.SurfaceInfluenceMinimum;
+        gpuContext.SetFloat(shader, nameof(Data.Generation.Surface.SurfaceInfluenceMinimum),
+            Mathf.Min(0f, minimum) - Mathf.Max(0f, additionalPenetrationDepth));
+    }
+
     /// <summary>
     /// Presets all compute-shaders used in the surface generator by acquiring them and
     /// binding any constant values(information derived from the world's settings that

@@ -5,7 +5,6 @@
 #include "Assets/Resources/Compute/Utility/RotationTables.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/TerrainAnalyzer.hlsl"
 
-StructuredBuffer<uint2> _StructureIndexes;
 StructuredBuffer<checkData> _StructureChecks;
 
 bool StructureFitsTerrain(uint structureIndex, uint rotation, int3 origin, bool useDistanceBand) {

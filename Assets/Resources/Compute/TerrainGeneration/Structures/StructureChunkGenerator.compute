@@ -1,39 +1,47 @@
-// Each #kernel tells which function to compile; you can have many kernels
-#pragma kernel CSMain
+#pragma kernel CollectPlacements
+#pragma kernel ApplyMapData
+#pragma kernel ApplyModifications
+#pragma kernel CopyModifiedMap
+#pragma kernel CollectPlacementsTyped DTYPE_BINDINGS
+#pragma kernel ApplyMapDataTyped DTYPE_BINDINGS
+#pragma kernel ApplyModificationsTyped DTYPE_BINDINGS
+#pragma kernel CopyModifiedMapTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define CollectPlacements CollectPlacementsTyped
+#define ApplyMapData ApplyMapDataTyped
+#define ApplyModifications ApplyModificationsTyped
+#define CopyModifiedMap CopyModifiedMapTyped
+#endif
 
 #include "Assets/Resources/Compute/Utility/RotationTables.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureTypes.hlsl"
 
-
-const static int numThreads = 8;
-struct structureInfo{
-    float3 structurePos;
-    uint meta;
-};
-
-struct settings{
-    uint3 size;
-    int matSetStart;
-    uint config;
-};
-
-inline uint3 GetRot(uint meta) { return uint3((meta >> 2) & 0x3, meta & 0x3, (meta >> 4) & 0x3); }
-inline bool HasMetaData(uint meta) { return ((meta >> 6) & 0x1) != 0; }
-inline uint GetStructureIndex(uint meta) { return meta >> 7; }
 uint density(uint data) { return data & 0x000000FF; }
 uint viscosity(uint data) { return (data & 0x0000FF00) >> 8; }
 uint material(uint data) { return (data & 0x7FFF0000) >> 16; }
 bool preserve(uint data) { return (data & 0x80000000) >> 31; }
-StructuredBuffer<structureInfo> _MemoryBuffer;
+StructuredBuffer<structureData> _MemoryBuffer;
 StructuredBuffer<uint2> _AddressDict;
 uint addressIndex;
 
-StructuredBuffer<settings> _StructureSettings; //settings for structure
-StructuredBuffer<uint2> _StructureIndexes;
 StructuredBuffer<uint> _StructureMap;
 StructuredBuffer<int2> _StructureMatSets;
 StructuredBuffer<int> _StructureMatRefs;
+
+struct modificationData {
+    uint densityFlags;
+    uint denCheck;
+    uint denPlacement;
+    int matCheck;
+    int matPlacement;
+};
+
+StructuredBuffer<modificationData> _StructureModifications;
+StructuredBuffer<int2> _StructureMatCheckSets;
+StructuredBuffer<int> _StructureMatCheckRefs;
 
 struct mapData{
     uint density;
@@ -41,8 +49,16 @@ struct mapData{
     uint material;
 };
 
-RWStructuredBuffer<mapData> chunkData;
+#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureChunkGenerator.hlsl"
+
+uint bCOUNT_mapPlacements;
+uint bSTART_mapPlacements;
+uint bCOUNT_modPlacements;
+uint bSTART_modPlacements;
 uint bSTART_map;
+uint bSTART_modifiedMap;
+uint modifiedMapSize;
+int3 modificationOrigin;
 
 StructuredBuffer<uint> numPoints;
 
@@ -55,14 +71,56 @@ uint3 clipStart;
 uint3 clipEnd;
 uint mapChunkSize; //same as numPointsPerAxis for real chunks
 
-[numthreads(numThreads,1,1)]
-void CSMain (uint3 id : SV_DispatchThreadID)
+[numthreads(128,1,1)]
+void CollectPlacements(uint3 id : SV_DispatchThreadID)
 {
-    if(id.x >= numPoints[0])
+    if (id.x >= numPoints[0])
         return;
 
-    uint structureAddress = _AddressDict[addressIndex].y + id.x;
-    structureInfo structure = _MemoryBuffer[structureAddress];
+    structureData structure = _MemoryBuffer[_AddressDict[addressIndex].y + id.x];
+    uint structureIndex = GetStructureIndex(structure.meta);
+    uint options = _StructureSettings[structureIndex].options;
+    if ((options & STRUCTURE_MAP_DATA) != 0) {
+        uint placementIndex;
+        InterlockedAddPlacementCount(bCOUNT_mapPlacements, placementIndex);
+        StoreMapPlacement(bSTART_mapPlacements + placementIndex, structure);
+    }
+    if ((options & STRUCTURE_MODIFICATIONS) != 0) {
+        uint placementIndex;
+        InterlockedAddPlacementCount(bCOUNT_modPlacements, placementIndex);
+        StoreMapPlacement(bSTART_modPlacements + placementIndex, structure);
+    }
+}
+
+bool GetPlacementSamples(int3 origin, int3 worldSize, out int3 firstSample, out int3 endSample) {
+    int3 chunkEnd = origin + worldSize;
+    int stride = int(skipInc);
+    // For a sample at i * stride, origin <= i * stride < chunkEnd.
+    // Writable indices are nonnegative, so clamp to zero before ceiling division.
+    firstSample = (max(origin, 0) + stride - 1) / stride;
+    endSample = (max(chunkEnd, 0) + stride - 1) / stride;
+    firstSample = max(firstSample, int3(clipStart));
+    endSample = min(endSample, int3(min(clipEnd, mapChunkSize)));
+    return all(firstSample < endSample);
+}
+
+uint3 PlacementSampleOffset(uint index, uint3 size) {
+    return uint3(index / (size.y * size.z), (index / size.z) % size.y, index % size.z);
+}
+
+uint SelectStructureMaterial(int index, uint seed) {
+    int2 range = _StructureMatSets[index];
+    if (range.x >= range.y) return 0;
+    return _StructureMatRefs[range.x + Random(seed) % uint(range.y - range.x)];
+}
+
+[numthreads(8,1,1)]
+void ApplyMapData(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= LoadPlacementCount(bCOUNT_mapPlacements))
+        return;
+
+    structureData structure = LoadMapPlacement(bSTART_mapPlacements + id.x);
     //can't use implicit concatenation because -1.5 -> -1 while 1.5 -> 1, positive ints for current chunk, negative for adjacent ones
     int3 origin = int3(floor(structure.structurePos));
     uint3 rotation = GetRot(structure.meta);
@@ -70,7 +128,8 @@ void CSMain (uint3 id : SV_DispatchThreadID)
 
     settings StructureSettings = _StructureSettings[structureIndex];
     int3 sizes = int3(StructureSettings.size);
-    float3x3 worldToLocal = transpose(RotationLookupTable[rotation.y][rotation.x][rotation.z]);
+    float3x3 localToWorld = RotationLookupTable[rotation.y][rotation.x][rotation.z];
+    float3x3 worldToLocal = transpose(localToWorld);
 
     int3 xAxis = int3(mul(worldToLocal, float3(1, 0, 0)));
     int3 xDir = abs(xAxis);
@@ -84,17 +143,10 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     int3 zDir = abs(zAxis);
     bool zFlipped = dot(zAxis, float3(1, 1, 1)) < 0;
 
-    int3 worldSize = int3(dot(sizes, xDir), dot(sizes, yDir), dot(sizes, zDir));
-    int3 chunkEnd = origin + worldSize;
+    int3 worldSize = int3(abs(mul(localToWorld, float3(sizes))));
     int stride = int(skipInc);
-
-    // A sample at i * stride belongs to the structure when origin <= i * stride < chunkEnd.
-    // The writable sample indices are nonnegative, so clamp to zero before ceiling division.
-    int3 firstSample = (max(origin, 0) + stride - 1) / stride;
-    int3 endSample = (max(chunkEnd, 0) + stride - 1) / stride;
-    firstSample = max(firstSample, int3(clipStart));
-    endSample = min(endSample, int3(min(clipEnd, mapChunkSize)));
-    if (any(firstSample >= endSample))
+    int3 firstSample, endSample;
+    if (!GetPlacementSamples(origin, worldSize, firstSample, endSample))
         return;
 
     int3 originDist = firstSample * stride - origin;
@@ -111,11 +163,7 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     //I hope it doesn't complain about the triple loop *nervous laugh*
     //It crashed cause of the triple loop :(
     for(uint pos = 0; pos < structLength0; pos++){
-        uint x = pos / (structLength.y * structLength.z);
-        uint y = (pos / structLength.z) % structLength.y;
-        uint z = pos % structLength.z;
-
-        int3 sampleOffset = int3(x, y, z);
+        int3 sampleOffset = int3(PlacementSampleOffset(pos, structLength));
         int3 real = sampleOffset * stride;
         int3 structCoord = structOrigin + xAxis * real.x + yAxis * real.y + zAxis * real.z;
         uint3 chunkCoord = uint3(firstSample + sampleOffset) - clipStart + wOffset;
@@ -129,14 +177,99 @@ void CSMain (uint3 id : SV_DispatchThreadID)
 
         //get material
         uint materialIndex = material(mapInfo);
-        int2 range = _StructureMatSets[materialIndex + StructureSettings.matSetStart];
-        materialIndex = (Random(materialIndex ^ seed) % (range.y - range.x)) + range.x;
-        uint material = _StructureMatRefs[materialIndex];
+        uint material = SelectStructureMaterial(materialIndex + StructureSettings.matSetStart, materialIndex ^ seed);
 
         uint force = mapInfo & 0x80000000;
-        InterlockedMax(chunkData[chunkIndex].density, force | density(mapInfo));
-        InterlockedMax(chunkData[chunkIndex].viscosity, 
-            force | (preserve(mapInfo) ? viscosity(mapInfo) : density(mapInfo)));
-        InterlockedMax(chunkData[chunkIndex].material, force | material);
+        MergeMapData(chunkIndex, force | density(mapInfo),
+            force | (preserve(mapInfo) ? viscosity(mapInfo) : density(mapInfo)), force | material);
     }
+}
+
+bool MatchesStructureMaterial(int checkIndex, int materialIndex) {
+    if (checkIndex < 0) return true;
+    int2 range = _StructureMatCheckSets[checkIndex];
+    if (range.y - range.x == 1) return materialIndex == _StructureMatCheckRefs[range.x];
+
+    // An odd count of boundaries <= the material places it inside a half-open tag interval.
+    int low = range.x;
+    int high = range.y;
+    [loop]
+    while (low < high) {
+        int mid = low + (high - low) / 2;
+        if (_StructureMatCheckRefs[mid] <= materialIndex)
+            low = mid + 1;
+        else
+            high = mid;
+    }
+    return ((low - range.x) & 1) != 0;
+}
+
+uint2 SampleModificationDensity(uint bounds, uint seed) {
+    uint minLiquid = bounds & 0xFF;
+    uint minSolid = (bounds >> 16) & 0xFF;
+    uint maxSolid = min(bounds >> 24, 255u - minLiquid);
+    uint solid = minSolid + Random(seed) % (maxSolid - minSolid + 1);
+    uint maxLiquid = min((bounds >> 8) & 0xFF, 255u - solid);
+    uint liquid = minLiquid + Random(seed ^ 0x9E3779B9u) % (maxLiquid - minLiquid + 1);
+    return uint2(solid + liquid, solid);
+}
+
+[numthreads(8,1,1)]
+void ApplyModifications(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= LoadPlacementCount(bCOUNT_modPlacements)) return;
+
+    structureData structure = LoadMapPlacement(bSTART_modPlacements + id.x);
+    uint structureIndex = GetStructureIndex(structure.meta);
+    settings structureSettings = _StructureSettings[structureIndex];
+    int3 origin = int3(floor(structure.structurePos));
+    uint3 rotation = GetRot(structure.meta);
+    float3x3 localToWorld = RotationLookupTable[rotation.y][rotation.x][rotation.z];
+    int3 worldSize = int3(abs(mul(localToWorld, float3(structureSettings.size))));
+    int3 firstSample, endSample;
+    if (!GetPlacementSamples(origin, worldSize, firstSample, endSample)) return;
+
+    uint structureSeed = Random(modificationOrigin + origin) ^ Random(structure.meta);
+    uint ruleStart = _StructureIndexes[structureIndex].z;
+    uint ruleEnd = _StructureIndexes[structureIndex + 1u].z;
+    uint3 size = uint3(endSample - firstSample);
+    uint volume = size.x * size.y * size.z;
+    [loop]
+    for (uint pos = 0; pos < volume; pos++) {
+        int3 sampleCoord = firstSample + int3(PlacementSampleOffset(pos, size));
+        uint chunkIndex = indexFromCoord(uint3(sampleCoord) - clipStart + wOffset);
+        mapData original = LoadPlacementMapData(bSTART_map + chunkIndex);
+        uint2 densities = uint2(original.density, original.viscosity) & 0xFF;
+        uint packedDensity = densities.x | (densities.y << 8);
+        uint materialIndex = original.material & 0x7FFF;
+
+        [loop]
+        for (uint i = ruleEnd; i > ruleStart; i--) {
+            modificationData rule = _StructureModifications[i - 1];
+            if ((rule.densityFlags & 1u) != 0 && !InBounds(packedDensity, rule.denCheck)) continue;
+            if (!MatchesStructureMaterial(rule.matCheck, materialIndex)) continue;
+
+            if (rule.matPlacement >= 0)
+                materialIndex = SelectStructureMaterial(rule.matPlacement, structureSeed ^ uint(rule.matPlacement - structureSettings.matSetStart));
+            if ((rule.densityFlags & 2u) != 0) {
+                uint sampleSeed = structureSeed ^ Random(modificationOrigin + sampleCoord * int(skipInc));
+                densities = SampleModificationDensity(rule.denPlacement, sampleSeed);
+            }
+
+            // Zero marks an untouched sample, so encode each channel one higher than its raw value.
+            MergeMapData(bSTART_modifiedMap + chunkIndex, densities.x + 1, densities.y + 1, materialIndex + 1);
+            break;
+        }
+    }
+}
+
+[numthreads(128,1,1)]
+void CopyModifiedMap(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= modifiedMapSize || LoadPlacementCount(bCOUNT_modPlacements) == 0) return;
+    mapData modification = LoadPlacementMapData(bSTART_modifiedMap + id.x);
+    if (modification.density == 0) return;
+
+    modification.density--;
+    modification.viscosity--;
+    modification.material--;
+    StorePlacementMapData(bSTART_map + id.x, modification);
 }

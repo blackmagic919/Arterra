@@ -15,17 +15,12 @@
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/Utility/RotationTables.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureTypes.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructIDSettings.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/BiomeGenerator.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/TerrainAnalyzer.hlsl"
 
 const static int numThreads = 256;
-
-struct settings{ 
-    uint3 size;
-    int matSetStart;
-    uint config;
-};
 
 struct biomeStructure{
     float frequency;
@@ -35,11 +30,6 @@ struct biomeStructure{
 struct structInfo{
     int3 position;
     uint LoD; 
-};
-
-struct structureData{
-    float3 structurePos;
-    uint meta;
 };
 
 struct checkData{
@@ -61,16 +51,11 @@ struct PrefixCounters{
     uint StructSystemStart;
 };
 
-inline uint3 GetRot(uint meta) { return uint3((meta >> 2) & 0x3, meta & 0x3, (meta >> 4) & 0x3); }
-inline bool HasMetaData(uint meta) { return ((meta >> 6) & 0x1) != 0; }
-inline uint GetStructureIndex(uint meta) { return meta >> 7; }
 // Global references
 StructuredBuffer<PrefixCounters> _BiomePrefCount; //Gets range of details for biome
 StructuredBuffer<biomeStructure> _BiomeStructureData; //biome generation data for structure
 
-StructuredBuffer<uint2> _StructureIndexes;
 StructuredBuffer<checkData> _StructureChecks;
-StructuredBuffer<settings> _StructureSettings; //settings for structure
 
 //All 3 of these buffers are the same entity assigned with different bindings
 #include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureIdentifier.hlsl"
@@ -83,13 +68,9 @@ uint bCOUNT_plan;
 uint bCOUNT_check;
 uint bCOUNT_struct;
 uint bCOUNT_prune;
-uint bCOUNT_ehStct;
+uint bCOUNT_genPoints;
 int3 planOrigin;
 
-inline bool HadRandYRot(uint config) { return (config & 0x1) != 0; }
-inline bool HadRandXRot(uint config) { return (config & 0x2) != 0; }
-inline bool HadRandZRot(uint config) { return (config & 0x4) != 0; }
-inline bool IsEnhanced(uint config) { return (config & 0x8) != 0; }
 inline uint MinimumLoD(uint config) { return (config >> 8) & 0xFFFFFF; }
 
 float GetNoiseCentered(float val, float center, float bottom, float top){
@@ -187,8 +168,7 @@ void Identify (uint3 id : SV_DispatchThreadID)
 //ADD STRUCTURE
     structureData newStructure;
     newStructure.structurePos = structPlan.position;
-    newStructure.meta = (rotY & 0x3) | ((rotX & 0x3) << 2) | ((rotZ & 0x3) << 4)
-        | ((IsEnhanced(structureSettings.config) ? 1u : 0u) << 6)| (structureIndex << 7);
+    newStructure.meta = PackStctMeta(structureIndex, PackRot(uint3(rotX, rotY, rotZ)));
 
     int appendInd = 0;
     InterlockedAddCounterWithOriginal(bCOUNT_struct, 1, appendInd);
@@ -243,8 +223,7 @@ void Prune(uint3 id : SV_DispatchThreadID)
     InterlockedAddCounterWithOriginal(bCOUNT_prune, 1, appendInd);
     StoreGenStructures(appendInd + bSTART_prune, structure);
 
-    if (!HasMetaData(structure.meta)) return;
-
-    appendInd = 0;
-    InterlockedAddCounterWithOriginal(bCOUNT_ehStct, 1, appendInd);
+    uint structureIndex = GetStructureIndex(structure.meta);
+    if ((_StructureSettings[structureIndex].options & STRUCTURE_GEN_POINT) != 0)
+        InterlockedAddCounterWithOriginal(bCOUNT_genPoints, 1, appendInd);
 }

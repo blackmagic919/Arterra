@@ -23,14 +23,15 @@ MonoBehaviour:
         y: 14
         z: 13
       minimumLOD: 0
-      config: 9
+      config: 1
   Names:
     value:
     - M:Air
     - M:Bedrock
     - M:Stone
-  map:
-    value:
+  MapData:
+    Enabled: 1
+    Value:
     - data: 11822
     - data: 11822
     - data: 3855
@@ -2215,6 +2216,22 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
+  Entities:
+    Enabled: 1
+    Value:
+    - Entity: Monolith
+      offsetMin:
+        x: 0
+        y: 2
+        z: 0
+      offsetMax:
+        x: 8
+        y: 6
+        z: 8
+      GenCount: 2
+  MapMetaData:
+    Enabled: 0
+    Value: []
   checks:
     value:
     - position:
@@ -2247,21 +2264,6 @@ MonoBehaviour:
         z: 11
       checkInfo:
         data: 4286611200
-  Enhancements:
-    Entities:
-      value:
-      - Entity: Monolith
-        offsetMin:
-          x: 0
-          y: 2
-          z: 0
-        offsetMax:
-          x: 8
-          y: 6
-          z: 8
-        GenCount: 2
-    MapMetaData:
-      value: []
   references:
     version: 2
     RefIds: []

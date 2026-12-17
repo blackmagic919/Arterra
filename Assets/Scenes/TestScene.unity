@@ -763,9 +763,9 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: cb5c077bb6fc44b0b9285f47c30e99ee, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::JigsawBitmapBaker
-  system: {fileID: 11400000, guid: 609f1eeab046b4211afcb6b8a0cc7dc1, type: 2}
+  system: {fileID: 11400000, guid: 23628358eda3548ef904f58c5c3ab70e, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

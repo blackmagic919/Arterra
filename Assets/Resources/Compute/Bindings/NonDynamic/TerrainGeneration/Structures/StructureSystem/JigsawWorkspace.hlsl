@@ -359,7 +359,7 @@ void CompareExchangeWalkWinner(uint index, uint expected, uint candidate, out ui
 }
 
 WalkState LoadWalkState(uint index) {
-    uint word = index * (2u + WALK_ROUNDS);
+    uint word = WalkStateWord(index);
     WalkState state;
     state.steps = SharedScratch[word];
     state.connected = SharedScratch[word + 1u];
@@ -367,17 +367,17 @@ WalkState LoadWalkState(uint index) {
 }
 
 void StoreWalkState(uint index, WalkState state) {
-    uint word = index * (2u + WALK_ROUNDS);
+    uint word = WalkStateWord(index);
     SharedScratch[word] = state.steps;
     SharedScratch[word + 1u] = state.connected;
 }
 
 uint LoadWalkMove(uint index, uint step) {
-    return SharedScratch[index * (2u + WALK_ROUNDS) + 2u + step];
+    return SharedScratch[WalkStateWord(index) + 2u + step];
 }
 
 void StoreWalkMove(uint index, uint step, uint token) {
-    SharedScratch[index * (2u + WALK_ROUNDS) + 2u + step] = token;
+    SharedScratch[WalkStateWord(index) + 2u + step] = token;
 }
 
 WalkCandidate LoadWalkCandidate(uint index) {

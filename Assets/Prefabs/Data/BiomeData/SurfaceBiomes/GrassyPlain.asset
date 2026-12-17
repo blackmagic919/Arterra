@@ -40,6 +40,7 @@ MonoBehaviour:
         - StoneRuins1
         - StoneRuins2
         - StoneRuins3
+        - Village
       GroundMaterials:
         value:
         - value:
@@ -129,7 +130,13 @@ MonoBehaviour:
             Entity: 10
             ChancePerCoord: 0.00015
       StructureSystems:
-        value: []
+        value:
+        - value:
+            StructureSystem: 20
+            genSize: 0.4
+            genShape: 0
+            frequency: 1
+            height: 0
   references:
     version: 2
     RefIds: []

@@ -19,6 +19,7 @@ MonoBehaviour:
   Children:
     value:
     - value: {fileID: 11400000, guid: 609f1eeab046b4211afcb6b8a0cc7dc1, type: 2}
+    - value: {fileID: 11400000, guid: 23628358eda3548ef904f58c5c3ab70e, type: 2}
   references:
     version: 2
     RefIds: []

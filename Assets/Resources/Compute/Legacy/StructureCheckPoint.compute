@@ -32,7 +32,7 @@ struct check{
     uint value;
 };
 
-StructuredBuffer<uint2> _StructureIndexes;
+StructuredBuffer<uint3> _StructureIndexes;
 StructuredBuffer<checkData> _StructureChecks;
 StructuredBuffer<settings> _StructureSettings;
 

@@ -18,6 +18,10 @@
 
 static const int PATH_THREADS = 64;
 static const int ANCHOR_THREADS = 128;
+static const int MAX_CAP_TERRAIN_CHECKS = 3;
+
+StructuredBuffer<int2> _CapStructureRanges;
+StructuredBuffer<uint> _CapTransitionIndices;
 
 uint bCOUNT_paths;
 uint bSTART_paths;
@@ -35,13 +39,6 @@ uint bSTART_capCounts;
 uint bSTART_caps;
 uint bSTART_danglingDepths;
 uint capCapacity;
-
-inline uint PackStctMeta(uint index, uint rotMeta) {
-    settings set = _StructureSettings[index];
-    return rotMeta
-        | ((IsEnhanced(set.config) ? 1u : 0u) << 6)
-        | (index << 7);
-}
 
 bool ReserveStructures(int count, int limit, out int start) {
     start = 0;
@@ -202,6 +199,67 @@ void EmitAnchors(uint3 id : SV_DispatchThreadID) {
     QueueSocketCaps(self.pos, selected.structureIndex, stct, rotatedPorts & ~connectedMask, INVALID_OWNER_ID, 0u, false);
 }
 
+bool TrySelectCap(uint port, uint face, int3 position, uint seed, out TransDeltas selected) {
+    selected = (TransDeltas)0;
+    int2 options = _StructurePorts[port].sockets;
+    int pickedOption = ChooseSocketOption(options, seed);
+    if (pickedOption < 0)
+        return false;
+
+    int optionIndex = options.x + pickedOption;
+    int socketId = _PortSocketOptions[optionIndex].socketSystemId;
+    int2 groups = _SocketPortAtlas[GetSocketAtlasIndex(port, socketId, OppositeFace(face))].capStructures;
+    int groupCount = groups.y - groups.x;
+    // An empty category leaves the socket open. Terrain retries stay within the category rolled.
+    if (groupCount == 0)
+        return false;
+
+    uint optionSeed = Random(seed ^ ((uint)(optionIndex + 1) * 0x85EBCA6Bu));
+    int firstGroup = (int)(optionSeed % (uint)groupCount);
+    int checks = 0;
+    int4 firstChecked = 0;
+    int4 secondChecked = 0;
+
+    // Give each asset a turn before trying another rotation or variant of it.
+    [loop]
+    for (int variantOffset = 0; variantOffset < MAX_CAP_TERRAIN_CHECKS && checks < MAX_CAP_TERRAIN_CHECKS; variantOffset++) {
+        bool foundCandidate = false;
+        [loop]
+        for (int groupOffset = 0; groupOffset < groupCount && checks < MAX_CAP_TERRAIN_CHECKS; groupOffset++) {
+            int group = groups.x + (firstGroup + groupOffset) % groupCount;
+            int2 variants = _CapStructureRanges[group];
+            int variantCount = variants.y - variants.x;
+            if (variantOffset >= variantCount)
+                continue;
+
+            foundCandidate = true;
+            uint variantSeed = Random(optionSeed ^ ((uint)(group + 1) * 0x9E3779B9u));
+            int variant = variants.x + ((int)(variantSeed % (uint)variantCount) + variantOffset) % variantCount;
+            TransDeltas move = _TransitionDeltasAtlas[_CapTransitionIndices[variant]];
+            uint2 meta = UnpackStct((uint)move.structMeta);
+            uint structure = _SystemStructures[meta.y].structureIndex;
+            int4 placement = int4(move.originDelta, (int)PackStctMeta(structure, meta.x));
+            if ((checks > 0 && all(placement == firstChecked)) ||
+                (checks > 1 && all(placement == secondChecked)))
+                continue;
+
+            if (checks == 0)
+                firstChecked = placement;
+            else
+                secondChecked = placement;
+            checks++;
+
+            if (StructureFitsTerrain(structure, meta.x, position + move.originDelta, true)) {
+                selected = move;
+                return true;
+            }
+        }
+        if (!foundCandidate)
+            break;
+    }
+    return false;
+}
+
 [numthreads(PATH_THREADS, 1, 1)]
 void EmitSocketCaps(uint3 id : SV_DispatchThreadID) {
     uint capCount = min((uint)LoadCounters(bSTART_capCounts), capCapacity);
@@ -225,63 +283,25 @@ void EmitSocketCaps(uint3 id : SV_DispatchThreadID) {
 
     [loop]
     for (uint step = 0u; step < 6u; step++) {
-        bool placed = false;
-        StructurePort curPort = _StructurePorts[currentPortIndex];
-        int optionCount = curPort.sockets.y - curPort.sockets.x;
-        if (optionCount <= 0)
-            return;
         uint baseSeed = Random(socketWorldSeedPos ^ currentPortIndex ^ step);
-        int startOffset = (int)(baseSeed % (uint)optionCount);
-
-        [loop]
-        for (int optionOffset = 0; optionOffset < optionCount && !placed; optionOffset++) {
-            int optionIdx = curPort.sockets.x + (startOffset + optionOffset) % optionCount;
-            PortSocketOption candidate = _PortSocketOptions[optionIdx];
-            SocketPortTransitions bucket = _SocketPortAtlas[GetSocketAtlasIndex(currentPortIndex, candidate.socketSystemId, OppositeFace(currentObjectFace))];
-            if (bucket.range.x >= bucket.range.y)
-                continue;
-
-            int transitionCount = bucket.range.y - bucket.range.x;
-            uint transitionSeed = baseSeed ^ ((uint)(optionIdx + 1) * 0x85EBCA6Bu);
-            int transitionStartOffset = (int)(transitionSeed % (uint)transitionCount);
-
-            for (int transitionOffset = 0; transitionOffset < transitionCount; transitionOffset++) {
-                int transIdx = bucket.range.x + (transitionStartOffset + transitionOffset) % transitionCount;
-                TransDeltas transition = _TransitionDeltasAtlas[transIdx];
-                uint2 nextMeta = UnpackStct((uint)transition.structMeta);
-                uint nextRotMeta = nextMeta.x;
-                uint nextSysStructIndex = nextMeta.y;
-                SystemStructure nextSysStruct = _SystemStructures[nextSysStructIndex];
-                // The atlas already identifies a valid input socket and its exit.
-                uint remainingPorts = countbits(nextSysStruct.basePorts) - 1u;
-                if (remainingPorts > 1u)
-                    continue;
-
-                int3 originWorld = socketWorldPos + transition.originDelta;
-
-                if (!StructureFitsTerrain(nextSysStruct.structureIndex, nextRotMeta, originWorld, true))
-                    return;
-
-                structureData data;
-                data.structurePos = originWorld;
-                data.meta = PackStctMeta(nextSysStruct.structureIndex, nextRotMeta);
-                if (!AppendStructureWithInfo(data, PackStructInfo(min(currentDepth, 63u), true, capPathId, spawnParentDepth)))
-                    return;
-
-                if (remainingPorts == 0u)
-                    return;
-
-                socketWorldPos += transition.deltaPosition;
-                socketWorldSeedPos += transition.deltaPosition;
-                currentPortIndex = (uint)transition.nextPort;
-                currentObjectFace = TransitionExitFace(transition);
-                currentDepth = min(currentDepth + 1u, 63u);
-                placed = true;
-                break;
-            }
-        }
-
-        if (!placed)
+        TransDeltas transition;
+        if (!TrySelectCap(currentPortIndex, currentObjectFace, socketWorldPos, baseSeed, transition))
             return;
+
+        uint2 meta = UnpackStct((uint)transition.structMeta);
+        SystemStructure next = _SystemStructures[meta.y];
+        structureData data;
+        data.structurePos = socketWorldPos + transition.originDelta;
+        data.meta = PackStctMeta(next.structureIndex, meta.x);
+        if (!AppendStructureWithInfo(data, PackStructInfo(min(currentDepth, 63u), true, capPathId, spawnParentDepth)))
+            return;
+        if (countbits(next.basePorts) == 1u)
+            return;
+
+        socketWorldPos += transition.deltaPosition;
+        socketWorldSeedPos += transition.deltaPosition;
+        currentPortIndex = (uint)transition.nextPort;
+        currentObjectFace = TransitionExitFace(transition);
+        currentDepth = min(currentDepth + 1u, 63u);
     }
 }

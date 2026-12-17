@@ -3,12 +3,6 @@
 #include "Assets/Resources/Compute/Utility/RotationTables.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/SocketConnector.hlsl"
 
-//Rotation around y, x, and z axis respectively
-inline bool HadRandYRot(uint config) { return (config & 0x1) != 0; }
-inline bool HadRandXRot(uint config) { return (config & 0x2) != 0; }
-inline bool HadRandZRot(uint config) { return (config & 0x4) != 0; }
-inline bool IsEnhanced(uint config) { return (config & 0x8) != 0; }
-
 // Decode a rotated unit axis direction (one nonzero component of ±1) to a face index.
 // axis + sign*3: axis in {0,1,2} for X/Y/Z, sign in {0=neg,1=pos}
 uint DirToFaceIdx(float3 d) {

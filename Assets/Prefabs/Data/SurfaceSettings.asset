@@ -16,6 +16,7 @@ MonoBehaviour:
   MaxTerrainHeight: 1500
   MaxSquashHeight: 100
   MaxInfluenceHeight: 100
+  SurfaceInfluenceMinimum: -6
   ContinentalNoise: Continental
   ErosionNoise: Erosion
   MajorWarpNoise: MajorWarpNoise

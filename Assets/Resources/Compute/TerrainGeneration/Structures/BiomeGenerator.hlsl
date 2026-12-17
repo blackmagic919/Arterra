@@ -1,4 +1,3 @@
-#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
 #include "Assets/Resources/Compute/Utility/PerlinNoiseSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/SurfaceChunk/SurfBiomeSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CaveBiomeSampler.hlsl"
@@ -24,7 +23,7 @@ int SampleBiome(float3 position, out float heightFactor)
     float actualHeight = position.y + sOffset.y;
     float groundHeight = actualHeight - terrainHeight;
     float surfaceBase = terrainHeight - squashNoise;
-    heightFactor = groundHeight / SurfaceInfluenceMinimum;
+    heightFactor = SurfaceDepthFactor(groundHeight);
 
     [branch]
     if (groundHeight >= SurfaceInfluenceMinimum) {

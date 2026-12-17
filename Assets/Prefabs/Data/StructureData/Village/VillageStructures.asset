@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 10515338075f646359ff9dcdea777aca, type: 3}
+  m_Name: VillageStructures
+  m_EditorClassIdentifier: Assembly-CSharp::Arterra.Data.Structure.StructureCategory
+  Name: VillageStructures
+  Tags:
+    Reg:
+      value: []
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: 071f344b5dd944258964ef403a12798b, type: 2}
+    - value: {fileID: 11400000, guid: aa41a2af7ee3f4d46856d16ff788ba3c, type: 2}
+    - value: {fileID: 11400000, guid: d73e560cd3b634b92a87e589019f6bd3, type: 2}
+    - value: {fileID: 11400000, guid: ab6b7c70178a743568b6fe9b1e0028aa, type: 2}
+    - value: {fileID: 11400000, guid: bcf12c4c29d29498c84894465f55366a, type: 2}
+    - value: {fileID: 11400000, guid: 57bf045f476105d8c6793022d8e6bf6f, type: 2}
+    - value: {fileID: 11400000, guid: 2609c77fd39eb30c15dee72d9ba93369, type: 2}
+    - value: {fileID: 11400000, guid: 58f25614bc382a16bb57db8b5ec1c5d2, type: 2}
+    - value: {fileID: 11400000, guid: bc34fbe15f7e7f64472d0583a60a5e65, type: 2}
+    - value: {fileID: 11400000, guid: 790a0135b954edf0f4b69f12dfbad748, type: 2}
+    - value: {fileID: 11400000, guid: 3e68cf228ebbdfc0a338cfe7905e9dd4, type: 2}
+    - value: {fileID: 11400000, guid: 0a7d9b7b350898fc22645849ac972568, type: 2}
+    - value: {fileID: 11400000, guid: 6ef9dd840ee9de4cad52655fecff5a9c, type: 2}
+    - value: {fileID: 11400000, guid: aaa6baa10c61d4a15af53df1f5e30906, type: 2}
+    - value: {fileID: 11400000, guid: 476fe981c901902c4374a048900a19bb, type: 2}
+    - value: {fileID: 11400000, guid: 16c5ee3f30dd129ab557fe6f25357f76, type: 2}
+    - value: {fileID: 11400000, guid: 6e11290a78131d5036642a3647fc0229, type: 2}
+    - value: {fileID: 11400000, guid: c0a081b53e12c27c699d2b6294522ada, type: 2}
+    - value: {fileID: 11400000, guid: 940f5b2acf115f7cab73b0c8b2ef70ad, type: 2}
+    - value: {fileID: 11400000, guid: e5e09279b8b44765ce5f31c9141f243e, type: 2}
+    - value: {fileID: 11400000, guid: 08a4253d64c68788c6f58ae99dd250b5, type: 2}
+    - value: {fileID: 11400000, guid: 9fe0087a45b45b10b32ce69978d81c20, type: 2}
+    - value: {fileID: 11400000, guid: 8e5fae2c79e559d7a6d96cff646fd253, type: 2}
+    - value: {fileID: 11400000, guid: 5aabe74f054d51a9a66d0aa15488f209, type: 2}
+  references:
+    version: 2
+    RefIds: []

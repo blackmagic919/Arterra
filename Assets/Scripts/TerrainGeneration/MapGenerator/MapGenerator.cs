@@ -111,6 +111,7 @@ public class Creator
         gpuContext.SetFloat(baseGenCompute, "atmoStrength", mesh.atmosphereFalloff);
         gpuContext.SetFloat(baseGenCompute, "densityDistanceBand", mesh.DensityDistanceBand);
         gpuContext.SetFloat(baseGenCompute, "waterHeight", mesh.waterHeight);
+        Surface.Creator.BindSurfaceInfluenceMinimum(gpuContext, baseGenCompute);
 
         gpuContext.SetBuffer(baseGenCompute, 0, "BaseMap", gpuContext.Work.Scratch);
         gpuContext.SetInt(baseGenCompute, "bSTART_map", bufferOffsets.rawMapStart);
@@ -125,6 +126,7 @@ public class Creator
         gpuContext.SetBuffer(biomeGenCompute, 0, "BiomeMap", gpuContext.Work.Scratch);
         gpuContext.SetInt(biomeGenCompute, "bSTART_biome", bufferOffsets.biomeMapStart);
         gpuContext.SetFloat(biomeGenCompute, "waterHeight", mesh.waterHeight);
+        Surface.Creator.BindSurfaceInfluenceMinimum(gpuContext, biomeGenCompute);
 
         ComputeBindings.BindShared(gpuContext, mapCompressor, compressKernel, gpuContext.Work.Scratch, "rawData", "chunkData");
         gpuContext.SetInt(mapCompressor, "bSTART_raw", bufferOffsets.rawMapStart);
@@ -250,7 +252,7 @@ public class Creator
 
         private const int VERTEX_STRIDE_WORD = 3 * 2 + 2;
         private const int TRI_STRIDE_WORD = 3;
-        private const int RAW_MAP_WORD = 3;
+        internal const int RAW_MAP_STRIDE_WORD = 3;
 
         /// <summary> Creates a new division scheme of working memory based on the maximum size of the map and mesh
         /// that can be generated.  An increased resolution of the map and mesh, or an increased amount of vertex data,
@@ -279,8 +281,8 @@ public class Creator
             //have their maps stored in the GPUMapManager
             mapStart = bufferStart + 5;
             int mapEnd_W = mapStart + numOfPointsOOB;
-            rawMapStart = Mathf.CeilToInt((float)mapEnd_W / RAW_MAP_WORD);
-            biomeMapStart = (rawMapStart + numOfPointsOOB) * RAW_MAP_WORD;
+            rawMapStart = Mathf.CeilToInt((float)mapEnd_W / RAW_MAP_STRIDE_WORD);
+            biomeMapStart = (rawMapStart + numOfPointsOOB) * RAW_MAP_STRIDE_WORD;
             biomeMapEnd = biomeMapStart + numOfPointsOOB;
 
             dictStart = mapEnd_W;

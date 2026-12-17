@@ -38,6 +38,8 @@ public class Surface : ScriptableObject{
     public float MaxSquashHeight;
     /// <summary>Scales the above-ground range of surface biome influence in grid units.</summary>
     public float MaxInfluenceHeight;
+    [Tooltip("Lowest height relative to the terrain surface that can use a surface biome. Use a negative value to extend below the surface.")]
+    public float SurfaceInfluenceMinimum = -6f;
     /// <summary>
     /// The name of the noise sampler in the <see cref="Config.GenerationSettings.Noise">Noise</see> registry that generates the continental noise
     /// map, or the coarse terrain height for large-scale features. </summary>

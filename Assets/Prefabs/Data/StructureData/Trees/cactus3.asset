@@ -28,8 +28,9 @@ MonoBehaviour:
     value:
     - M:Air
     - M:Cactus
-  map:
-    value:
+  MapData:
+    Enabled: 1
+    Value:
     - data: 5911
     - data: 31354
     - data: 31097
@@ -290,6 +291,12 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
+  Entities:
+    Enabled: 0
+    Value: []
+  MapMetaData:
+    Enabled: 0
+    Value: []
   checks:
     value:
     - position:
@@ -304,11 +311,6 @@ MonoBehaviour:
         z: 4
       checkInfo:
         data: 2130738944
-  Enhancements:
-    Entities:
-      value: []
-    MapMetaData:
-      value: []
   references:
     version: 2
     RefIds: []

@@ -28,8 +28,9 @@ MonoBehaviour:
     value:
     - M:Air
     - M:Kelp
-  map:
-    value:
+  MapData:
+    Enabled: 1
+    Value:
     - data: 0
     - data: 0
     - data: 110768
@@ -110,6 +111,12 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
+  Entities:
+    Enabled: 0
+    Value: []
+  MapMetaData:
+    Enabled: 0
+    Value: []
   checks:
     value:
     - position:
@@ -130,11 +137,6 @@ MonoBehaviour:
         z: 0
       checkInfo:
         data: 2130771712
-  Enhancements:
-    Entities:
-      value: []
-    MapMetaData:
-      value: []
   references:
     version: 2
     RefIds: []

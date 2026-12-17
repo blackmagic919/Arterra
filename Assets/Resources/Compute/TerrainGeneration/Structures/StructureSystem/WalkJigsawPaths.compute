@@ -120,14 +120,7 @@ uint ProposeTipMoves(WalkRoute route, uint step, uint tipOrder, uint pathSlot, o
     int gapSquared = SquaredGap(gap);
     int2 options = _StructurePorts[tip.port].sockets;
     int optionCount = options.y - options.x;
-    int firstOption = -1;
-    for (int i = 0; i < optionCount; i++) {
-        float chance = _PortSocketOptions[options.x + i].chance;
-        if (RandomFloat(seed ^ ((uint)(i + 1) * 0x9E3779B9u)) < saturate(chance)) {
-            firstOption = i;
-            break;
-        }
-    }
+    int firstOption = ChooseSocketOption(options, seed);
 
     int optionScanCount = firstOption >= 0 ? optionCount : 0;
     uint candidateStart = TipCandidateStart(pathSlot, tipOrder);
@@ -135,8 +128,8 @@ uint ProposeTipMoves(WalkRoute route, uint step, uint tipOrder, uint pathSlot, o
     uint bestCandidate = INVALID_PATH;
     uint2 bestKey = NO_CHOICE.key;
     // Rank includes the dock. After committing this move, there are
-    // WALK_ROUNDS - walkRound - 1 further placements available.
-    uint maxRank = WALK_ROUNDS - walkRound;
+    // walkRoundCount - walkRound - 1 further placements available.
+    uint maxRank = walkRoundCount - walkRound;
     [loop]
     for (int i = 0; i < optionScanCount; i++) {
         int optionIndex = options.x + (firstOption + i) % optionCount;
@@ -360,12 +353,12 @@ void ResolveSteps(uint3 id : SV_DispatchThreadID) {
     bool endTip = (token & END_TIP) != 0u;
     TransDeltas move = LoadTransition(token);
     int3 tipPosition = LoadRouteTipPosition(routeIndex, endTip);
-    if (walkRound + 1u < WALK_ROUNDS) {
+    if (walkRound + 1u < walkRoundCount) {
         uint2 meta = UnpackStct((uint)move.structMeta);
         uint structureIndex = _SystemStructures[meta.y].structureIndex;
         int3 origin = tipPosition + move.originDelta;
         int3 maxBounds = StructureBoundsMax(origin, structureIndex, meta.x);
-        InsertWalkBlocker(walkStepNodeBase + path * WALK_ROUNDS + walkRound, origin, maxBounds);
+        InsertWalkBlocker(walkStepNodeBase + path * walkRoundCount + walkRound, origin, maxBounds);
     }
 
     WalkTip newTip;
@@ -376,7 +369,7 @@ void ResolveSteps(uint3 id : SV_DispatchThreadID) {
     state.connected = all(newTip.position == LoadRouteTipPosition(routeIndex, !endTip)) ? 1u : 0u;
     StoreWalkState(stateIndex, state);
 
-    if (state.connected == 0u && walkRound + 1u < WALK_ROUNDS) {
+    if (state.connected == 0u && walkRound + 1u < walkRoundCount) {
         StoreRouteTip(routeIndex, endTip, newTip);
         int next;
         InterlockedAddCountersWithOriginal(bCOUNT_stepQueues + walkRound, 1, next);

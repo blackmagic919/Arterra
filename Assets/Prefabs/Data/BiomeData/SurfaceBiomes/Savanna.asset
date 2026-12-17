@@ -38,6 +38,7 @@ MonoBehaviour:
         - StoneRuins2
         - StoneRuins3
         - Elephant
+        - Village
       GroundMaterials:
         value:
         - value:
@@ -112,7 +113,13 @@ MonoBehaviour:
             Entity: 17
             ChancePerCoord: 0.0001
       StructureSystems:
-        value: []
+        value:
+        - value:
+            StructureSystem: 18
+            genSize: 0.4
+            genShape: 0
+            frequency: 1
+            height: 0
   references:
     version: 2
     RefIds: []

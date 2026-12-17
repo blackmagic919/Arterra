@@ -109,7 +109,7 @@ void Generate (uint3 id : SV_DispatchThreadID)
     uint index = indexFromCoord(id) + bSTART_map;
     //Get Material
     int2 bounds;
-    float height = groundHeight > 0 ? groundHeight / data.InfMax : groundHeight / SurfaceInfluenceMinimum;
+    float height = groundHeight > 0 ? groundHeight / data.InfMax : SurfaceDepthFactor(groundHeight);
     if(density >= IsoLevel){
         BaseMap[index].density = (uint)round(density * 255.0f);
         BaseMap[index].viscosity = BaseMap[index].density;

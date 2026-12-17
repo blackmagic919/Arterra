@@ -19,6 +19,12 @@ namespace Arterra.Data.Structure.Jigsaw {
         [Min(1)]
         [Tooltip("Number of candidate positions tested per jigsaw cell.")]
         public int AnchorSamplesPerCell = 16;
+        [Min(1)]
+        [Tooltip("Maximum number of pieces the jigsaw walker can place per path.")]
+        public int WalkRounds = 8;
+        [Min(0f)]
+        [Tooltip("Extra depth below the surface biome cutoff when sampling structure system anchors.")]
+        public float AdditionalSurfacePenetrationDepth = 4f;
 
         [RegistryReference("Noise")]
         public string coarseSSystemNoise;
@@ -56,11 +62,8 @@ public static class Generator {
     }
 
     private const int AVG_STRUCTS_PER_PATH = 3;
-    // Keep in sync with the walk records in StructurePathTypes.hlsl.
-    private const int WALK_ROUNDS = 8;
     private const int ROUTE_WORDS_PER_PATH = 13;
     private const int TERRAIN_WORDS_PER_PATH = 6;
-    private const int STATE_WORDS_PER_PATH = 2 + WALK_ROUNDS;
     private const int CANDIDATE_WORDS = 3;
     private const int WALK_BIN_NODE_WORDS = 7;
     // Fallback terrain testing dispatches one group per failed path.
@@ -101,7 +104,7 @@ public static class Generator {
         int walkBinShift = math.tzcnt((uint)walkBinSize);
         offsets = new SSystemOffsets(maxChunkSize, jigsaw.MaxConnectionDist, jigsaw.StructureColoringBinSize, 0,
             AnchorAxisCapacity(maxChunkSize, rSettings.mapChunkSize), gpuContext.Work.Scratch.count,
-            StructSystem.MaxStepCandidatesPerTip, math.max(1, jigsaw.AnchorSamplesPerCell), walkBinShift);
+            StructSystem.MaxStepCandidatesPerTip, math.max(1, jigsaw.AnchorSamplesPerCell), walkBinShift, jigsaw.WalkRounds);
 
         void BindScratch(ComputeShader shader, string kernelName, params string[] typedBindings) {
             int kernel = ComputeBindings.FindKernel(shader, kernelName);
@@ -126,7 +129,7 @@ public static class Generator {
         gpuContext.SetInt(AnchorSampler, "bSTART_anchorColorLists", offsets.anchorColorListsStart);
         gpuContext.SetInt(AnchorSampler, "bSTART_anchorWinners", offsets.anchorWinnersStart);
         gpuContext.SetInt(AnchorSampler, "anchorColorCapacity", offsets.anchorColorCapacity);
-        structureCreator.SetStructIDSettings(AnchorSampler);
+        structureCreator.SetStructIDSettings(AnchorSampler, jigsaw.AdditionalSurfacePenetrationDepth);
 
         BindScratch(GraphConnector, "PrepareSocketTips", "counters", "anchorDict", "anchors", "graphTips", "graphWords");
         BindScratch(GraphConnector, "ProposeSocketEdges", "counters", "anchorDict", "anchors", "graphTips", "graphPairs");
@@ -140,6 +143,7 @@ public static class Generator {
         gpuContext.SetInt(GraphConnector, "cellSize", jigsaw.CellSize);
         gpuContext.SetInt(GraphConnector, "neighborCellRadius", (jigsaw.MaxConnectionDist + jigsaw.CellSize - 1) / jigsaw.CellSize);
         gpuContext.SetInt(GraphConnector, "reachabilityRadius", jigsaw.MaxConnectionDist);
+        gpuContext.SetInt(GraphConnector, "walkRoundCount", offsets.WalkRoundCount);
         gpuContext.SetInt(GraphConnector, "bSTART_anchors", offsets.anchorsStart);
         gpuContext.SetInt(GraphConnector, "bCOUNT_paths", offsets.anchorPathCounter);
         gpuContext.SetInt(GraphConnector, "bSTART_paths", offsets.anchorPathStart);
@@ -162,6 +166,7 @@ public static class Generator {
             "counters", "walkQueues", "walkRoutes", "walkTerrain", "walkStates", "walkCandidates", "graphWords", "walkBinNodes");
 
         gpuContext.SetInt(PathWalker, "bCOUNT_paths", offsets.anchorPathCounter);
+        gpuContext.SetInt(PathWalker, "walkRoundCount", offsets.WalkRoundCount);
         gpuContext.SetInt(PathWalker, "bCOUNT_dict", offsets.anchorDictCounter);
         gpuContext.SetInt(PathWalker, "bSTART_dict", offsets.anchorDictStart);
         gpuContext.SetInt(PathWalker, "bSTART_paths", offsets.anchorPathStart);
@@ -192,6 +197,7 @@ public static class Generator {
             "counters", "SocketCaps", "intermediateStructures", "danglingDepths");
 
         gpuContext.SetInt(StructureEmitter, "bCOUNT_paths", offsets.anchorPathCounter);
+        gpuContext.SetInt(StructureEmitter, "walkRoundCount", offsets.WalkRoundCount);
         gpuContext.SetInt(StructureEmitter, "bSTART_paths", offsets.anchorPathStart);
         gpuContext.SetInt(StructureEmitter, "bCOUNT_dict", offsets.anchorDictCounter);
         gpuContext.SetInt(StructureEmitter, "bSTART_dict", offsets.anchorDictStart);
@@ -338,7 +344,7 @@ public static class Generator {
         // Each matched path reserves two sockets. A cell has at most six.
         int maxMatchedPaths = checked(3 * numCellsPerAxis * numCellsPerAxis * numCellsPerAxis);
         const int terrainArgsWordOffset = 3;
-        for (int round = 0; round < WALK_ROUNDS; round++) {
+        for (int round = 0; round < offsets.WalkRoundCount; round++) {
             int pathCounter = round == 0 ? offsets.anchorPathCounter : offsets.stepQueueCounter + round - 1;
             int fallbackCounter = offsets.stepFallbackCounter + round;
             gpuContext.SetInt(PathWalker, "walkRound", round);
@@ -420,11 +426,13 @@ public static class Generator {
 
         public int bufferStart { get; }
         public int bufferEnd { get; }
+        public int WalkRoundCount { get; }
 
         public SSystemOffsets(int maxChunkAxis, int connectionDistance, int binSize, int bufferStart,
-            int maxCellsPerChunkAxis, int scratchWords, int candidatesPerTip, int samplesPerCell, int walkBinShift) {
+            int maxCellsPerChunkAxis, int scratchWords, int candidatesPerTip, int samplesPerCell, int walkBinShift, int walkRounds) {
             this.bufferStart = bufferStart;
             this.walkBinShift = walkBinShift;
+            WalkRoundCount = math.max(1, walkRounds);
             checked {
                 int maxCells = maxCellsPerChunkAxis * maxCellsPerChunkAxis * maxCellsPerChunkAxis;
                 int maxPaths = maxCells * 6;
@@ -442,8 +450,8 @@ public static class Generator {
                 socketCapCounter = word++;
                 binListCounter = word++;
                 anchorColorCounterStart = Allocate(ref word, ANCHOR_COLORS, 1);
-                stepQueueCounter = Allocate(ref word, WALK_ROUNDS - 1, 1);
-                stepFallbackCounter = Allocate(ref word, WALK_ROUNDS, 1);
+                stepQueueCounter = Allocate(ref word, WalkRoundCount - 1, 1);
+                stepFallbackCounter = Allocate(ref word, WalkRoundCount, 1);
                 anchorConnectionStart = Allocate(ref word, maxCells, 1);
                 countersRange = new int2(bufferStart, word);
 
@@ -474,7 +482,7 @@ public static class Generator {
                 int routeWords = intermediateStructStart * 6;
                 stepRoutesStart = Allocate(ref routeWords, maxWalkPaths, ROUTE_WORDS_PER_PATH);
                 int candidateWords = maxDepthsStart;
-                stepStatesStart = Allocate(ref candidateWords, maxWalkPaths, STATE_WORDS_PER_PATH);
+                stepStatesStart = Allocate(ref candidateWords, maxWalkPaths, 2 + WalkRoundCount);
                 if (terrainWords > intermediateStructStart * 6 ||
                     routeWords > maxDepthsStart ||
                     candidateWords > word)
@@ -485,7 +493,7 @@ public static class Generator {
                 int walkBinsPerAxis = WalkBinsPerAxis(maxChunkAxis + 4 * connectionDistance, walkBinShift);
                 walkBinHeadsStart = Allocate(ref candidateWords, walkBinsPerAxis * walkBinsPerAxis * walkBinsPerAxis, 1);
                 walkStepNodeBase = maxCells;
-                walkBinNodesStart = Allocate(ref candidateWords, maxCells + maxWalkPaths * WALK_ROUNDS, WALK_BIN_NODE_WORDS);
+                walkBinNodesStart = Allocate(ref candidateWords, maxCells + maxWalkPaths * WalkRoundCount, WALK_BIN_NODE_WORDS);
                 stepCandidatesStart = Allocate(ref candidateWords, 0, CANDIDATE_WORDS);
                 if (candidateWords > scratchWords)
                     throw new InvalidOperationException("Jigsaw walk bins exceed generation scratch capacity.");

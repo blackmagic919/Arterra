@@ -31,8 +31,9 @@ MonoBehaviour:
     - M:Wood
     - M:Dirt
     - M:Grass
-  map:
-    value:
+  MapData:
+    Enabled: 1
+    Value:
     - data: 3598
     - data: 3598
     - data: 3598
@@ -1410,6 +1411,12 @@ MonoBehaviour:
     - data: 3598
     - data: 3598
     - data: 3598
+  Entities:
+    Enabled: 0
+    Value: []
+  MapMetaData:
+    Enabled: 0
+    Value: []
   checks:
     value:
     - position:
@@ -1430,11 +1437,6 @@ MonoBehaviour:
         z: 5
       checkInfo:
         data: 2130738944
-  Enhancements:
-    Entities:
-      value: []
-    MapMetaData:
-      value: []
   references:
     version: 2
     RefIds: []

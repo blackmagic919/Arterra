@@ -13,9 +13,9 @@ uint LoadCounter(uint index) {
     return SharedScratch[word];
 }
 
-structureInfo LoadStructPoints(uint index) {
+structureData LoadStructPoints(uint index) {
     uint word = index * 4;
-    structureInfo value;
+    structureData value;
     value.structurePos.x = asfloat(SharedScratch[word]);
     value.structurePos.y = asfloat(SharedScratch[word + 1]);
     value.structurePos.z = asfloat(SharedScratch[word + 2]);
@@ -27,10 +27,10 @@ structureInfo LoadStructPoints(uint index) {
 RWStructuredBuffer<uint> SharedHeap;
 #else
 RWStructuredBuffer<genPoint> _MetaMemoryBuffer;
-RWStructuredBuffer<structureInfo> _MemoryBuffer;
+RWStructuredBuffer<structureData> _MemoryBuffer;
 #endif
 
-void StoreStructurePoint(uint index, structureInfo value) {
+void StoreStructurePoint(uint index, structureData value) {
 #if defined(SHARED_HEAP_BINDING)
     uint word = index * 4;
     SharedHeap[word] = asuint(value.structurePos.x);

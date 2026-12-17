@@ -64,11 +64,9 @@ public class Creator
         ReleaseStructure();
         //Sample system structures
         int skip = 1 << depth;
-        if(Jigsaw.Generator.PlanStructureSystems(offset, checked(chunkSize * skip), depth, IsoLevel))
-            gpuContext.Work.ClearRange(
-                gpuContext.Work.Scratch, 6, 1);
-        else gpuContext.Work.ClearRange(
-            gpuContext.Work.Scratch, 7, 0);
+        bool plannedSystems = Jigsaw.Generator.PlanStructureSystems(offset, checked(chunkSize * skip), depth, IsoLevel);
+        int clearStart = plannedSystems ? offsets.sampleCounter : offsets.structureCounter;
+        gpuContext.Work.ClearRange(gpuContext.Work.Scratch, offsets.tempCounter - clearStart + 1, clearStart);
 
         int3 sampleMin = regionMin ?? offset;
         int3 sampleMax = regionMax ?? (offset + chunkSize * skip);
@@ -81,13 +79,12 @@ public class Creator
             STRUCTURE_STRIDE_WORD, offsets.prunedCounter);
         int genPtAddress = readback.AddGenPoints(
             gpuContext.Work.Scratch,
-            offsets.ehStctCounter, offsets.tempCounter);
+            offsets.genPointCounter, offsets.tempCounter);
         TranscribeStructures(gpuContext.Memory.Address, StructureDataIndex, genPtAddress);
     }
 
-    /// <summary> Generates the planned structures for the current chunk. This involves actually transcribing the <see cref="Configuration.Generation.Structure.StructureData.map">
-    /// map information </see> of each structure onto the chunk's map in <see cref="GenerationBuffer">working memory</see> that will be used to create the visual and
-    /// interactable features of the chunk. This must be called after the chunk's base map has been populated through
+    /// <summary> Applies the planned structures to the current chunk. Structures with <see cref="StructureData.MapData"/>
+    /// enabled write their voxel data onto the chunk map in working memory. This must be called after the chunk's base map has been populated through
     /// <see cref="Map.GenerateBaseData(Vector3, uint, int, int, float)"/>. </summary>
     /// <remarks>The time complexity of this operation is O(n) with respect to the size of the largest structure within the chunk.</remarks>
     /// <param name="chunkSize">The size of the chunk a <see cref="TerrainChunk.RealChunk">real chunk</see> in grid space.</param>
@@ -103,6 +100,7 @@ public class Creator
     /// entry of the first entry exclusively contained by the chunk. </param>
     public void GenerateStrucutresGPU(int chunkSize, int skipInc, int mapStart, float IsoLevel, float3 sampleOffset, int wChunkSize = -1, int wOffset = 0, int3? clipStart = null, int3? clipEnd = null)
     {
+        if (StructureDataIndex == 0) return;
         GraphicsResourceContext gpuContext = GetGraphicsContext();
         if(wChunkSize == -1) wChunkSize = chunkSize;
         ComputeBuffer blockSource = gpuContext.Memory.GetBlockBuffer(StructureDataIndex);
@@ -211,7 +209,7 @@ public class Creator
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_check", offsets.checkCounter);
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_struct", offsets.structureCounter);
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_prune", offsets.prunedCounter);
-        gpuContext.SetInt(StructureIdentifier, "bCOUNT_ehStct", offsets.ehStctCounter);
+        gpuContext.SetInt(StructureIdentifier, "bCOUNT_genPoints", offsets.genPointCounter);
 
         kernel = ComputeBindings.FindKernel(structureDataTranscriber, "Transcribe");
         ComputeBindings.BindShared(gpuContext, structureDataTranscriber, kernel, gpuContext.Work.Scratch,
@@ -222,18 +220,32 @@ public class Creator
         }
         gpuContext.SetInt(structureDataTranscriber, "bSTART_struct", offsets.prunedStart);
         gpuContext.SetInt(structureDataTranscriber, "bCOUNT_struct", offsets.prunedCounter);
-        gpuContext.SetInt(structureDataTranscriber, "bCOUNT_mStct", offsets.mStructCounter);
+        gpuContext.SetInt(structureDataTranscriber, "bCOUNT_genPointWrite", offsets.genPointWriteCounter);
         gpuContext.SetInt(structureDataTranscriber, "GPConfig", (int)GenPoint.GenType.StructureMeta);
+
+        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "CollectPlacements");
+        ComputeBindings.BindShared(gpuContext, structureChunkGenerator, kernel, gpuContext.Work.Scratch,
+            "counter", "mapPlacements");
+        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "ApplyMapData");
+        ComputeBindings.BindShared(gpuContext, structureChunkGenerator, kernel, gpuContext.Work.Scratch,
+            "counter", "mapPlacements", "chunkData");
+        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "ApplyModifications");
+        ComputeBindings.BindShared(gpuContext, structureChunkGenerator, kernel, gpuContext.Work.Scratch,
+            "counter", "mapPlacements", "chunkData");
+        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "CopyModifiedMap");
+        ComputeBindings.BindShared(gpuContext, structureChunkGenerator, kernel, gpuContext.Work.Scratch,
+            "counter", "chunkData");
 
         if (graphicsContext == GraphicsContextId.Generation)
             Jigsaw.Generator.Initialize();
     }
 
-    public void SetStructIDSettings(ComputeShader cs) {
-        SetStructIDSettings(cs, GetGraphicsContext());
+    public void SetStructIDSettings(ComputeShader cs, float additionalSurfacePenetrationDepth = 0f) {
+        SetStructIDSettings(cs, GetGraphicsContext(), additionalSurfacePenetrationDepth);
     }
 
-    private static void SetStructIDSettings(ComputeShader cs, GraphicsResourceContext gpuContext) {
+    private static void SetStructIDSettings(ComputeShader cs, GraphicsResourceContext gpuContext,
+        float additionalSurfacePenetrationDepth = 0f) {
         Data.Generation.Map mesh = Config.CURRENT.Generation.Terrain.value;
         Data.Generation.Surface surface = Config.CURRENT.Generation.Surface.value;
 
@@ -259,6 +271,7 @@ public class Creator
         gpuContext.SetFloat(cs, "waterHeight", mesh.waterHeight);
         gpuContext.SetFloat(cs, "atmoStrength", mesh.atmosphereFalloff);
         gpuContext.SetFloat(cs, "densityDistanceBand", mesh.DensityDistanceBand);
+        Surface.Creator.BindSurfaceInfluenceMinimum(gpuContext, cs, additionalSurfacePenetrationDepth);
     }
 
     /// <summary>Samples the fixed structure grid over inclusive grid-space bounds.</summary>
@@ -317,7 +330,7 @@ public class Creator
     /// <param name="addressIndex"> >The index within <paramref name="addresses"/> of the location that contains the direct address to the
     /// region within the associated long term buffer where the information will be stored. </param>
     /// <param name="metaAddress"> The index withing <paramref name="addresses"/> of the location that contains the direct address to the
-    /// region within the associated long term buffer where enhanced structures will be stored. </param>
+    /// region within the associated long term buffer where structure generation points will be stored. </param>
     public void TranscribeStructures(GraphicsBuffer addresses, uint addressIndex, int metaAddress)
     {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
@@ -337,7 +350,7 @@ public class Creator
         gpuContext.SetInt(structureDataTranscriber, ShaderIDProps.MetaAddressIndex, metaAddress);
 
         ComputeBuffer args = gpuContext.Args.CountToArgs(structureDataTranscriber, gpuContext.Work.Scratch,
-            offsets.structureCounter, kernel);
+            offsets.prunedCounter, kernel);
         gpuContext.DispatchIndirect(structureDataTranscriber, kernel, args);
     }
 
@@ -367,10 +380,7 @@ public class Creator
         return structCount;
     }
 
-    /// <summary> Applies the generation information of structures to the chunk's terrain map. This is the <see href="https://blackmagic919.github.io/AboutMe/2024/07/03/Structure-Placement/">
-    /// final step</see> of structure generation and involves transcribing the <see cref="Configuration.Generation.Structure.StructureData.map"/> information of each structure
-    /// over the chunk's terrain map. </summary>
-    /// <remarks> The time complexity of this operation is O(n) with respect to the size of the largest structure within the chunk. </remarks>
+    /// <summary> Queues structure points, applies their voxel maps, then applies modifications to the resulting terrain. </summary>
     /// <param name="memory">The buffer containing the generation information for all structures generated by the chunk.</param>
     /// <param name="addresses">he buffer containing the direct address within <paramref name="memory"/>where the generation information is stored. </param>
     /// <param name="count">A single entry buffer dictating the amount of structures to place. </param>
@@ -390,15 +400,35 @@ public class Creator
     public void ApplyStructures(ComputeBuffer memory, GraphicsBuffer addresses, ComputeBuffer count, int addressIndex, int mapStart, int chunkSize, int skipInc, float3 sampleOffset, int wOffset, int wChunkSize, float IsoLevel, int3 clipStart, int3 clipEnd)
     {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
-        ComputeBuffer args = gpuContext.Args.CountToArgs(structureChunkGenerator, count);
+        ComputeBuffer scratch = gpuContext.Work.Scratch;
+        const int mapStride = Map.Creator.GeoGenOffsets.RAW_MAP_STRIDE_WORD;
+        const int counterCount = 2;
+        int voxelCount = checked(wChunkSize * wChunkSize * wChunkSize);
+        // The queues and staged modification results follow the raw map.
+        int mapPlacementCounter = checked((mapStart + voxelCount) * mapStride);
+        int modPlacementCounter = checked(mapPlacementCounter + 1);
+        int mapPlacementStart = checked(mapPlacementCounter + counterCount + STRUCTURE_STRIDE_WORD - 1) / STRUCTURE_STRIDE_WORD;
+        int modPlacementStart = checked(mapPlacementStart + offsets.structureCapacity);
+        int placementEnd = checked((modPlacementStart + offsets.structureCapacity) * STRUCTURE_STRIDE_WORD);
+        int modifiedMapStart = checked(placementEnd + mapStride - 1) / mapStride;
+        long scratchEnd = (modifiedMapStart + (long)voxelCount) * mapStride;
+        if (scratchEnd > scratch.count)
+            throw new System.InvalidOperationException("Structure placement exceeds generation scratch capacity.");
 
-        gpuContext.SetBuffer(structureChunkGenerator, 0, ShaderIDProps.MemoryBuffer, memory);
-        gpuContext.SetBuffer(structureChunkGenerator, 0, ShaderIDProps.AddressDict, addresses);
+        gpuContext.Work.ClearRange(scratch, counterCount, mapPlacementCounter);
+        gpuContext.SetInt(structureChunkGenerator, "bCOUNT_mapPlacements", mapPlacementCounter);
+        gpuContext.SetInt(structureChunkGenerator, "bSTART_mapPlacements", mapPlacementStart);
+        gpuContext.SetInt(structureChunkGenerator, "bCOUNT_modPlacements", modPlacementCounter);
+        gpuContext.SetInt(structureChunkGenerator, "bSTART_modPlacements", modPlacementStart);
+
+        int kernel = ComputeBindings.FindKernel(structureChunkGenerator, "CollectPlacements");
+        gpuContext.SetBuffer(structureChunkGenerator, kernel, ShaderIDProps.MemoryBuffer, memory);
+        gpuContext.SetBuffer(structureChunkGenerator, kernel, ShaderIDProps.AddressDict, addresses);
+        gpuContext.SetBuffer(structureChunkGenerator, kernel, ShaderIDProps.NumPoints, count);
         gpuContext.SetInt(structureChunkGenerator, ShaderIDProps.AddressIndex, addressIndex);
+        ComputeBuffer args = gpuContext.Args.CountToArgs(structureChunkGenerator, count, kernel: kernel);
+        gpuContext.DispatchIndirect(structureChunkGenerator, kernel, args);
 
-        gpuContext.SetBuffer(structureChunkGenerator, 0, ShaderIDProps.NumPoints, count);
-
-        gpuContext.SetBuffer(structureChunkGenerator, 0, ShaderIDProps.ChunkData, gpuContext.Work.Scratch);
         gpuContext.SetInt(structureChunkGenerator, ShaderIDProps.StartMap, mapStart);
         gpuContext.SetInt(structureChunkGenerator, ShaderIDProps.MapChunkSize, chunkSize);
         gpuContext.Work.SetSampleData(structureChunkGenerator, sampleOffset, skipInc);
@@ -409,7 +439,23 @@ public class Creator
         gpuContext.SetInts(structureChunkGenerator, "clipEnd", clipEnd.x, clipEnd.y, clipEnd.z);
         gpuContext.SetInt(structureChunkGenerator, ShaderIDProps.NumPointsPerAxis, wChunkSize);
 
-        gpuContext.DispatchIndirect(structureChunkGenerator, 0, args);
+        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "ApplyMapData");
+        args = gpuContext.Args.CountToArgs(structureChunkGenerator, scratch, mapPlacementCounter, kernel);
+        gpuContext.DispatchIndirect(structureChunkGenerator, kernel, args);
+
+        gpuContext.Work.ClearRange(scratch, voxelCount * mapStride, modifiedMapStart * mapStride);
+        gpuContext.SetInt(structureChunkGenerator, "bSTART_modifiedMap", modifiedMapStart);
+        int3 origin = (int3)sampleOffset;
+        gpuContext.SetInts(structureChunkGenerator, "modificationOrigin", origin.x, origin.y, origin.z);
+
+        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "ApplyModifications");
+        args = gpuContext.Args.CountToArgs(structureChunkGenerator, scratch, modPlacementCounter, kernel);
+        gpuContext.DispatchIndirect(structureChunkGenerator, kernel, args);
+
+        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "CopyModifiedMap");
+        gpuContext.SetInt(structureChunkGenerator, "modifiedMapSize", voxelCount);
+        structureChunkGenerator.GetKernelThreadGroupSizes(kernel, out uint threads, out _, out _);
+        gpuContext.Dispatch(structureChunkGenerator, kernel, (voxelCount + (int)threads - 1) / (int)threads, 1, 1);
     }
 
     /// <summary> Responsible for segmenting a fixed sized <see cref="GenerationBuffer"> working memory </see> buffer
@@ -428,10 +474,10 @@ public class Creator
         public int checkCounter;
         /// <summary> The location storing the amount of structures after pruning all invalid checks, provided by <see cref="IdentifyStructures(int3, float)"/>. </summary>
         public int prunedCounter;
-        /// <summary> The location storing the amount of enhanced structures aftr pruning </summary>
-        public int ehStctCounter;
-        /// <summary> An auxiliary counter used when transcribing </summary>
-        public int mStructCounter;
+        /// <summary> The number of pruned structures that require a generation point. </summary>
+        public int genPointCounter;
+        /// <summary> The number of generation points written during transcription. </summary>
+        public int genPointWriteCounter;
         /// <summary>The location of a temporary multipurpose counter.</summary>
         public int tempCounter;
         /// <summary> The location of the pruned structures, the structures that will actually be generated, provided by <see cref="IdentifyStructures(int3, float)"/>.</summary>
@@ -442,6 +488,8 @@ public class Creator
         public int structureStart;
         /// <summary> The location of the checks of all structures within the chunk, used in <see cref="IdentifyStructures(int3, float)"/>. </summary>
         public int checkStart;
+        /// <summary> The maximum number of saved structure points from both planners. </summary>
+        public readonly int structureCapacity;
         private int offsetStart; private int offsetEnd;
         /// <summary> The start of the buffer region that is used by the structure generator.
         /// See <see cref="BufferOffsets.bufferStart"/> for more info. </summary>
@@ -461,11 +509,11 @@ public class Creator
         /// <param name="bufferStart">The start of the region within working memory the structure generator may utilize. See
         /// <see cref="BufferOffsets.bufferStart"/> for more info. </param>
         public StructureOffsets(int maxStructurePoints, int systemCapacity, int maxChecks, int bufferStart){
-            int structureCapacity = checked(maxStructurePoints + systemCapacity);
+            structureCapacity = checked(maxStructurePoints + systemCapacity);
             this.offsetStart = bufferStart;
             structureCounter = bufferStart; sampleCounter = bufferStart + 1;
             checkCounter = bufferStart + 2; prunedCounter = bufferStart + 3;
-            ehStctCounter = bufferStart + 4; mStructCounter = bufferStart + 5;
+            genPointCounter = bufferStart + 4; genPointWriteCounter = bufferStart + 5;
             tempCounter = bufferStart + 6;
 
             structureStart = Mathf.CeilToInt((float)(bufferStart + 7)/ STRUCTURE_STRIDE_WORD);
@@ -484,26 +532,26 @@ public class Creator
         }
     }
 
-    /// <summary> Creates entities and structures tied to a certain structure as indicated by
-    /// the <see cref="StructureData.EnhancedFeatures"/> of a certain structure. </summary>
+    /// <summary> Spawns the entities and map metadata enabled on the structure definition. </summary>
     /// <param name="genInfo">The information describing a certain structure placement.</param>
     /// <param name="CCoord">The coordinate in chunk space of the chunk <paramref name="genInfo"/> belongs to</param>
     /// <param name="cxt"> Context on which structure meta to process and which to skip </param>
     public void InitializeStructureMeta(GenPoint genInfo, int3 CCoord, byte cxt) {
         int mapSize = Config.CURRENT.Quality.Terrain.value.mapChunkSize;
         StructureData structure = Config.CURRENT.Generation.Structures.value.StructureDictionary.Retrieve((int)genInfo.index);
-        StructureData.EnhancedFeatures eh = structure.Enhancements;
 
         int3 sCoord = CCoord * mapSize + genInfo.position;
         int seed = sCoord.x ^ sCoord.y ^ sCoord.z ^ structure.GetHashCode();
         Unity.Mathematics.Random rng = CustomUtility.SeedRng(seed);
         const int retryCount = 5;
 
-        if ((cxt & AsyncGenInfoReadback.CREATE_ENTITIES) != 0) SpawnEntities();
-        if ((cxt & AsyncGenInfoReadback.CREATE_META) != 0) SpawnMeta();
+        if ((cxt & AsyncGenInfoReadback.CREATE_ENTITIES) != 0 && structure.Entities.Enabled && structure.Entities.Value != null)
+            SpawnEntities();
+        if ((cxt & AsyncGenInfoReadback.CREATE_META) != 0 && structure.MapMetaData.Enabled && structure.MapMetaData.Value != null)
+            SpawnMeta();
 
         void SpawnEntities() {
-            foreach(var spawn in eh.Entities.value) {
+            foreach(var spawn in structure.Entities.Value) {
                 int count = Mathf.FloorToInt(spawn.GenCount);
                 if (rng.NextFloat() < math.frac(spawn.GenCount))
                     count++;
@@ -530,20 +578,14 @@ public class Creator
         }
 
         void SpawnMeta() {
-            foreach(var spawn in eh.MapMetaData.value) {
+            foreach(var spawn in structure.MapMetaData.Value) {
                 int index = Config.CURRENT.Generation.Materials.value.MaterialDictionary.RetrieveIndex(spawn.Material);
                 float3x3 rot =  CustomUtility.RotationLookupTable[genInfo.rotY,genInfo.rotX,genInfo.rotZ];
                 int3 GCoord = genInfo.position + (int3)math.mul(rot, spawn.offset);
 
                 if (math.any(GCoord < 0) || math.any(GCoord >= mapSize))
-                    break; //Will be generated by adjacent chunk
+                    continue; //Will be generated by adjacent chunk
                 GCoord += CCoord * mapSize;
-
-                MapData data = CPUMapManager.SampleMap(GCoord);
-                if (data.material == index) {
-                    data.material = index;
-                    CPUMapManager.SetMap(data, GCoord);
-                }
 
                 var auth = Config.CURRENT.Generation.Materials.value.MaterialDictionary.Retrieve(index);
                 CPUMapManager.SetExistingMapMeta(GCoord, auth.ConstructMetaData(GCoord, spawn));

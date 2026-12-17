@@ -1,6 +1,7 @@
 #ifndef STRUCTID_SETTINGS
 #define STRUCTID_SETTINGS
 
+#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
 
 //Biome 
 uint continentalSampler;

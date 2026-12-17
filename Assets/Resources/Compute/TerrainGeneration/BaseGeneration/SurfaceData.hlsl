@@ -1,7 +1,11 @@
 #ifndef TERRAIN_SURFACE_DATA_INCLUDED
 #define TERRAIN_SURFACE_DATA_INCLUDED
 
-static const float SurfaceInfluenceMinimum = -6.0;
+float SurfaceInfluenceMinimum;
+
+float SurfaceDepthFactor(float groundHeight) {
+    return -groundHeight / max(-SurfaceInfluenceMinimum, 1e-6);
+}
 
 struct surfData {
     int biome;

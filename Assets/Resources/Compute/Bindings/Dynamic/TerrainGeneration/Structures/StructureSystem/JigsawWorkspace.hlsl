@@ -20,7 +20,7 @@ RWStructuredBuffer<int> maxDepths;
 RWStructuredBuffer<uint> walkQueues;
 RWStructuredBuffer<WalkRoute> walkRoutes;
 RWStructuredBuffer<WalkTerrainState> walkTerrain;
-RWStructuredBuffer<WalkPathRecord> walkStates;
+RWStructuredBuffer<uint> walkStates;
 RWStructuredBuffer<WalkCandidate> walkCandidates;
 RWStructuredBuffer<WalkBinNode> walkBinNodes;
 RWStructuredBuffer<uint> graphWords;
@@ -227,19 +227,25 @@ void CompareExchangeWalkWinner(uint index, uint expected, uint candidate, out ui
 }
 
 WalkState LoadWalkState(uint index) {
-    return walkStates[index].state;
+    uint word = WalkStateWord(index);
+    WalkState state;
+    state.steps = walkStates[word];
+    state.connected = walkStates[word + 1u];
+    return state;
 }
 
 void StoreWalkState(uint index, WalkState state) {
-    walkStates[index].state = state;
+    uint word = WalkStateWord(index);
+    walkStates[word] = state.steps;
+    walkStates[word + 1u] = state.connected;
 }
 
 uint LoadWalkMove(uint index, uint step) {
-    return walkStates[index].moves[step];
+    return walkStates[WalkStateWord(index) + 2u + step];
 }
 
 void StoreWalkMove(uint index, uint step, uint token) {
-    walkStates[index].moves[step] = token;
+    walkStates[WalkStateWord(index) + 2u + step] = token;
 }
 
 WalkCandidate LoadWalkCandidate(uint index) {

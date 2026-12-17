@@ -29,8 +29,9 @@ MonoBehaviour:
     - M:Air
     - T:Coral2
     - T:Coral1
-  map:
-    value:
+  MapData:
+    Enabled: 1
+    Value:
     - data: 0
     - data: 24694
     - data: 23912
@@ -85,6 +86,29 @@ MonoBehaviour:
     - data: 20317
     - data: 20317
     - data: 0
+  Entities:
+    Enabled: 0
+    Value: []
+  MapMetaData:
+    Enabled: 0
+    Value: []
+  Modifications:
+    Enabled: 0
+    Value:
+    - denCheck:
+        Enabled: 0
+        Value:
+          data: 0
+      matCheck:
+        Enabled: 0
+        Value: 0
+      matPlacement:
+        Enabled: 0
+        Value: 0
+      denPlacement:
+        Enabled: 0
+        Value:
+          data: 0
   checks:
     value:
     - position:
@@ -105,11 +129,6 @@ MonoBehaviour:
         z: 0
       checkInfo:
         data: 2130771712
-  Enhancements:
-    Entities:
-      value: []
-    MapMetaData:
-      value: []
   references:
     version: 2
     RefIds: []

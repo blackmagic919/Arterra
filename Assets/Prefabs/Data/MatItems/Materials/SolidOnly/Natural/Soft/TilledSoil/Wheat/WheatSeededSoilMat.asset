@@ -15,7 +15,11 @@ MonoBehaviour:
   Name: WheatSeededSoil
   Tags:
     Reg:
-      value: []
+      value:
+      - Tag: 6058
+        value:
+          value:
+            rid: -2
   Names:
     value:
     - PlantStem
@@ -70,4 +74,6 @@ MonoBehaviour:
       DropMultiplier: 0
   references:
     version: 2
-    RefIds: []
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }

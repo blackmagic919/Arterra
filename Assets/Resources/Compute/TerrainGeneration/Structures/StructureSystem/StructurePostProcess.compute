@@ -56,7 +56,7 @@ uint StructurePriority(structureData structure) {
 
 void GetBounds(structureData structure, out int3 minBounds, out int3 maxBounds) {
     minBounds = int3(floor(structure.structurePos));
-    maxBounds = StructureBoundsMax(minBounds, structure.meta >> 7u, structure.meta);
+    maxBounds = StructureBoundsMax(minBounds, GetStructureIndex(structure.meta), structure.meta);
 }
 
 bool IntersectsChunkBounds(int3 minBounds, int3 maxBounds) {

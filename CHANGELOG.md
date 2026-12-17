@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+## Changed
+- Heavily redesigned jigsaw structures to be far more terrain aware
+
 ## Added
 - Falloff of sun scatter samples away from camera to concentrate foreground detail
 

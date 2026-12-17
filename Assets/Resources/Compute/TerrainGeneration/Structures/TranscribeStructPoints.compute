@@ -10,12 +10,9 @@
 #endif
 
 
-const static uint numThreads = 128;
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureTypes.hlsl"
 
-struct structureInfo{
-    float3 structurePos;
-    uint meta;
-};
+const static uint numThreads = 128;
 
 struct genPoint {
     int3 position;
@@ -31,11 +28,7 @@ uint mAddressIndex;
 #include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/TranscribeStructPoints.hlsl"
 uint bSTART_struct;
 uint bCOUNT_struct;
-uint bCOUNT_mStct;
-
-inline uint3 GetRot(uint meta) { return uint3((meta >> 2) & 0x3, meta & 0x3, (meta >> 4) & 0x3); }
-inline bool HasMetaData(uint meta) { return ((meta >> 6) & 0x1) != 0; }
-inline uint GetStructureIndex(uint meta) { return meta >> 7; }
+uint bCOUNT_genPointWrite;
 
 
 [numthreads(numThreads,1,1)]
@@ -47,19 +40,21 @@ void Transcribe (uint3 id : SV_DispatchThreadID)
     if(id.x >= LoadCounter(bCOUNT_struct))
         return;
 
-    structureInfo structure = LoadStructPoints(bSTART_struct + id.x);
+    structureData structure = LoadStructPoints(bSTART_struct + id.x);
     uint pointAddress = _AddressDict[addressIndex].y + id.x;
     StoreStructurePoint(pointAddress, structure);
 
-    if (!HasMetaData(structure.meta)) return;
+    uint structureIndex = GetStructureIndex(structure.meta);
+    if ((_StructureSettings[structureIndex].options & STRUCTURE_GEN_POINT) == 0 || _AddressDict[mAddressIndex].x == 0)
+        return;
 
-    int appendInd = 0;
-    InterlockedAddCounterWithOriginal(bCOUNT_mStct, 1, appendInd);
+    uint appendInd;
+    InterlockedAddCounterWithOriginal(bCOUNT_genPointWrite, 1, appendInd);
     pointAddress = _AddressDict[mAddressIndex].y + appendInd;
 
     uint3 rot = GetRot(structure.meta); genPoint genMeta;
     genMeta.position = int3(floor(structure.structurePos));
-    genMeta.index = GetStructureIndex(structure.meta);
+    genMeta.index = structureIndex;
     genMeta.config = GPConfig | (rot.y << 8) | (rot.x << 16) | (rot.z << 24);
     StoreMetaPoint(pointAddress, genMeta);
 }

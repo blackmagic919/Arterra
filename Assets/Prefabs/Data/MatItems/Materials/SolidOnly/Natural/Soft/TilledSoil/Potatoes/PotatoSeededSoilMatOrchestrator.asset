@@ -15,7 +15,11 @@ MonoBehaviour:
   Name: PotatoSeededSoil
   Tags:
     Reg:
-      value: []
+      value:
+      - Tag: 6058
+        value:
+          value:
+            rid: -2
   Names:
     value:
     - PotatoSeededSoil
@@ -57,4 +61,6 @@ MonoBehaviour:
       DropMultiplier: 0
   references:
     version: 2
-    RefIds: []
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }
