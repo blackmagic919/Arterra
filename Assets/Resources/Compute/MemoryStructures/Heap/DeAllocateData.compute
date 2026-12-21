@@ -1,10 +1,14 @@
-#include "Assets/Resources/Compute/MemoryStructures/Heap/HeapOperations.hlsl"
 #pragma kernel CSMain
 #pragma multi_compile _ DIRECT_DEALLOCATE
 #pragma multi_compile _ TRACKING
 
+#include "Assets/Resources/Compute/MemoryStructures/Heap/HeapOperations.hlsl"
+#ifdef TRACKING
+#include "Assets/Resources/Compute/Bindings/MemoryStructures/Heap/Allocations.hlsl"
+#endif
+
 #ifdef DIRECT_DEALLOCATE
-StructuredBuffer<uint> _AddressDict;
+StructuredBuffer<uint> _DirectAddress;
 uint countOffset;
 #else
 StructuredBuffer<uint2> _AddressDict;
@@ -12,7 +16,6 @@ uint addressIndex;
 #endif
 
 #ifdef TRACKING
-RWStructuredBuffer<uint2> Allocations;
 int operationIndex;
 #endif
 
@@ -21,7 +24,7 @@ int operationIndex;
 void CSMain (uint3 id : SV_DispatchThreadID)
 {
 #ifdef DIRECT_DEALLOCATE
-    uint blockAddress = _AddressDict[countOffset];
+    uint blockAddress = _DirectAddress[countOffset];
 #else
     uint blockAddress = _AddressDict[addressIndex].x;
 #endif
@@ -31,7 +34,7 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     uint startIndex = blockAddress;
     uint endIndex = blockAddress + _SourceMemory[blockAddress-1];
 #ifdef TRACKING
-    if (operationIndex != -1) Allocations[operationIndex] = uint2(0, 0);
+    if (operationIndex != -1) StoreAllocation(operationIndex, uint2(0, 0));
 #endif
 
     //We merge blocks to keep memory from fragmenting

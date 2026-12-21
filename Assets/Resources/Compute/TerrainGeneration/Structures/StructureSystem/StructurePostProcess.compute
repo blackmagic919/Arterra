@@ -1,22 +1,13 @@
 #pragma kernel BuildStructureBins
 #pragma kernel CalculateMinDepths
 #pragma kernel EmitFinalStructures
-#pragma kernel BuildStructureBinsTyped DTYPE_BINDINGS
-#pragma kernel CalculateMinDepthsTyped DTYPE_BINDINGS
-#pragma kernel EmitFinalStructuresTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define BuildStructureBins BuildStructureBinsTyped
-#define CalculateMinDepths CalculateMinDepthsTyped
-#define EmitFinalStructures EmitFinalStructuresTyped
-#endif
 
 #pragma disable_fastmath
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawBounds.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 
 const static int THREADS_1D = 64;
 

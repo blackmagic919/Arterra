@@ -1,15 +1,7 @@
 #pragma kernel EmitPaths
 #pragma kernel EmitAnchors
 #pragma kernel EmitSocketCaps
-#pragma kernel EmitPathsTyped DTYPE_BINDINGS
-#pragma kernel EmitAnchorsTyped DTYPE_BINDINGS
-#pragma kernel EmitSocketCapsTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define EmitPaths EmitPathsTyped
-#define EmitAnchors EmitAnchorsTyped
-#define EmitSocketCaps EmitSocketCapsTyped
-#endif
 
 #pragma disable_fastmath
 

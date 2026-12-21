@@ -2,6 +2,7 @@
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
 #include "Assets/Resources/Compute/MapData/WSChunkCoord.hlsl"
 #include "Assets/Resources/Compute/Utility/BlendHelper.hlsl"
+#include "Assets/Resources/Compute/Bindings/Utility/ChunkAddress.hlsl"
 
 //Information stored for every material
 struct AtmosphericData{
@@ -10,14 +11,12 @@ struct AtmosphericData{
     uint LightIntensity; 
 };
 
-
 //Global Lookup Buffers
 StructuredBuffer<AtmosphericData> _MatAtmosphericData; 
 
 //MapData
 #ifndef MAPINFO_SAMPLER
 #define MAPINFO_SAMPLER
-StructuredBuffer<CInfo> _ChunkAddressDict;
 StructuredBuffer<uint> _ChunkInfoBuffer;
 uint IsoLevel;
 #endif
@@ -32,7 +31,7 @@ struct OpticalInfo{
 
 OpticalInfo SampleMapData(float3 samplePointWS){
     int3 CSCoord = WSToCS(samplePointWS);
-    CInfo cHandle = _ChunkAddressDict[HashCoord(CSCoord)];
+    CInfo cHandle = LoadChunkAddress(HashCoord(CSCoord));
     OpticalInfo mapData = (OpticalInfo)0;
     
     if(!Contains(cHandle, CSCoord)) return mapData; else{
@@ -63,7 +62,7 @@ OpticalInfo SampleMapData(float3 samplePointWS){
 
 OpticalInfo SampleMapDataRaw(float3 samplePointWS){
     int3 CSCoord = WSToCS(samplePointWS);
-    CInfo cHandle = _ChunkAddressDict[HashCoord(CSCoord)];
+    CInfo cHandle = LoadChunkAddress(HashCoord(CSCoord));
     OpticalInfo mapData = (OpticalInfo)0;
     
     if(!Contains(cHandle, CSCoord)) return mapData; else{

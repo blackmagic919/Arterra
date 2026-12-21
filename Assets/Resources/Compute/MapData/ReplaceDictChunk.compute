@@ -1,9 +1,12 @@
-#include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
 #pragma kernel CSMain
+
+#include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
+#include "Assets/Resources/Compute/Bindings/MapData/WriteChunkAddress.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+
 const static uint numThreads = 2;
 
-RWStructuredBuffer<CInfo> _ChunkAddressDict;
-StructuredBuffer<uint2> _AddressDict;
 uint addressIndex;
 int3 oCCoord;
 uint3 dimension;
@@ -31,5 +34,5 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     info.CCoord = oCCoord;
 
     int3 CCoord = oCCoord + int3(id.x, id.y, id.z);
-    _ChunkAddressDict[HashCoord(CCoord)] = info;
+    StoreChunkAddress(HashCoord(CCoord), info);
 }

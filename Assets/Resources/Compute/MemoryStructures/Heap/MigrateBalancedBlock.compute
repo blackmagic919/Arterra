@@ -3,10 +3,12 @@
 #pragma kernel ShiftJournalToTemp
 #pragma kernel ShiftJournalFromTemp
 
+#include "Assets/Resources/Compute/Bindings/MemoryStructures/Heap/Allocations.hlsl"
+
 RWStructuredBuffer<uint2> _AddressDict;
+
 StructuredBuffer<uint> _SourceMemory;
 RWStructuredBuffer<uint> _DestMemory;
-RWStructuredBuffer<uint2> Allocations;
 RWStructuredBuffer<uint2> AllocationShiftBuffer;
 
 uint _AddressIndex;
@@ -38,11 +40,11 @@ void Commit(uint3 id : SV_DispatchThreadID) {
 [numthreads(256, 1, 1)]
 void ShiftJournalToTemp(uint3 id : SV_DispatchThreadID) {
     if (id.x >= _ShiftCount) return;
-    AllocationShiftBuffer[id.x] = Allocations[id.x + _ShiftBy];
+    AllocationShiftBuffer[id.x] = LoadAllocation(id.x + _ShiftBy);
 }
 
 [numthreads(256, 1, 1)]
 void ShiftJournalFromTemp(uint3 id : SV_DispatchThreadID) {
     if (id.x >= _ShiftCount) return;
-    Allocations[id.x] = AllocationShiftBuffer[id.x];
+    StoreAllocation(id.x, AllocationShiftBuffer[id.x]);
 }

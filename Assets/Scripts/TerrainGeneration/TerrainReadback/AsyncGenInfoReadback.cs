@@ -24,10 +24,8 @@ namespace Arterra.Engine.Terrain.Readback {
 
             kernel = GenPointRealloc.FindKernel("CopyToNewAlloc");
             GraphicsGeneration.SetBuffer(GenPointRealloc, kernel, "_AddressDict", GraphicsGeneration.Memory.Address);
-            if (!ComputeBindings.SupportsDynamicTypedBindings) {
-                kernel = GenPointRealloc.FindKernel("CopyToNewAllocInPlace");
-                GraphicsGeneration.SetBuffer(GenPointRealloc, kernel, "_AddressDict", GraphicsGeneration.Memory.Address);
-            }
+            kernel = GenPointRealloc.FindKernel("CopyToNewAllocInPlace");
+            GraphicsGeneration.SetBuffer(GenPointRealloc, kernel, "_AddressDict", GraphicsGeneration.Memory.Address);
         }
 
         public AsyncGenInfoReadback(
@@ -69,7 +67,7 @@ namespace Arterra.Engine.Terrain.Readback {
             int nAllocation = (int)gpuContext.Memory.AllocateMemory(countBuffer, GenPoint.size, tempCounter);
             ComputeBuffer bufferNew = gpuContext.Memory.GetBlockBuffer(nAllocation);
 
-            bool sharedHeap = !ComputeBindings.SupportsDynamicTypedBindings && ReferenceEquals(bufferOld, bufferNew);
+            bool sharedHeap = ReferenceEquals(bufferOld, bufferNew);
             kernel = GenPointRealloc.FindKernel(sharedHeap ? "CopyToNewAllocInPlace" : "CopyToNewAlloc");
             gpuContext.SetBuffer(GenPointRealloc, kernel, ShaderIDProps.Counters, countBuffer);
             if (sharedHeap) {

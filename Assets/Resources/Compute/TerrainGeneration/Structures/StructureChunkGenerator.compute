@@ -2,29 +2,19 @@
 #pragma kernel ApplyMapData
 #pragma kernel ApplyModifications
 #pragma kernel CopyModifiedMap
-#pragma kernel CollectPlacementsTyped DTYPE_BINDINGS
-#pragma kernel ApplyMapDataTyped DTYPE_BINDINGS
-#pragma kernel ApplyModificationsTyped DTYPE_BINDINGS
-#pragma kernel CopyModifiedMapTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define CollectPlacements CollectPlacementsTyped
-#define ApplyMapData ApplyMapDataTyped
-#define ApplyModifications ApplyModificationsTyped
-#define CopyModifiedMap CopyModifiedMapTyped
-#endif
 
 #include "Assets/Resources/Compute/Utility/RotationTables.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureTypes.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureChunkGenerator.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
 
 uint density(uint data) { return data & 0x000000FF; }
 uint viscosity(uint data) { return (data & 0x0000FF00) >> 8; }
 uint material(uint data) { return (data & 0x7FFF0000) >> 16; }
 bool preserve(uint data) { return (data & 0x80000000) >> 31; }
-StructuredBuffer<structureData> _MemoryBuffer;
-StructuredBuffer<uint2> _AddressDict;
 uint addressIndex;
 
 StructuredBuffer<uint> _StructureMap;
@@ -42,14 +32,6 @@ struct modificationData {
 StructuredBuffer<modificationData> _StructureModifications;
 StructuredBuffer<int2> _StructureMatCheckSets;
 StructuredBuffer<int> _StructureMatCheckRefs;
-
-struct mapData{
-    uint density;
-    uint viscosity;
-    uint material;
-};
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureChunkGenerator.hlsl"
 
 uint bCOUNT_mapPlacements;
 uint bSTART_mapPlacements;
@@ -77,7 +59,7 @@ void CollectPlacements(uint3 id : SV_DispatchThreadID)
     if (id.x >= numPoints[0])
         return;
 
-    structureData structure = _MemoryBuffer[_AddressDict[addressIndex].y + id.x];
+    structureData structure = LoadStructurePoint(_AddressDict[addressIndex].y + id.x);
     uint structureIndex = GetStructureIndex(structure.meta);
     uint options = _StructureSettings[structureIndex].options;
     if ((options & STRUCTURE_MAP_DATA) != 0) {

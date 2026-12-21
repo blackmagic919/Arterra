@@ -1,12 +1,10 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel Main
-#pragma kernel MainTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define Main MainTyped
-#endif
+#include "Assets/Resources/Compute/Bindings/GeoShader/SourceMesh.hlsl"
+#include "Assets/Resources/Compute/Bindings/GeoShader/Registry/SnowTessel.hlsl"
 
-#include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
+StructuredBuffer<uint2> _AddressDict;
 
 const static int numThreads = 256;
 
@@ -23,24 +21,14 @@ struct DrawTriangle{
     DrawVertex vertices[3];
 };
 
-struct PackedTriangle{
-    uint3 vertices[3];
-    uint BaseSCInd;
-};
-
-
 struct Settings{
     uint tesselFactor;
 };
 StructuredBuffer<Level> DetailSettings;
 StructuredBuffer<Settings> VariantSettings;
-StructuredBuffer<SourceVertex> SourceVertices;
-StructuredBuffer<uint3> SourceTriangles;
-StructuredBuffer<uint2> _AddressDict;
 uint vertAddress;
 uint triAddress;
 
-#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/Registry/SnowTessel.hlsl"
 int bSTART_base;
 int bCOUNT_base;
 int bSTART_oGeo;
@@ -96,7 +84,6 @@ void AppendTri(DrawTriangle tri, uint mat, uint baseSC){
     StoreDrawTriangles(bSTART_oGeo + appendInd, packedTri);
 }
 
-
 //Based off the diagram described here https://www.khronos.org/opengl/wiki/Tessellation
 void TesselateTri(DrawTriangle base, uint mat, uint baseSC){
     DrawTriangle tri; 
@@ -137,7 +124,6 @@ void TesselateTri(DrawTriangle base, uint mat, uint baseSC){
     if(nTessel == -1) AppendTri(base, mat, baseSC);
 }
 
-
 [numthreads(numThreads,1,1)]
 void Main (uint3 id : SV_DispatchThreadID)
 {
@@ -146,12 +132,12 @@ void Main (uint3 id : SV_DispatchThreadID)
     if(id.x >= numSourceTriangles) return;//
 
     uint triIndex = LoadCounters(bSTART_base + startIndex + id.x);
-    uint3 sourceTri = SourceTriangles[_AddressDict[triAddress].y + triIndex];
+    uint3 sourceTri = LoadSourceTriangle(_AddressDict[triAddress].y + triIndex);
     
     SourceVertex inputs[3];
-    inputs[0] = SourceVertices[_AddressDict[vertAddress].y + sourceTri.x];
-    inputs[1] = SourceVertices[_AddressDict[vertAddress].y + sourceTri.y];
-    inputs[2] = SourceVertices[_AddressDict[vertAddress].y + sourceTri.z];
+    inputs[0] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri.x);
+    inputs[1] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri.y);
+    inputs[2] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri.z);
     uint baseSC = GetBaseSubChunk(inputs);
     uint mat = GetShaderVariant(inputs);
 

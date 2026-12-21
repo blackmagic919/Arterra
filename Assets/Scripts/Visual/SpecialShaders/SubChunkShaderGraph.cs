@@ -63,7 +63,7 @@ namespace Arterra.Engine.Rendering
             Arterra.Configuration.Quality.Terrain terrain = Config.CURRENT.Quality.Terrain;
             int numChunksAxis = OctreeTerrain.BalancedOctree.GetAxisChunksDepth(rSettings.MaxGeoShaderDepth, terrain.Balance, (uint)terrain.MinChunkRadius);
             int numChunks = numChunksAxis * numChunksAxis * numChunksAxis;
-            SortedSubChunks = new LogicalBlockBuffer(GraphicsBuffer.Target.Structured, numChunks * 2, sizeof(uint) * (NumSubChunks + 1));
+            SortedSubChunks = new LogicalBlockBuffer(GraphicsBuffer.Target.Structured, numChunks * 2, sizeof(uint), elementsPerBlock: NumSubChunks + 1);
 
             int kernel = geoInfoLoader.FindKernel("GetBaseSize");
             gpuContext.SetBuffer(geoInfoLoader, kernel, "counter", gpuContext.Work.Scratch);
@@ -77,11 +77,9 @@ namespace Arterra.Engine.Rendering
             kernel = subChunkInfo.FindKernel("SetSubChunkDetail");
             gpuContext.SetBuffer(subChunkInfo, kernel, "SubChunkInfo", gpuContext.Work.Scratch);
             gpuContext.SetBuffer(subChunkInfo, kernel, "SubChunkRegions", gpuContext.Work.Transfer);
-            collectSubChunkSizesKernel = ComputeBindings.FindKernel(subChunkInfo, "CollectSubChunkSizes");
+            collectSubChunkSizesKernel = subChunkInfo.FindKernel("CollectSubChunkSizes");
             gpuContext.SetBuffer(subChunkInfo, collectSubChunkSizesKernel, "SubChunkInfo", gpuContext.Work.Scratch);
             gpuContext.SetBuffer(subChunkInfo, collectSubChunkSizesKernel, "SubChunkRegions", gpuContext.Work.Transfer);
-            if (ComputeBindings.SupportsDynamicTypedBindings)
-                gpuContext.SetBuffer(subChunkInfo, collectSubChunkSizesKernel, "SubChunkCounts", gpuContext.Work.Scratch);
             gpuContext.SetInt(subChunkInfo, "subChunkCountStart", offsets.subChunkCountStart);
             kernel = subChunkInfo.FindKernel("SetSubChunkAddress");
             gpuContext.SetBuffer(subChunkInfo, kernel, "SubChunkInfo", gpuContext.Work.Scratch);
@@ -93,16 +91,14 @@ namespace Arterra.Engine.Rendering
             kernel = subChunkInfo.FindKernel("SetGlobalDetail");
             gpuContext.SetBuffer(subChunkInfo, kernel, "SubChunkInfo", gpuContext.Work.Scratch);
 
-            kernel = ComputeBindings.FindKernel(geoSizeCounter, "CountShaderSizes");
-            ComputeBindings.BindShared(gpuContext, geoSizeCounter, kernel, gpuContext.Work.Scratch,
-                "counter", "triangleIndexOffset", "shaderIndexOffset");
+            kernel = geoSizeCounter.FindKernel("CountShaderSizes");
+            gpuContext.SetBuffer(geoSizeCounter, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetInt(geoSizeCounter, "bSTART_scount", offsets.matSizeCStart);
             gpuContext.SetInt(geoSizeCounter, "bSTART_tri", offsets.triIndDictStart);
             gpuContext.SetInt(geoSizeCounter, "bCOUNT_base", offsets.baseGeoCounter);
             gpuContext.SetInt(geoSizeCounter, "bCOUNT_offset", offsets.baseGeoOffset);
-            kernel = ComputeBindings.FindKernel(geoSizeCounter, "CountSubChunkSizes");
-            ComputeBindings.BindShared(gpuContext, geoSizeCounter, kernel, gpuContext.Work.Scratch,
-                "counter", "triangleIndexOffset");
+            kernel = geoSizeCounter.FindKernel("CountSubChunkSizes");
+            gpuContext.SetBuffer(geoSizeCounter, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetBuffer(geoSizeCounter, kernel, "SubChunkPrefix", SortedSubChunks.Get());
             gpuContext.SetInt(geoSizeCounter, "sChunkSize", SubChunkSizeOS);
             gpuContext.SetInt(geoSizeCounter, "sChunksPerAxis", SubChunksPerAxis);
@@ -110,45 +106,38 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetBuffer(sizePrefixSum, 0, "shaderCountOffset", gpuContext.Work.Scratch);
             gpuContext.SetInt(sizePrefixSum, "bSTART_scount", offsets.matSizeCStart);
 
-            kernel = ComputeBindings.FindKernel(filterGeometry, "FilterShader");
-            ComputeBindings.BindShared(gpuContext, filterGeometry, kernel, gpuContext.Work.Scratch,
-                "filteredIndicies", "counter", "triangleIndexOffset", "shaderPrefix");
+            kernel = filterGeometry.FindKernel("FilterShader");
+            gpuContext.SetBuffer(filterGeometry, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetInt(filterGeometry, "bSTART_scount", offsets.matSizeCStart);
             gpuContext.SetInt(filterGeometry, "bSTART_tri", offsets.triIndDictStart);
             gpuContext.SetInt(filterGeometry, "bCOUNT_base", offsets.baseGeoCounter);
             gpuContext.SetInt(filterGeometry, "bCOUNT_offset", offsets.baseGeoOffset);
             gpuContext.SetInt(filterGeometry, "bSTART_sort", offsets.fBaseGeoStart);
 
-            kernel = ComputeBindings.FindKernel(filterGeometry, "FilterSubChunks");
-            ComputeBindings.BindShared(gpuContext, filterGeometry, kernel, gpuContext.Work.Scratch,
-                "filteredGeometry", "counter", "triangleIndexOffset");
+            kernel = filterGeometry.FindKernel("FilterSubChunks");
+            gpuContext.SetBuffer(filterGeometry, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetBuffer(filterGeometry, kernel, "SubChunkPrefix", SortedSubChunks.Get());
             gpuContext.SetInt(filterGeometry, "sChunkSize", SubChunkSizeOS);
             gpuContext.SetInt(filterGeometry, "sChunksPerAxis", SubChunksPerAxis);
 
-            kernel = ComputeBindings.FindKernel(geoTranscriber, "Transcribe");
-            ComputeBindings.BindShared(gpuContext, geoTranscriber, kernel, gpuContext.Work.Scratch,
-                "DrawTriangles", "ShaderPrefixes");
+            kernel = geoTranscriber.FindKernel("Transcribe");
+            gpuContext.SetBuffer(geoTranscriber, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetInt(geoTranscriber, "bSTART_oGeo", offsets.shadGeoStart);
 
-            kernel = ComputeBindings.FindKernel(geoTranscriber, "BatchTranscribe");
-            ComputeBindings.BindShared(gpuContext, geoTranscriber, kernel, gpuContext.Work.Scratch,
-                "DrawTriangles", "ShaderPrefixes", "SubChunkInfo");
+            kernel = geoTranscriber.FindKernel("BatchTranscribe");
+            gpuContext.SetBuffer(geoTranscriber, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetInt(geoTranscriber, "bSTART_sChunkI", offsets.subChunkInfoStart);
 
-            kernel = ComputeBindings.FindKernel(geoTranscriber, "TranscribeSortedBase");
-            ComputeBindings.BindShared(gpuContext, geoTranscriber, kernel, gpuContext.Work.Scratch,
-                "counter", "SortedTriangles");
+            kernel = geoTranscriber.FindKernel("TranscribeSortedBase");
+            gpuContext.SetBuffer(geoTranscriber, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetInt(geoTranscriber, "bCOUNT_base", offsets.baseGeoCounter);
             gpuContext.SetInt(geoTranscriber, "bSTART_sort", offsets.fBaseGeoStart);
 
-            kernel = ComputeBindings.FindKernel(geoSizeCalculator, "GetPrefixSize");
-            ComputeBindings.BindShared(gpuContext, geoSizeCalculator, kernel, gpuContext.Work.Scratch,
-                "counter", "prefixSizes");
+            kernel = geoSizeCalculator.FindKernel("GetPrefixSize");
+            gpuContext.SetBuffer(geoSizeCalculator, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetInt(geoSizeCalculator, "bCOUNT_write", offsets.baseGeoCounter);
-            kernel = ComputeBindings.FindKernel(geoSizeCalculator, "CountSubChunkSizes");
-            ComputeBindings.BindShared(gpuContext, geoSizeCalculator, kernel, gpuContext.Work.Scratch,
-                "prefixSizes", "DrawTriangles", "SubChunkInfo");
+            kernel = geoSizeCalculator.FindKernel("CountSubChunkSizes");
+            gpuContext.SetBuffer(geoSizeCalculator, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetInt(geoSizeCalculator, "bSTART_oGeo", offsets.shadGeoStart);
             gpuContext.SetInt(geoSizeCalculator, "bSTART_sChunkI", offsets.subChunkInfoStart);
 
@@ -363,10 +352,10 @@ namespace Arterra.Engine.Rendering
         private static void CountGeometrySizes(ComputeBuffer vertMemory, ComputeBuffer triMemory, GraphicsBuffer addresses, int vertAddress, int triAddress)
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
-            int kernel = ComputeBindings.FindKernel(geoSizeCounter, "CountShaderSizes");
+            int kernel = geoSizeCounter.FindKernel("CountShaderSizes");
             ComputeBuffer args = gpuContext.Args.CountToArgs(geoSizeCounter, gpuContext.Work.Scratch, offsets.baseGeoCounter, kernel);
-            gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.Vertices, vertMemory);
-            gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.Triangles, triMemory);
+            gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.SourceVertices, vertMemory);
+            gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.SourceTriangles, triMemory);
             gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.AddressDict, addresses);
             gpuContext.SetInt(geoSizeCounter, ShaderIDProps.VertAddress, vertAddress);
             gpuContext.SetInt(geoSizeCounter, ShaderIDProps.TriAddress, triAddress);
@@ -384,10 +373,10 @@ namespace Arterra.Engine.Rendering
         private static void FilterShaderGeometry(ComputeBuffer vertMemory, ComputeBuffer triMemory, GraphicsBuffer addresses, int vertAddress, int triAddress)
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
-            int kernel = ComputeBindings.FindKernel(filterGeometry, "FilterShader");
+            int kernel = filterGeometry.FindKernel("FilterShader");
             ComputeBuffer args = gpuContext.Args.CountToArgs(filterGeometry, gpuContext.Work.Scratch, offsets.baseGeoCounter, kernel);
-            gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.Vertices, vertMemory);
-            gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.Triangles, triMemory);
+            gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.SourceVertices, vertMemory);
+            gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.SourceTriangles, triMemory);
             gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.AddressDict, addresses);
             gpuContext.SetInt(filterGeometry, ShaderIDProps.VertAddress, vertAddress);
             gpuContext.SetInt(filterGeometry, ShaderIDProps.TriAddress, triAddress);
@@ -402,7 +391,7 @@ namespace Arterra.Engine.Rendering
             gpuContext.Work.ClearRange(gpuContext.Work.Scratch, NumSubChunks, offsets.subChunkInfoStart);
             CopyGeoCount(shadGeoCount);
 
-            int kernel = ComputeBindings.FindKernel(geoSizeCalculator, "CountSubChunkSizes");
+            int kernel = geoSizeCalculator.FindKernel("CountSubChunkSizes");
             ComputeBuffer args = gpuContext.Args.CountToArgs(geoSizeCalculator, gpuContext.Work.Scratch, offsets.baseGeoCounter, kernel);
             gpuContext.DispatchIndirect(geoSizeCalculator, kernel, args);
 
@@ -416,7 +405,7 @@ namespace Arterra.Engine.Rendering
         void CopyGeoCount(int shadGeoCount)
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
-            int kernel = ComputeBindings.FindKernel(geoSizeCalculator, "GetPrefixSize");
+            int kernel = geoSizeCalculator.FindKernel("GetPrefixSize");
             gpuContext.SetInt(geoSizeCalculator, ShaderIDProps.CountOGeo, shadGeoCount);
             gpuContext.Dispatch(geoSizeCalculator, kernel, 1, 1, 1);
         }
@@ -424,7 +413,7 @@ namespace Arterra.Engine.Rendering
         void TranscribeGeometry(ComputeBuffer memory, GraphicsBuffer addresses, int addressIndex, int geoSizeCounter)
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
-            int kernel = ComputeBindings.FindKernel(geoTranscriber, "Transcribe");
+            int kernel = geoTranscriber.FindKernel("Transcribe");
             ComputeBuffer args = gpuContext.Args.CountToArgs(geoTranscriber, gpuContext.Work.Scratch, offsets.baseGeoCounter, kernel);
             gpuContext.SetBuffer(geoTranscriber, kernel, ShaderIDProps.MemoryBuffer, memory);
             gpuContext.SetBuffer(geoTranscriber, kernel, ShaderIDProps.AddressDict, addresses);
@@ -445,7 +434,7 @@ namespace Arterra.Engine.Rendering
             int numThreadsAxis = (int)math.ceil((double)SCAddressRegions.Length / threadGroupSize);
             gpuContext.Dispatch(subChunkInfo, kernel, numThreadsAxis, 1, 1);
 
-            kernel = ComputeBindings.FindKernel(geoTranscriber, "BatchTranscribe");
+            kernel = geoTranscriber.FindKernel("BatchTranscribe");
             ComputeBuffer args = gpuContext.Args.CountToArgs(geoTranscriber, gpuContext.Work.Scratch, offsets.baseGeoCounter, kernel);
             gpuContext.SetBuffer(geoTranscriber, kernel, ShaderIDProps.MemoryBuffer, memory);
             gpuContext.SetInt(geoTranscriber, ShaderIDProps.CountOGeo, shadGeoCount);
@@ -509,10 +498,10 @@ namespace Arterra.Engine.Rendering
             LoadBaseGeoInfo(memory, baseHandle.triangles);
             gpuContext.Work.ClearRange(SortedSubChunks.Get(), stride, start);
 
-            int kernel = ComputeBindings.FindKernel(geoSizeCounter, "CountSubChunkSizes");
+            int kernel = geoSizeCounter.FindKernel("CountSubChunkSizes");
             ComputeBuffer args = gpuContext.Args.CountToArgs(geoSizeCounter, gpuContext.Work.Scratch, offsets.baseGeoCounter, kernel);
-            gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.Vertices, vertStorage);
-            gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.Triangles, triStorage);
+            gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.SourceVertices, vertStorage);
+            gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.SourceTriangles, triStorage);
             gpuContext.SetBuffer(geoSizeCounter, kernel, ShaderIDProps.AddressDict, memAddresses);
             gpuContext.SetInt(geoSizeCounter, ShaderIDProps.StartSChunkP, start);
             gpuContext.SetInt(geoSizeCounter, ShaderIDProps.VertAddress, vertAddress);
@@ -523,9 +512,9 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetInt(subChunkInfo, ShaderIDProps.StartSChunkP, start);
             gpuContext.Dispatch(subChunkInfo, kernel, 1, 1, 1);
 
-            kernel = ComputeBindings.FindKernel(filterGeometry, "FilterSubChunks");
-            gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.Vertices, vertStorage);
-            gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.Triangles, triStorage);
+            kernel = filterGeometry.FindKernel("FilterSubChunks");
+            gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.SourceVertices, vertStorage);
+            gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.SourceTriangles, triStorage);
             gpuContext.SetBuffer(filterGeometry, kernel, ShaderIDProps.AddressDict, memAddresses);
             gpuContext.SetInt(filterGeometry, ShaderIDProps.VertAddress, vertAddress);
             gpuContext.SetInt(filterGeometry, ShaderIDProps.TriAddress, triAddress);
@@ -533,7 +522,7 @@ namespace Arterra.Engine.Rendering
             args = gpuContext.Args.CountToArgs(filterGeometry, gpuContext.Work.Scratch, offsets.baseGeoCounter, kernel);
             gpuContext.DispatchIndirect(filterGeometry, kernel, args);
 
-            kernel = ComputeBindings.FindKernel(geoTranscriber, "TranscribeSortedBase");
+            kernel = geoTranscriber.FindKernel("TranscribeSortedBase");
             gpuContext.SetBuffer(geoTranscriber, kernel, ShaderIDProps.MemoryBufferBase, triStorage);
             gpuContext.SetBuffer(geoTranscriber, kernel, ShaderIDProps.AddressDict, memAddresses);
             gpuContext.SetInt(geoTranscriber, ShaderIDProps.AddressIndex, triAddress);

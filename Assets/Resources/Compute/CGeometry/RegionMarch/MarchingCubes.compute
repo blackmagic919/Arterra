@@ -1,33 +1,16 @@
 #pragma kernel March
-#pragma kernel MarchTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define March MarchTyped
-#endif
 
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MarchingTables.hlsl"
 #include "Assets/Resources/Compute/CGeometry/RegionMarch/MapDataSampler.hlsl"
-
-struct vertex{
-    float3 tri;
-    float3 norm;
-    int2 info; //x = base, y = water
-};
+#include "Assets/Resources/Compute/Bindings/CGeometry/RegionMarch/MarchingCubes.hlsl"
 
 struct MarchCube{
     Corner corners[8];
     uint flags[8];
 };
 
-struct pInfo{
-    uint axis[3];
-};
-
-
 const static int numThreads = 8;
-
-
 
 /*               
 *  _____________  8  ------
@@ -65,16 +48,12 @@ const static int numThreads = 8;
 */
 
 //Output
-#include "Assets/Resources/Compute/Bindings/Dynamic/CGeometry/RegionMarch/MarchingCubes.hlsl"
 uint3 counterInd; //x -> vertex, y -> baseTri, z -> waterTri
-
 
 uint bSTART_dict;
 uint bSTART_verts;
 uint bSTART_baseT;
 uint bSTART_waterT;
-
-
 
 MarchCube ReadCube(int3 coord){
     MarchCube cube;
@@ -151,7 +130,6 @@ void AddTriangulation(int caseIndex, int3 coord, int2 info){
         StoreTriangles(info.x + appendInd, baseTri);
     }
 }
-
 
 [numthreads(numThreads,numThreads,numThreads)]
 void March (uint3 id : SV_DispatchThreadID)

@@ -20,11 +20,13 @@ Shader "Unlit/ModelLiquid"
             #pragma fragment frag
             #define _SPECULAR_COLOR
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
-            #pragma multi_compile _ INDIRECT 
-            
+            #pragma multi_compile _ INDIRECT
+
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #define COMPACT_MODEL_VERTICES
+            #include "Assets/Resources/Compute/Bindings/Utility/MeshVertices.hlsl"
 
             struct v2f
             {
@@ -34,7 +36,6 @@ Shader "Unlit/ModelLiquid"
                 float4 screenPos : TEXCOORD2;
                 nointerpolation int material: TEXCOORD3;
             };
-
 
             struct liquidMat{
                 float3 WaterShallowCol;
@@ -50,7 +51,6 @@ Shader "Unlit/ModelLiquid"
 
             StructuredBuffer<liquidMat> _MatLiquidData;
 
-
             TEXTURE2D(_LiquidFineWave);
             SAMPLER(sampler_LiquidFineWave);
             TEXTURE2D(_LiquidCoarseWave);
@@ -58,32 +58,21 @@ Shader "Unlit/ModelLiquid"
 
             float4x4 _LocalToWorld;
 
-            struct DrawVertex{
-                float3 positionOS;
-                int2 material;
-            };
-
-            struct vInfo{
-                uint axis[3];
-            };
-
-            StructuredBuffer<DrawVertex> Vertices;
-            StructuredBuffer<vInfo> Triangles;
             uint triAddress;
             uint vertAddress;
 
             float3 CalculateNormalOS(int triIndex){
-                float3 vertA = Vertices[vertAddress + Triangles[triIndex].axis[0]].positionOS;
-                float3 vertB = Vertices[vertAddress + Triangles[triIndex].axis[1]].positionOS;
-                float3 vertC = Vertices[vertAddress + Triangles[triIndex].axis[2]].positionOS;
+                float3 vertA = LoadVertex(vertAddress + LoadTriangle(triIndex)[0]).positionOS;
+                float3 vertB = LoadVertex(vertAddress + LoadTriangle(triIndex)[1]).positionOS;
+                float3 vertC = LoadVertex(vertAddress + LoadTriangle(triIndex)[2]).positionOS;
                 return cross(vertB - vertA, vertC - vertB);
             }
 
             v2f vert (uint vertexID: SV_VertexID){
                 v2f o = (v2f)0;
 
-                uint vertInd = Triangles[triAddress + (vertexID/3)].axis[vertexID%3];
-                DrawVertex input = Vertices[vertAddress + vertInd];
+                uint vertInd = LoadTriangle(triAddress + (vertexID/3))[vertexID%3];
+                DrawVertex input = LoadVertex(vertAddress + vertInd);
 
                 o.positionWS = mul(_LocalToWorld, float4(input.positionOS, 1)).xyz;
                 o.positionCS = TransformWorldToHClip(o.positionWS);
@@ -109,8 +98,7 @@ Shader "Unlit/ModelLiquid"
     
                 return xProjection + yProjection + zProjection;
             }
-    
-    
+
             float3 blend_rnm(float3 n1, float3 n2)
             {
                 n1.z += 1;

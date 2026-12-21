@@ -62,7 +62,7 @@ namespace Arterra.Core.Storage{
             HandleDict[1].Prev = numChunks;
             HandleDict[0].Next = 1; //Free position
 
-            _ChunkAddressDict = new ComputeBuffer(numChunks, sizeof(uint) * 5, ComputeBufferType.Structured);
+            _ChunkAddressDict = new ComputeBuffer(numChunks * 5, sizeof(uint), ComputeBufferType.Structured);
             GraphicsGeneration.SetBufferData(_ChunkAddressDict, Enumerable.Repeat(0u, numChunks * 5).ToArray());
 
             //This isn't an mathematical upper limit because we're not accounting for light map size and temporary
@@ -414,7 +414,7 @@ namespace Arterra.Core.Storage{
             int numPointsPerAxis = mapChunkSize;
 
             gpuContext.SetBuffer(multiMapTranscribe, 0, ShaderIDProps.MemoryBuffer, memorySpace.Storage);
-            gpuContext.SetBuffer(multiMapTranscribe, 0, ShaderIDProps.AddressDict, _ChunkAddressDict);
+            gpuContext.SetBuffer(multiMapTranscribe, 0, ShaderIDProps.ChunkAddressDict, _ChunkAddressDict);
             gpuContext.SetBuffer(multiMapTranscribe, 0, ShaderIDProps.ChunkData, mapData);
             gpuContext.SetInts(multiMapTranscribe, ShaderIDProps.OriginCCoord, new int[3] { CCoord.x, CCoord.y, CCoord.z });
             gpuContext.SetInt(multiMapTranscribe, ShaderIDProps.NumPointsPerAxis, numPointsPerAxis);
@@ -476,6 +476,7 @@ namespace Arterra.Core.Storage{
             gpuContext.SetBuffer(simplifyMap, 0, ShaderIDProps.ChunkAddressDict, _ChunkAddressDict);
             gpuContext.SetBuffer(simplifyMap, 0, ShaderIDProps.AddressDict, addressDict);
             gpuContext.SetInt(simplifyMap, ShaderIDProps.AddressIndex, (int)address);
+            gpuContext.SetInt(simplifyMap, "meshSkipInc", meshSkipInc);
             gpuContext.SetInts(simplifyMap, ShaderIDProps.CCoord, new int[3] { CCoord.x, CCoord.y, CCoord.z });
             gpuContext.SetInt(simplifyMap, ShaderIDProps.NumPointsPerAxis, numPointsAxis);
 

@@ -55,7 +55,7 @@ namespace Arterra.Engine.Rendering
             }
 
             miniMeshCompute = Resources.Load<ComputeShader>("Compute/GeoShader/Registry/MiniMesh");
-            int kernel = ComputeBindings.FindKernel(miniMeshCompute, "Main");
+            int kernel = miniMeshCompute.FindKernel("Main");
 
             levelTable = new ComputeBuffer(levels.Count, MiniMeshLevelCompact.DataSize, ComputeBufferType.Structured);
             meshTable = new ComputeBuffer(Mathf.Max(options.Count, 1), MiniMeshCompact.DataSize, ComputeBufferType.Structured);
@@ -83,8 +83,7 @@ namespace Arterra.Engine.Rendering
 
             SubChunkShaderGraph.PresetSubChunkInfo(miniMeshCompute);
 
-            ComputeBindings.BindShared(gpuContext, miniMeshCompute, kernel, gpuContext.Work.Scratch,
-                "Counters", "DrawTriangles", "SubChunkInfo");
+            gpuContext.SetBuffer(miniMeshCompute, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetBuffer(miniMeshCompute, kernel, "LevelSettings", levelTable);
             gpuContext.SetBuffer(miniMeshCompute, kernel, "VariantSettings", meshTable);
             gpuContext.SetBuffer(miniMeshCompute, kernel, "MeshVertices", meshVertexTable);
@@ -104,7 +103,7 @@ namespace Arterra.Engine.Rendering
                 return;
             }
 
-            int kernel = ComputeBindings.FindKernel(miniMeshCompute, "Main");
+            int kernel = miniMeshCompute.FindKernel("Main");
             ComputeBuffer vertSource = memoryHandle.GetBlockBuffer(vertAddress);
             ComputeBuffer triSource = memoryHandle.GetBlockBuffer(triAddress);
             GraphicsBuffer addresses = memoryHandle.Address;

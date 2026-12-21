@@ -24,6 +24,7 @@ Shader "Unlit/Snow"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+
             // make fog work
             #pragma skip_variants SHADOWS_*
             #pragma multi_compile _ NO_EDITORLIGHTING
@@ -31,14 +32,10 @@ Shader "Unlit/Snow"
 
             #include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
             #include "Assets/Resources/Compute/Utility/LambertShade.hlsl"
-            
-            struct DrawTriangle{
-                uint3 vertex[3];
-            };
-            
-            
-            StructuredBuffer<DrawTriangle> _StorageMemory;
+            #include "Assets/Resources/Compute/Bindings/GeoShader/PackedGeometry.hlsl"
+
             StructuredBuffer<uint2> _AddressDict;
+
             float4x4 _LocalToWorld;
             uint addressIndex;
 
@@ -90,7 +87,6 @@ Shader "Unlit/Snow"
 
                 return (n1 * dot(n1, n2) / n1.z - n2);
             }
-            
 
             VertexOutput vert (uint vertexID: SV_VertexID)
             {
@@ -100,7 +96,7 @@ Shader "Unlit/Snow"
 
                 uint triAddress = vertexID / 3 + _AddressDict[addressIndex].y;
                 uint vertexIndex = vertexID % 3;
-                uint3 input = _StorageMemory[triAddress].vertex[vertexIndex];  
+                uint3 input = LoadPackedVertex(triAddress, vertexIndex);
                 VertexInfo v = UnpackVertex(input);
                 float snowHeight = (uint)((input.z >> 24) & 0xFF) / 255.0f;
                 snowHeight *= _OffsetHeight;

@@ -1,15 +1,6 @@
 #pragma kernel Identify
 #pragma kernel Check
 #pragma kernel Prune
-#pragma kernel IdentifyTyped DTYPE_BINDINGS
-#pragma kernel CheckTyped DTYPE_BINDINGS
-#pragma kernel PruneTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define Identify IdentifyTyped
-#define Check CheckTyped
-#define Prune PruneTyped
-#endif
 
 #pragma disable_fastmath
 
@@ -19,6 +10,7 @@
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructIDSettings.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/BiomeGenerator.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/TerrainAnalyzer.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureIdentifier.hlsl"
 
 const static int numThreads = 256;
 
@@ -27,19 +19,9 @@ struct biomeStructure{
     uint structIndex;
 };
 
-struct structInfo{
-    int3 position;
-    uint LoD; 
-};
-
 struct checkData{
     float3 position;
     uint bounds;
-};
-
-struct checkInfo{
-    uint checkIndex;
-    uint structureIndex;
 };
 
 struct PrefixCounters{
@@ -57,8 +39,7 @@ StructuredBuffer<biomeStructure> _BiomeStructureData; //biome generation data fo
 
 StructuredBuffer<checkData> _StructureChecks;
 
-//All 3 of these buffers are the same entity assigned with different bindings
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureIdentifier.hlsl"
+// Each region uses record indices into SharedScratch.
 uint bSTART_plan;
 uint bSTART_check;
 uint bSTART_struct;
@@ -104,7 +85,6 @@ int BinSearchStructures(uint startIndex, uint arraySize, uint searchLoD) // Last
     }
     return ret;
 }
-
 
 int determineStructure(uint LoD, int biome, float seed){
     //Determine Structure

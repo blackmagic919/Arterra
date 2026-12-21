@@ -1,4 +1,9 @@
 #include "Assets/Resources/Compute/Utility/LambertShade.hlsl"
+#ifdef INDIRECT
+#include "Assets/Resources/Compute/Bindings/Utility/MeshVertices.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+#endif
 
 struct matTerrain{
     int textureIndex;
@@ -28,19 +33,6 @@ struct v2f
 
 float4x4 _LocalToWorld;
 
-struct DrawVertex{
-    float3 positionOS;
-    float3 normalOS;
-    int2 material;
-};
-
-struct vInfo{
-    uint axis[3];
-};
-
-StructuredBuffer<DrawVertex> Vertices;
-StructuredBuffer<vInfo> Triangles;
-StructuredBuffer<uint2> _AddressDict;
 uint triAddress;
 uint vertAddress;
 
@@ -54,18 +46,17 @@ v2f vert (uint vertexID: SV_VertexID){
     uint corner = vertexID % 3u;
     uint triangleIndex = _AddressDict[triAddress].y + vertexID / 3u;
     uint vertexStart = _AddressDict[vertAddress].y;
-    uint3 cornerIndices = vertexStart + uint3(Triangles[triangleIndex].axis[0],
-        Triangles[triangleIndex].axis[1], Triangles[triangleIndex].axis[2]);
-    DrawVertex input = Vertices[cornerIndices[corner]];
+    uint3 cornerIndices = vertexStart + LoadTriangle(triangleIndex);
+    DrawVertex input = LoadVertex(cornerIndices[corner]);
 
     o.positionWS = mul(_LocalToWorld, float4(input.positionOS, 1)).xyz;
     o.normalWS = safeNormalize(mul(_LocalToWorld, float4(input.normalOS, 0)).xyz);
     o.positionCS = TransformWorldToHClip(o.positionWS);
     // Pack the first two 15-bit IDs into separate halves of the first word.
-    uint firstMaterial = (uint)Vertices[cornerIndices.x].material.x;
-    uint secondMaterial = (uint)Vertices[cornerIndices.y].material.x;
+    uint firstMaterial = (uint)LoadVertex(cornerIndices.x).material.x;
+    uint secondMaterial = (uint)LoadVertex(cornerIndices.y).material.x;
     o.materials = uint2(firstMaterial | (secondMaterial << 16),
-        (uint)Vertices[cornerIndices.z].material.x);
+        (uint)LoadVertex(cornerIndices.z).material.x);
     float thirdWeight = corner == 2u ? 1.0 : 0.0;
     o.cornerWeightDifferences = float2(corner == 0u ? 1.0 : 0.0,
         corner == 1u ? 1.0 : 0.0) - thirdWeight;
@@ -97,7 +88,6 @@ v2f vert (appdata v)
 
 #endif
 
-
 float3 triplanar(float3 worldPos, float scale, float3 blendAxes, int texInd){
     float3 scaledWorldPos = worldPos / scale;
     
@@ -107,7 +97,6 @@ float3 triplanar(float3 worldPos, float scale, float3 blendAxes, int texInd){
 
     return xProjection + yProjection + zProjection;
 }
-
 
 float3 frag (v2f IN) : SV_Target
 {

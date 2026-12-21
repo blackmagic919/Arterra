@@ -1,8 +1,10 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel CSMain
 
-StructuredBuffer<uint> _MemoryBuffer;
+
 StructuredBuffer<uint2> _AddressDict;
+
+StructuredBuffer<uint> _MemoryBuffer;
 
 uint addressIndex;
 uint STRUCTURE_STRIDE_4BYTE;

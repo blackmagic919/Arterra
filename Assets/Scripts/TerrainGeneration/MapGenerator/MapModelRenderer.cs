@@ -20,17 +20,17 @@ namespace Arterra.Engine.Terrain.MeshGeneration {
             public readonly bool ExternalMap;
 
             public ModelKernels(ComputeShader shader, bool externalMap) {
-                ExternalMap = externalMap && !ComputeBindings.SupportsDynamicTypedBindings;
+                ExternalMap = externalMap;
                 Collect = ExternalMap ? shader.FindKernel("CollectModelsExternalMap")
-                    : ComputeBindings.FindKernel(shader, "CollectModels");
+                    : shader.FindKernel("CollectModels");
                 Emit = ExternalMap ? shader.FindKernel("EmitModelsExternalMap")
-                    : ComputeBindings.FindKernel(shader, "EmitModels");
+                    : shader.FindKernel("EmitModels");
             }
         }
 
         static CustomModelRenderer() {
             shader = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/CustomModels");
-            scatterKernel = ComputeBindings.FindKernel(shader, "ScatterMetadata");
+            scatterKernel = shader.FindKernel("ScatterMetadata");
             terrainKernels = new ModelKernels(shader, externalMap: false);
         }
 
@@ -80,18 +80,16 @@ namespace Arterra.Engine.Terrain.MeshGeneration {
             context.SetInt(shader, "bCOUNT_models", offsets.modelCounter);
             context.SetInts(shader, "counterInd", new int[] { offsets.vertexCounter, offsets.modelTriCounter });
 
-            ComputeBindings.BindShared(context, shader, scatterKernel, context.Work.Scratch, "modelDict");
+            context.SetBuffer(shader, scatterKernel, "SharedScratch", context.Work.Scratch);
             context.SetBuffer(shader, scatterKernel, "Metadata", context.Work.Transfer);
-            if (ComputeBindings.SupportsDynamicTypedBindings || kernels.ExternalMap) {
+            if (kernels.ExternalMap) {
                 context.SetBuffer(shader, kernels.Collect, "MapData", map);
                 context.SetBuffer(shader, kernels.Emit, "MapData", map);
             }
             context.SetBuffer(shader, kernels.Collect, "Metadata", context.Work.Transfer);
-            ComputeBindings.BindShared(context, shader, kernels.Collect, context.Work.Scratch,
-                "modelDict", "chunkModels", "counter");
+            context.SetBuffer(shader, kernels.Collect, "SharedScratch", context.Work.Scratch);
             context.SetBuffer(shader, kernels.Emit, "ModelFlags", context.Work.Transfer);
-            ComputeBindings.BindShared(context, shader, kernels.Emit, context.Work.Scratch,
-                "chunkModels", "vertexes", "triangles", "counter");
+            context.SetBuffer(shader, kernels.Emit, "SharedScratch", context.Work.Scratch);
         }
 
         public void GenerateRegion(GraphicsResourceContext context, int3 size, List<uint> entries = null,

@@ -1,17 +1,18 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel Transcribe
+
+#include "Assets/Resources/Compute/Bindings/Utility/TranscribeTriangles.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+
 const static uint numThreads = 128;
 
-
 StructuredBuffer<uint> triDict; //Remapped from uint3
-StructuredBuffer<uint3> BaseTriangles; 
 StructuredBuffer<uint> counter;
 uint bCOUNT_Tri;
 uint bSTART_Tri;
 uint bSTART_Dict;
 
-RWStructuredBuffer<uint3> _MemoryBuffer;
-StructuredBuffer<uint2> _AddressDict;
 uint triAddress;
 
 [numthreads(numThreads,1,1)]
@@ -23,12 +24,12 @@ void Transcribe (uint3 id : SV_DispatchThreadID)
         return;
 
     uint writeAddress = _AddressDict[triAddress].y + id.x;
-    uint3 baseTri = BaseTriangles[bSTART_Tri + id.x];
+    uint3 baseTri = LoadBaseTriangle(bSTART_Tri + id.x);
     
     uint3 tri;
     tri.x = triDict[baseTri.x + bSTART_Dict];
     tri.y = triDict[baseTri.y + bSTART_Dict];
     tri.z = triDict[baseTri.z + bSTART_Dict];
 
-    _MemoryBuffer[writeAddress] = tri;
+    StoreTriangle(writeAddress, tri);
 }

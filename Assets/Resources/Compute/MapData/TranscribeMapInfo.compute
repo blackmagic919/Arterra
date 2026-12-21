@@ -2,12 +2,13 @@
 #pragma kernel TranscribeMap
 #pragma kernel TranscribeFaces
 
+
+StructuredBuffer<uint2> _AddressDict;
+
 const static uint numThreads = 8;
 const static int POINT_STRIDE_4BYTE = 1;
 
-
 RWStructuredBuffer<uint> _MemoryBuffer;
-StructuredBuffer<uint2> _AddressDict;
 uint addressIndex;
 
 StructuredBuffer<uint> chunkData;//
@@ -18,7 +19,6 @@ uint sizeRdAxis;
 //Means square read offset in Transcribe Map(read in chunk may include OOB edges)
 //Means write offset in Transcribe Faces(write out chunk may include seperate chunk beforehand)
 uint offset;
-
 
 [numthreads(numThreads,numThreads,numThreads)]
 void TranscribeMap (uint3 id : SV_DispatchThreadID)
@@ -36,7 +36,6 @@ void TranscribeMap (uint3 id : SV_DispatchThreadID)
     wAddress += _AddressDict[addressIndex].y;
     _MemoryBuffer[wAddress] = chunkData[readAdd + bSTART_read];
 }
-
 
 const static uint3x3 rAxis[3] = {
     {0, 0, 1, 1, 0, 0, 0, 1, 0}, //YZ-Plane(ZXY)
@@ -67,5 +66,4 @@ void TranscribeFaces (uint3 id : SV_DispatchThreadID)
 
     _MemoryBuffer[wAddress] = chunkData[readAdd + bSTART_read];
 }
-
 

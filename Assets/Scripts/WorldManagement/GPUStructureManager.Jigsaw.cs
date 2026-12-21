@@ -90,22 +90,13 @@ namespace Arterra.Core.Storage {
             context.SetInt(jigsawTranscriber, "walkBinShift", offsets.walkBinShift);
             context.SetInt(jigsawTranscriber, "oCellOffset", binOffset);
 
-            restoreCachedSockets = BindJigsaw("RestoreCachedSockets", "graphWords", "anchorConnections");
-            replayCachedPlacements = BindJigsaw("ReplayCachedPlacements",
-                "counters", "graphWords", "walkBinNodes", "intermediateStructures");
-            prepareJigsawSlots = BindJigsaw("PrepareJigsawSlots");
-            stageWalkedPaths = BindJigsaw("StageWalkedPaths", "counters", "anchorPaths", "walkStates", "graphWords");
-            stageJigsawCells = BindJigsaw("StageJigsawCells", "counters", "anchorDict", "anchors", "graphWords");
-            transcribeFailedPlacements = BindJigsaw("TranscribeFailedPlacements",
-                "counters", "anchorPaths", "graphWords", "walkStates", "walkBinNodes");
-            transcribeFinalPlacements = BindJigsaw("TranscribeFinalPlacements",
-                "counters", "anchorPaths", "graphWords", "finalStructures");
-            if (ComputeBindings.SupportsDynamicTypedBindings) {
-                ComputeBuffer storage = context.Memory.GetBlockBuffer(jigsawAddress);
-                context.SetBuffer(jigsawTranscriber, replayCachedPlacements, "jigsawCacheOwners", storage);
-                context.SetBuffer(jigsawTranscriber, transcribeFailedPlacements, "jigsawCacheOwners", storage);
-                context.SetBuffer(jigsawTranscriber, transcribeFinalPlacements, "jigsawCacheOwners", storage);
-            }
+            restoreCachedSockets = BindJigsaw("RestoreCachedSockets");
+            replayCachedPlacements = BindJigsaw("ReplayCachedPlacements");
+            prepareJigsawSlots = BindJigsaw("PrepareJigsawSlots", usesScratch: false);
+            stageWalkedPaths = BindJigsaw("StageWalkedPaths");
+            stageJigsawCells = BindJigsaw("StageJigsawCells");
+            transcribeFailedPlacements = BindJigsaw("TranscribeFailedPlacements");
+            transcribeFinalPlacements = BindJigsaw("TranscribeFinalPlacements");
         }
 
         internal static bool TranscribesJigsawWinners => jigsawActive;
@@ -186,11 +177,11 @@ namespace Arterra.Core.Storage {
             }
         }
 
-        private static int BindJigsaw(string name, params string[] scratch) {
+        private static int BindJigsaw(string name, bool usesScratch = true) {
             var context = storageContext;
-            int kernel = ComputeBindings.FindKernel(jigsawTranscriber, name);
-            if (scratch.Length > 0)
-                ComputeBindings.BindShared(context, jigsawTranscriber, kernel, context.Work.Scratch, scratch);
+            int kernel = jigsawTranscriber.FindKernel(name);
+            if (usesScratch)
+                context.SetBuffer(jigsawTranscriber, kernel, "SharedScratch", context.Work.Scratch);
             BindJigsawStorage(jigsawTranscriber, kernel);
             context.SetBuffer(jigsawTranscriber, kernel, "_JigsawCacheRequests", jigsawRequests);
             return kernel;
@@ -199,9 +190,9 @@ namespace Arterra.Core.Storage {
         private static void BindJigsawStorage(ComputeShader shader, int kernel) {
             var context = storageContext;
             var memory = context.Memory;
-            context.SetBuffer(shader, kernel, ComputeBindings.SupportsDynamicTypedBindings ? "jigsawCache" : "jigsawCacheWords",
+            context.SetBuffer(shader, kernel, "jigsawCacheWords",
                 jigsawAddress == 0 ? memory.Storage : memory.GetBlockBuffer(jigsawAddress));
-            context.SetBuffer(shader, kernel, "jigsawCacheAddresses", memory.Address);
+            context.SetBuffer(shader, kernel, "_AddressDict", memory.Address);
         }
 
         private static void DispatchJigsaw(int kernel, int counter) {

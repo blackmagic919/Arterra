@@ -1,23 +1,26 @@
 // Each #kernel tells which function to compile; you can have many kernels
-#pragma kernel CopyCount DTYPE_BINDINGS
-#pragma kernel CopyBuffer DTYPE_BINDINGS
-#pragma kernel CopyIndirect DTYPE_BINDINGS
-#pragma kernel CopyToStorage DTYPE_BINDINGS
-#pragma kernel CopyDirectToStorage DTYPE_BINDINGS
-#pragma kernel CopyFromStorage DTYPE_BINDINGS
-#pragma kernel CopyCountInPlace
-#pragma kernel CopyBufferInPlace
-#pragma kernel CopyIndirectInPlace
-#pragma kernel CopyFromStorageInPlace
+#pragma kernel CopyCount
+#pragma kernel CopyBuffer
+#pragma kernel CopyAddressWords
+#pragma kernel CopyIndirect
+#pragma kernel CopyToStorage
+#pragma kernel CopyDirectToStorage
+#pragma kernel CopyFromStorage
+#pragma kernel CopyCountInPlace IN_PLACE
+#pragma kernel CopyBufferInPlace IN_PLACE
+#pragma kernel CopyIndirectInPlace IN_PLACE
+#pragma kernel CopyFromStorageInPlace IN_PLACE
 
-#if !defined(DTYPE_BINDINGS)
+#include "Assets/Resources/Compute/Bindings/Utility/Copy.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+
+#if defined(IN_PLACE)
 #define CopyCount CopyCountInPlace
 #define CopyBuffer CopyBufferInPlace
 #define CopyIndirect CopyIndirectInPlace
 #define CopyFromStorage CopyFromStorageInPlace
 #endif
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/Utility/Copy.hlsl"
 
 uint rOffset;
 
@@ -40,6 +43,14 @@ void CopyBuffer (uint3 id : SV_DispatchThreadID)
     WriteCopyWord(wOffset + id.x, ReadCopyWord(rOffset + id.x));
 }
 
+// Readback offsets and lengths are in words, even for the uint2 address table.
+[numthreads(256,1,1)]
+void CopyAddressWords(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= count * stride) return;
+    uint word = rOffset + id.x;
+    WriteCopyWord(wOffset + id.x, _AddressDict[word / 2][word % 2]);
+}
+
 [numthreads(256,1,1)]
 void CopyIndirect (uint3 id : SV_DispatchThreadID)
 {
@@ -51,7 +62,6 @@ void CopyIndirect (uint3 id : SV_DispatchThreadID)
     }
 }
 
-StructuredBuffer<uint2> _AddressDict;
 uint addressIndex;
 RWStructuredBuffer<uint> _DestMemory;
 StructuredBuffer<uint> _SourceMemory;

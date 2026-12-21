@@ -1,28 +1,15 @@
 #pragma kernel March
-#pragma kernel MarchTyped DTYPE_BINDINGS
+
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MarchingTables.hlsl"
-struct vertex{
-    float3 tri;
-    float3 norm;
-    int2 material;
-};
-
-struct pInfo{
-    uint axis[3];
-};
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/BaseGeneration/CMarchingCubes.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/BaseGeneration/CMarchingCubes.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CMapDataSampler.hlsl"
 
 struct MarchCube{
     Corner corners[8];
 };
 
-
 const static int numThreads = 8;
-
-
 
 /*               
 *  _____________  8  ------
@@ -66,8 +53,6 @@ uint bSTART_verts;
 uint bSTART_baseT;
 uint bSTART_waterT;
 
-
-
 MarchCube ReadCube(int3 coord){
     MarchCube cube;
     [unroll]for(int i = 0; i < 8; i++){
@@ -77,7 +62,6 @@ MarchCube ReadCube(int3 coord){
     }
     return cube;
 }
-
 
 float InvLerp(float p1Val, float p2Val) {
     return clamp((IsoLevel - p1Val) / (p2Val - p1Val), 0.01, 0.99);
@@ -135,13 +119,8 @@ void AddTriangulation(int caseIndex, int3 coord, int2 info){
     }
 }
 
-
 [numthreads(numThreads,numThreads,numThreads)]
-#if defined(DTYPE_BINDINGS)
-void MarchTyped(uint3 id : SV_DispatchThreadID)
-#else
 void March(uint3 id : SV_DispatchThreadID)
-#endif
 {
     if (any(id >= numPointsPerAxis))
         return;

@@ -1,20 +1,13 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel Main
-#pragma kernel MainTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define Main MainTyped
-#endif
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/Bindings/GeoShader/SourceMesh.hlsl"
+#include "Assets/Resources/Compute/Bindings/GeoShader/Registry/GrassLayers.hlsl"
 
+StructuredBuffer<uint2> _AddressDict;
 
 const static int numThreads = 256;
-#include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-
-struct DrawTriangle{
-    uint3 vertices[3];
-    uint BaseSCInd;
-};
 
 struct Level {
     int SkipInc;
@@ -34,13 +27,9 @@ struct Settings{
 float ScaleInverse;
 StructuredBuffer<Level> DetailSettings;
 StructuredBuffer<Settings> VariantSettings;
-StructuredBuffer<SourceVertex> SourceVertices;
-StructuredBuffer<uint3> SourceTriangles;
-StructuredBuffer<uint2> _AddressDict;
 uint vertAddress;
 uint triAddress;
 
-#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/Registry/GrassLayers.hlsl"
 int bSTART_base;
 int bCOUNT_base;
 int bSTART_oGeo;
@@ -67,12 +56,12 @@ void Main(uint3 id : SV_DispatchThreadID){
         return;
     
     uint triIndex = LoadCounters(bSTART_base + startIndex + id.x);
-    uint3 sourceTri = SourceTriangles[_AddressDict[triAddress].y + triIndex];
+    uint3 sourceTri = LoadSourceTriangle(_AddressDict[triAddress].y + triIndex);
 
     SourceVertex inputs[3];
-    inputs[0] = SourceVertices[_AddressDict[vertAddress].y + sourceTri.x];
-    inputs[1] = SourceVertices[_AddressDict[vertAddress].y + sourceTri.y];
-    inputs[2] = SourceVertices[_AddressDict[vertAddress].y + sourceTri.z];
+    inputs[0] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri.x);
+    inputs[1] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri.y);
+    inputs[2] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri.z);
 
     uint mat = GetShaderVariant(inputs);
     uint baseSC = GetBaseSubChunk(inputs);

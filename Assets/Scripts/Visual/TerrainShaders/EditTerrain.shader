@@ -28,6 +28,9 @@ Shader "Unlit/EditTerrain"
             #pragma multi_compile _ ATMOSPHERE_DEFERRED
 
             #include "Assets/Resources/Compute/Utility/LambertShade.hlsl"
+            #include "Assets/Resources/Compute/Bindings/Utility/MeshVertices.hlsl"
+
+            StructuredBuffer<uint2> _AddressDict;
 
             struct matTerrain{
                 int textureIndex;
@@ -50,42 +53,29 @@ Shader "Unlit/EditTerrain"
 
             float4x4 _LocalToWorld;
 
-            struct DrawVertex{
-                float3 positionOS;
-                float3 normalOS;
-                int2 material;
-            };
-
-            struct vInfo{
-                uint axis[3];
-            };
-
             half4 _AddColor;
             half4 _RemoveColor;
             float _Opacity;
 
             inline uint Flags(uint meta) { return (meta >> 24) & 0xFF;}
             inline uint TMaterial(uint meta) { return meta & 0x00FFFFFF;}
-            StructuredBuffer<DrawVertex> Vertices;
-            StructuredBuffer<vInfo> Triangles;
-            StructuredBuffer<uint2> _AddressDict;
             uint triAddress;
             uint vertAddress;
 
-            uint GetFlags(vInfo tri){
+            uint GetFlags(uint3 tri){
                 uint flag = 0;
-                flag |= Flags(Vertices[tri.axis[0] + _AddressDict[vertAddress].y].material.x);
-                flag |= Flags(Vertices[tri.axis[1] + _AddressDict[vertAddress].y].material.x);
-                flag |= Flags(Vertices[tri.axis[2] + _AddressDict[vertAddress].y].material.x);
+                flag |= Flags(LoadVertex(tri[0] + _AddressDict[vertAddress].y).material.x);
+                flag |= Flags(LoadVertex(tri[1] + _AddressDict[vertAddress].y).material.x);
+                flag |= Flags(LoadVertex(tri[2] + _AddressDict[vertAddress].y).material.x);
                 return flag;
             }
 
             v2f vert (uint vertexID: SV_VertexID){
                 v2f o = (v2f)0;
 
-                vInfo tri = Triangles[_AddressDict[triAddress].y + (vertexID/3)];
-                uint vertInd = tri.axis[vertexID%3];
-                DrawVertex input = Vertices[vertInd + _AddressDict[vertAddress].y];
+                uint3 tri = LoadTriangle(_AddressDict[triAddress].y + (vertexID/3));
+                uint vertInd = tri[vertexID%3];
+                DrawVertex input = LoadVertex(vertInd + _AddressDict[vertAddress].y);
 
                 o.positionWS = mul(_LocalToWorld, float4(input.positionOS, 1)).xyz;
                 o.normalWS = normalize(mul(_LocalToWorld, float4(input.normalOS, 0)).xyz);
@@ -93,7 +83,6 @@ Shader "Unlit/EditTerrain"
                 o.material = ((GetFlags(tri) & 0xFF) << 24) | TMaterial(input.material.x);
                 return o;
             }
-
 
             float3 triplanar(float3 worldPos, float scale, float3 blendAxes, int texInd){
                 float3 scaledWorldPos = worldPos / scale;
@@ -104,7 +93,6 @@ Shader "Unlit/EditTerrain"
 
                 return xProjection + yProjection + zProjection;
             }
-
 
             float4 frag (v2f IN) : SV_Target
             {

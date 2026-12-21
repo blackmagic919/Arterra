@@ -1,9 +1,11 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel CSMain
 #pragma disable_fastmath
+
 #include "Assets/Resources/Compute/TerrainGeneration/SurfaceChunk/SurfBiomeSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/TerrainDensity.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
 
 uint continentalSampler;
 uint majorWarpSampler;
@@ -21,10 +23,6 @@ float waterHeight;
 
 int _BSeafloorStart;
 int _BSurfaceStart;
-
-#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
-
-RWStructuredBuffer<surfData> surfMap;
 
 const static int numThreads = 8;
 
@@ -80,5 +78,5 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     data.atmosphereGradientZ = atmosphereGradient.y;
 
     uint index = indexFromCoord2D(id.x, id.y);
-    surfMap[index] = data;
+    StoreSurface(index, data);
 }

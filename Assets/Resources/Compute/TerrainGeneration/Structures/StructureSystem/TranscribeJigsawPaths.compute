@@ -5,23 +5,7 @@
 #pragma kernel StageJigsawCells
 #pragma kernel TranscribeFailedPlacements
 #pragma kernel TranscribeFinalPlacements
-#pragma kernel RestoreCachedSocketsTyped DTYPE_BINDINGS
-#pragma kernel ReplayCachedPlacementsTyped DTYPE_BINDINGS
-#pragma kernel PrepareJigsawSlotsTyped DTYPE_BINDINGS
-#pragma kernel StageWalkedPathsTyped DTYPE_BINDINGS
-#pragma kernel StageJigsawCellsTyped DTYPE_BINDINGS
-#pragma kernel TranscribeFailedPlacementsTyped DTYPE_BINDINGS
-#pragma kernel TranscribeFinalPlacementsTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define RestoreCachedSockets RestoreCachedSocketsTyped
-#define ReplayCachedPlacements ReplayCachedPlacementsTyped
-#define PrepareJigsawSlots PrepareJigsawSlotsTyped
-#define StageWalkedPaths StageWalkedPathsTyped
-#define StageJigsawCells StageJigsawCellsTyped
-#define TranscribeFailedPlacements TranscribeFailedPlacementsTyped
-#define TranscribeFinalPlacements TranscribeFinalPlacementsTyped
-#endif
 
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/StructurePathHelpers.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawWalkBins.hlsl"

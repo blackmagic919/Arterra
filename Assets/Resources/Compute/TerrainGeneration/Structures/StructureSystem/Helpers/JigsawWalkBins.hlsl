@@ -2,7 +2,7 @@
 #define JIGSAW_WALK_BINS
 
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawBounds.hlsl"
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 
 uint bSTART_walkBinHeads;
 uint bSTART_walkBinNodes;

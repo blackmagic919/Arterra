@@ -1,11 +1,14 @@
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-#include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
-#include "Assets/Resources/Compute/LightBaker/LightLookup.hlsl"
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel CleanChunk
 #pragma kernel CopyHash
+
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
+#include "Assets/Resources/Compute/LightBaker/LightLookup.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+
 const static int numThreads = 8;
-StructuredBuffer<uint2> _DirectAddress;
 RWStructuredBuffer<uint2> DirtyShadowSubChunks;
 uint nChunkAddress;
 uint SkipInc;
@@ -28,13 +31,13 @@ void CleanChunk (uint3 id : SV_DispatchThreadID)
     int3 sCCoord = (GCoord - MCoord) / mapSize;
 
     CInfo wHandle; 
-    wHandle.address = _DirectAddress[nChunkAddress].y; 
+    wHandle.address = _AddressDict[nChunkAddress].y;
     wHandle.offset = SkipInc; 
     wHandle.CCoord = CCoord;
 
     uint rLight = 0;
     uint CIndex = HashCoord(sCCoord);
-    CInfo rHandle = _AddressDict[CIndex];
+    CInfo rHandle = LoadChunkAddress(CIndex);
     if(Overlaps(wHandle, rHandle)){
         MCoord /= (rHandle.offset & 0xFF);
         MCoord += int3((rHandle.offset >> 24) & 0xFF, (rHandle.offset >> 16) & 0xFF, (rHandle.offset >> 8) & 0xFF);
@@ -84,7 +87,7 @@ void CopyHash (uint3 id : SV_DispatchThreadID)
 
     uint bitMap = 0;
     uint CIndex = HashCoord(CCoord);
-    CInfo cHandle = _AddressDict[CIndex];
+    CInfo cHandle = LoadChunkAddress(CIndex);
     if(IsHashOrigin(cHandle, CIndex)){
         uint rAddress = cHandle.address + chunkLHOffset + id.x;
         bitMap = _MemoryBuffer[rAddress];
@@ -114,7 +117,7 @@ void CopyHash (uint3 id : SV_DispatchThreadID)
         bitMap |= (0x1 << (i*8 + 6));
     } 
 
-    uint wAddress = _DirectAddress[nChunkAddress].y + chunkLHOffset + id.x;
+    uint wAddress = _AddressDict[nChunkAddress].y + chunkLHOffset + id.x;
     //shadow subchunks are always dirty
     _MemoryBuffer[wAddress] = bitMap | 0x80808080;  
 }

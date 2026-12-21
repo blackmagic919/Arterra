@@ -1,7 +1,9 @@
 #pragma kernel CSMain
 
-StructuredBuffer<uint> CheckAddresses;
+
 StructuredBuffer<uint2> _AddressDict;
+
+StructuredBuffer<uint> CheckAddresses;
 RWStructuredBuffer<uint> _MemoryBuffer;
 uint addressIndex;
 uint numAddress;

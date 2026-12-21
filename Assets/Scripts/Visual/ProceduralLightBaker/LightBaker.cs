@@ -73,7 +73,7 @@ namespace Arterra.Engine.Rendering
             DirtyObjectSubChunks = new ComputeBuffer(SubChunkCount + 1, sizeof(uint) * 2, ComputeBufferType.Structured);
             DirtyQueueOffsets = new BakeQueueOffsets(0, SubChunkCount);
             TickUpdateOffsets = new UpdateQueueOffsets(0, Settings.MaxShadowSubChunkUpdatesPerTick, Settings.MaxObjectSubChunkUpdatesPerTick);
-            SubChunkUpdateBuffer = new ComputeBuffer(TickUpdateOffsets.bufferEnd, sizeof(uint) * 2, ComputeBufferType.Structured);
+            SubChunkUpdateBuffer = new ComputeBuffer(TickUpdateOffsets.bufferEnd * 2, sizeof(uint), ComputeBufferType.Structured);
             gpuContext.SetBufferData(DirtyShadowSubChunks, new uint2[] { 0 }, 0, DirtyQueueOffsets.QueueCount, 1);
             gpuContext.SetBufferData(DirtyObjectSubChunks, new uint2[] { 0 }, 0, DirtyQueueOffsets.QueueCount, 1);
 
@@ -85,7 +85,7 @@ namespace Arterra.Engine.Rendering
 
             int kernel = LightSetupPrimer.FindKernel("PrimeSubchunks");
             gpuContext.SetBuffer(LightSetupPrimer, kernel, "_MemoryBuffer", GPUMapManager.Storage);
-            gpuContext.SetBuffer(LightSetupPrimer, kernel, "_AddressDict", GPUMapManager.Address);
+            gpuContext.SetBuffer(LightSetupPrimer, kernel, "_ChunkAddressDict", GPUMapManager.Address);
             gpuContext.SetBuffer(LightSetupPrimer, kernel, "DirtyShadowSubChunks", DirtyShadowSubChunks);
             gpuContext.SetBuffer(LightSetupPrimer, kernel, "DirtyObjectSubChunks", DirtyObjectSubChunks);
             gpuContext.SetBuffer(LightSetupPrimer, kernel, "CurUpdateSubChunks", SubChunkUpdateBuffer);
@@ -103,7 +103,7 @@ namespace Arterra.Engine.Rendering
 
             kernel = ObjectLightShader.FindKernel("BakeLights");
             gpuContext.SetBuffer(ObjectLightShader, kernel, "_MemoryBuffer", GPUMapManager.Storage);
-            gpuContext.SetBuffer(ObjectLightShader, kernel, "_AddressDict", GPUMapManager.Address);
+            gpuContext.SetBuffer(ObjectLightShader, kernel, "_ChunkAddressDict", GPUMapManager.Address);
             gpuContext.SetBuffer(ObjectLightShader, kernel, "DirtySubChunks", DirtyObjectSubChunks);
             gpuContext.SetBuffer(ObjectLightShader, kernel, "CurUpdateSubChunks", SubChunkUpdateBuffer);
             gpuContext.SetInts(ObjectLightShader, "bCOUNT", new int[] { DirtyQueueOffsets.QueueCount, TickUpdateOffsets.ShadowCount, TickUpdateOffsets.ObjectCount });
@@ -119,7 +119,7 @@ namespace Arterra.Engine.Rendering
 
             kernel = ShadowShader.FindKernel("BakeLights");
             gpuContext.SetBuffer(ShadowShader, kernel, "_MemoryBuffer", GPUMapManager.Storage);
-            gpuContext.SetBuffer(ShadowShader, kernel, "_AddressDict", GPUMapManager.Address);
+            gpuContext.SetBuffer(ShadowShader, kernel, "_ChunkAddressDict", GPUMapManager.Address);
             gpuContext.SetBuffer(ShadowShader, kernel, "DirtySubChunks", DirtyShadowSubChunks);
             gpuContext.SetBuffer(ShadowShader, kernel, "CurUpdateSubChunks", SubChunkUpdateBuffer);
             gpuContext.SetInts(ShadowShader, "bCOUNT", new int[] { DirtyQueueOffsets.QueueCount, TickUpdateOffsets.ShadowCount, TickUpdateOffsets.ObjectCount });
@@ -135,14 +135,14 @@ namespace Arterra.Engine.Rendering
 
             kernel = ChunkLightPrimer.FindKernel("CopyHash");
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_MemoryBuffer", GPUMapManager.Storage);
-            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_AddressDict", GPUMapManager.Address);
-            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_DirectAddress", GPUMapManager.DirectAddress);
+            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_ChunkAddressDict", GPUMapManager.Address);
+            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_AddressDict", GPUMapManager.DirectAddress);
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "DirtySubChunks", DirtyObjectSubChunks); //Object Light is DirtySubChunks
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "DirtyShadowSubChunks", DirtyShadowSubChunks);
             kernel = ChunkLightPrimer.FindKernel("CleanChunk");
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_MemoryBuffer", GPUMapManager.Storage);
-            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_AddressDict", GPUMapManager.Address);
-            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_DirectAddress", GPUMapManager.DirectAddress);
+            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_ChunkAddressDict", GPUMapManager.Address);
+            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_AddressDict", GPUMapManager.DirectAddress);
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "DirtySubChunks", DirtyObjectSubChunks);
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "DirtyShadowSubChunks", DirtyShadowSubChunks);
 

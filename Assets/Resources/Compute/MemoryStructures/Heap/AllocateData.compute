@@ -1,7 +1,11 @@
-#include "Assets/Resources/Compute/MemoryStructures/Heap/HeapOperations.hlsl"
 #pragma kernel CSMain
 #pragma multi_compile _ DIRECT_ALLOCATE
 #pragma multi_compile _ TRACKING
+
+#include "Assets/Resources/Compute/MemoryStructures/Heap/HeapOperations.hlsl"
+#ifdef TRACKING
+#include "Assets/Resources/Compute/Bindings/MemoryStructures/Heap/Allocations.hlsl"
+#endif
 
 RWStructuredBuffer<uint2> _AddressDict;
 uint addressIndex;
@@ -18,10 +22,8 @@ uint countOffset;
 #endif
 
 #ifdef TRACKING
-RWStructuredBuffer<uint2> Allocations;
 uint operationIndex;
 #endif
-
 
 //Time Complexity: O(log n)
 [numthreads(1,1,1)]
@@ -42,19 +44,17 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     if(count == 0 || totalSize >= _Heap[1].y){
         _AddressDict[addressIndex] = uint2(0, 0); //INDICATE NOT ALLOCATED
 #ifdef TRACKING
-        Allocations[operationIndex] = uint2(count, 0); // Distinguish an empty request from allocation failure.
+        StoreAllocation(operationIndex, uint2(count, 0)); // Distinguish an empty request from allocation failure.
 #endif
         return; 
     }
 //
 #ifdef TRACKING
-    Allocations[operationIndex].x = count;
-    Allocations[operationIndex].y = stride;
+    StoreAllocation(operationIndex, uint2(count, stride));
 #endif
     uint rNode = FindSmallestBlock(totalSize, 0);
     uint2 root = _Heap[rNode]; uint rAddress = root.x; uint rBlockSize = root.y;
     uint padding = (stride - (rAddress % stride)) % stride; //we mod again so there is no padding if rAddress is a multiple of stride
-
 
     _AddressDict[addressIndex] = uint2(rAddress, (rAddress + padding)/stride);
 

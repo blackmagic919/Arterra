@@ -3,19 +3,7 @@
 #pragma kernel TestFirstTerrain
 #pragma kernel TestRemainingTerrain
 #pragma kernel ResolveSteps
-#pragma kernel BinWalkAnchorsTyped DTYPE_BINDINGS
-#pragma kernel ProposeStepsTyped DTYPE_BINDINGS
-#pragma kernel TestFirstTerrainTyped DTYPE_BINDINGS
-#pragma kernel TestRemainingTerrainTyped DTYPE_BINDINGS
-#pragma kernel ResolveStepsTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define BinWalkAnchors BinWalkAnchorsTyped
-#define ProposeSteps ProposeStepsTyped
-#define TestFirstTerrain TestFirstTerrainTyped
-#define TestRemainingTerrain TestRemainingTerrainTyped
-#define ResolveSteps ResolveStepsTyped
-#endif
 
 #pragma disable_fastmath
 

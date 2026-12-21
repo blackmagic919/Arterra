@@ -1,12 +1,15 @@
+#pragma kernel Simplify
+
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
-#pragma kernel Simplify
+#include "Assets/Resources/Compute/Bindings/Utility/ChunkAddress.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
 
 const static int numThreads = 8;
 RWStructuredBuffer<uint> _MemoryBuffer;
-StructuredBuffer<uint2> _ChunkAddressDict;
-StructuredBuffer<CInfo> _AddressDict;
 uint addressIndex;
+uint meshSkipInc;
 int3 CCoord;
 
 [numthreads(numThreads,numThreads,numThreads)]
@@ -16,11 +19,11 @@ void Simplify (uint3 id : SV_DispatchThreadID)
         return;
     //
     uint wHash = HashCoord(CCoord);
-    uint2 wHandle = _ChunkAddressDict[wHash];//x = address, y = meshSkipInc(>= rSkipInc)
-    CInfo rHandle = _AddressDict[addressIndex];
-    uint sFac = wHandle.y / (rHandle.offset & 0xFF); //guaranteed to be an int
+    CInfo source = LoadChunkAddress(wHash);
+    uint2 destination = _AddressDict[addressIndex];
+    uint sFac = meshSkipInc / (source.offset & 0xFFu);
 
-    uint rIndex = indexFromCoordManual(id * sFac, numPointsPerAxis * sFac) + rHandle.address;
-    uint wIndex = indexFromCoord(id) + wHandle.x;
+    uint rIndex = indexFromCoordManual(id * sFac, numPointsPerAxis * sFac) + source.address;
+    uint wIndex = indexFromCoord(id) + destination.y;
     _MemoryBuffer[wIndex] = _MemoryBuffer[rIndex];
 }

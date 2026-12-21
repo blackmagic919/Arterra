@@ -1,18 +1,13 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel CSMain
-#pragma kernel CSMainTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define CSMain CSMainTyped
-#endif
+#include "Assets/Resources/Compute/Bindings/CGeometry/Deconstructor/ModelIndexLinker.hlsl"
 
 const static uint numThreads = 128;
 
-#include "Assets/Resources/Compute/Bindings/Dynamic/CGeometry/Deconstructor/ModelIndexLinker.hlsl"
 uint bCOUNT_Tri;
 uint bSTART_Tri;
 uint bSTART_Dict;
-
 
 [numthreads(numThreads,1,1)]
 void CSMain (uint3 id : SV_DispatchThreadID)

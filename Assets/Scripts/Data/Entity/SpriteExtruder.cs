@@ -35,15 +35,8 @@ public static class SpriteExtruder{
 
         offsets = new ExtruderOffsets(maxSampleSize, 0, VERTEX_STRIDE_WORD, TRI_STRIDE_WORD);
 
-        marchKernel = ComputeBindings.FindKernel(ImageExtruder, "March");
-        if (ComputeBindings.SupportsDynamicTypedBindings) {
-            gpuContext.SetBuffer(ImageExtruder, marchKernel, "counter", gpuContext.Work.Scratch);
-            gpuContext.SetBuffer(ImageExtruder, marchKernel, "triangles", gpuContext.Work.Scratch);
-            gpuContext.SetBuffer(ImageExtruder, marchKernel, "vertexes", gpuContext.Work.Scratch);
-            gpuContext.SetBuffer(ImageExtruder, marchKernel, "triangleDict", gpuContext.Work.Scratch);
-        } else {
-            gpuContext.SetBuffer(ImageExtruder, marchKernel, "SpriteScratch", gpuContext.Work.Scratch);
-        }
+        marchKernel = ImageExtruder.FindKernel("March");
+        gpuContext.SetBuffer(ImageExtruder, marchKernel, "SpriteScratch", gpuContext.Work.Scratch);
         gpuContext.SetInts(ImageExtruder, "counterInd", new int[2]{offsets.vertexCounter, offsets.triangleCounter});
         gpuContext.SetInt(ImageExtruder, "bSTART_dict", offsets.dictStart);
         gpuContext.SetInt(ImageExtruder, "bSTART_verts", offsets.vertexStart);

@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## Fixed
+- Baked lighting not working on windows
+- Dynamic Bindings not working for upcasting
+- Hooked entity item using wrong material
+
 ## [0.3.0] - 2026-12-21
 
 ## Added

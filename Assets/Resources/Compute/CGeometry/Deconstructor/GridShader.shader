@@ -25,11 +25,7 @@ Shader "Unlit/GridShader"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-
-
-            struct DrawVertex{
-                int3 positionOS;
-            };
+            #include "Assets/Resources/Compute/Bindings/CGeometry/Deconstructor/GridShader.hlsl"
 
             struct v2f
             {
@@ -37,7 +33,6 @@ Shader "Unlit/GridShader"
                 float3 positionOS : TEXCOORD0;
             };
 
-            StructuredBuffer<DrawVertex> VertexBuffer;
             StructuredBuffer<uint> IndexBuffer;
             uint bSTART_index;
             uint bSTART_vertex;
@@ -66,7 +61,7 @@ Shader "Unlit/GridShader"
             {
                 v2f o = (v2f)0;
 
-                DrawVertex input = VertexBuffer[bSTART_vertex + IndexBuffer[bSTART_index + vertexID]];
+                DrawVertex input = LoadGridVertex(bSTART_vertex + IndexBuffer[bSTART_index + vertexID]);
                 float3 positionOS = float3(input.positionOS);
                 float3 positionWS = mul(_LocalToWorld, float4(positionOS, 1.0)).xyz;
 

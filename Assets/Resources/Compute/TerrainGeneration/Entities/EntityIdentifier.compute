@@ -4,31 +4,19 @@
 #pragma kernel LoadCount
 #pragma kernel Prune
 #pragma kernel AddNeighbor
-#pragma kernel IdentifyTyped DTYPE_BINDINGS
-#pragma kernel PrepareAllocationTyped DTYPE_BINDINGS
-#pragma kernel InitializeCandidatesTyped DTYPE_BINDINGS
-#pragma kernel LoadCountTyped DTYPE_BINDINGS
-#pragma kernel PruneTyped DTYPE_BINDINGS
-#pragma kernel AddNeighborTyped DTYPE_BINDINGS
 #pragma kernel PruneSharedHeap SHARED_HEAP_BINDING
 #pragma kernel AddNeighborSharedHeap SHARED_HEAP_BINDING
 
-#if defined(DTYPE_BINDINGS)
-#define Identify IdentifyTyped
-#define PrepareAllocation PrepareAllocationTyped
-#define InitializeCandidates InitializeCandidatesTyped
-#define LoadCount LoadCountTyped
-#define Prune PruneTyped
-#define AddNeighbor AddNeighborTyped
-#elif defined(SHARED_HEAP_BINDING)
+#include "Assets/Resources/Compute/Utility/Random.hlsl"
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Entities/EntityIdentifier.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+
+#if defined(SHARED_HEAP_BINDING)
 #define Prune PruneSharedHeap
 #define AddNeighbor AddNeighborSharedHeap
 #endif
-
-
-#include "Assets/Resources/Compute/Utility/Random.hlsl"
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-
 
 const static int numThreads = 8;
 const static int numThreadsFlat = 256;
@@ -48,12 +36,6 @@ struct entityCheck{
     uint flags;
 };
 
-struct entityInfo {
-    int3 position;
-    uint config;
-    uint entityIndex;
-};
-
 struct PrefixCounters{
     uint GroundEnd;
     uint SurfaceEnd;
@@ -69,12 +51,6 @@ StructuredBuffer<PrefixCounters> _BiomePrefCount;
 StructuredBuffer<enititySetting> _BiomeEntities;
 uint GPConfig;
 
-struct deferredEntity {
-    entityInfo entity;
-    uint pending;
-    uint anyState;
-};
-StructuredBuffer<uint2> CandidateAddresses;
 uint CandidateAddress;
 uint NeighborMapStart;
 uint NeighborIndex;
@@ -87,13 +63,9 @@ uint bCOUNTER_prune;
 uint bCOUNTER_allocation;
 int3 CCoord;
 
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Entities/EntityIdentifier.hlsl"
-
-
 uint bSTART_biome;
 uint bSTART_entities;
 uint bSTART_prune;
-
 
 [numthreads(numThreads,numThreads,numThreads)]
 void Identify (uint3 id : SV_DispatchThreadID)
@@ -125,7 +97,6 @@ void Identify (uint3 id : SV_DispatchThreadID)
     }   
 }
 
-
 // Entry zero stores the candidate count. Subsequent entries retain candidate state across passes.
 [numthreads(1,1,1)]
 void PrepareAllocation(uint3 id : SV_DispatchThreadID) {
@@ -134,7 +105,7 @@ void PrepareAllocation(uint3 id : SV_DispatchThreadID) {
 
 [numthreads(numThreadsFlat,1,1)]
 void InitializeCandidates(uint3 id : SV_DispatchThreadID) {
-    uint address = CandidateAddresses[CandidateAddress].y;
+    uint address = _AddressDict[CandidateAddress].y;
     uint count = LoadCounter(bCOUNTER_entities);
     if (id.x == 0) {
         deferredEntity header = (deferredEntity)0;
@@ -161,7 +132,7 @@ void InitializeCandidates(uint3 id : SV_DispatchThreadID) {
 
 [numthreads(1,1,1)]
 void LoadCount(uint3 id : SV_DispatchThreadID) {
-    StoreCounter(bCOUNTER_entities, LoadCandidate(CandidateAddresses[CandidateAddress].y).entity.position.x);
+    StoreCounter(bCOUNTER_entities, LoadCandidate(_AddressDict[CandidateAddress].y).entity.position.x);
     StoreCounter(bCOUNTER_prune, 0);
 }
 
@@ -174,7 +145,7 @@ bool InBounds(uint data, uint bounds) {
 
 void CheckRegion(uint index) {
     if (index >= LoadCounter(bCOUNTER_entities)) return;
-    uint address = CandidateAddresses[CandidateAddress].y + index + 1;
+    uint address = _AddressDict[CandidateAddress].y + index + 1;
     deferredEntity candidate = LoadCandidate(address);
     uint bit = 1u << NeighborIndex;
     if ((candidate.pending & bit) == 0) return; // Rejected, consumed, or already checked.

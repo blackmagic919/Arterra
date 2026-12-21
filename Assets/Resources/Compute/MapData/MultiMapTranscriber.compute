@@ -1,7 +1,10 @@
-#include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #pragma kernel Transcribe
 #pragma warning( disable: 3556) //stop warning about uint better than int
+
+#include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/Bindings/Utility/ChunkAddress.hlsl"
+
 const static int numThreads = 8;
 
 /*
@@ -16,7 +19,6 @@ then only the registered part can be replaced.
 
 //Contains a block with the default data
 RWStructuredBuffer<uint> _MemoryBuffer;
-StructuredBuffer<CInfo> _AddressDict;
 //Contains a mix of dirty and default data
 StructuredBuffer<uint> chunkData;
 uint bSTART_map;
@@ -39,7 +41,7 @@ void Transcribe (uint3 id : SV_DispatchThreadID)
     int3 MCoord = (GCoord % mapChunkSize + mapChunkSize) % mapChunkSize;
     int3 CCoord = (GCoord - MCoord) / mapChunkSize + oCCoord;
 
-    CInfo cHandle = _AddressDict[HashCoord(CCoord)];
+    CInfo cHandle = LoadChunkAddress(HashCoord(CCoord));
     if(!Contains(cHandle, CCoord)) return;
     //should be the same as skipInc if used correctly
     MCoord /= (cHandle.offset & 0xFF); 

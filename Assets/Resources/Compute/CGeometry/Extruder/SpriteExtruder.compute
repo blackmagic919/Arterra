@@ -1,17 +1,12 @@
+#pragma kernel March
+
 #include "Assets/Resources/Compute/TerrainGeneration/Entities/MarchSTables.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-#pragma kernel March
-#pragma kernel MarchTyped DTYPE_BINDINGS
+#include "Assets/Resources/Compute/Bindings/CGeometry/Extruder/SpriteExtruder.hlsl"
+
 const static int numThreads = 16;
 static const float3 Epsilon = float3(1E-6, 1E-6, 1E-6);
 
-struct vertex{
-    float3 position;
-    uint material;
-    uint uv; // 2 byte -> uv
-};
-
-struct tri{ uint vertex[3]; };
 struct MarchSquare{ float corners[4]; };
 
 Texture2DArray<float4> _Textures;
@@ -28,12 +23,6 @@ float AlphaClip;
 float ExtrudeHeight;
 
 uint2 counterInd; //x -> vertex; y -> triangle
-
-#if defined(DTYPE_BINDINGS)
-#define March MarchTyped
-#endif
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/CGeometry/Extruder/SpriteExtruder.hlsl"
 
 uint bSTART_dict;
 uint bSTART_verts;

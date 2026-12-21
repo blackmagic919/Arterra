@@ -34,6 +34,8 @@ Shader "Unlit/ModelTerrain"
             #pragma multi_compile _ INDIRECT  //Try to use shader_feature--doesn't work with material instances, but less variants
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #define COMPACT_MODEL_VERTICES
+            #include "Assets/Resources/Compute/Bindings/Utility/MeshVertices.hlsl"
 
             struct matTerrain{
                 int textureIndex;
@@ -55,35 +57,23 @@ Shader "Unlit/ModelTerrain"
                 nointerpolation int material: TEXCOORD2; //Materials are definate and can't be interpolated
             };
 
-
             float4x4 _LocalToWorld;
 
-            struct DrawVertex{
-                float3 positionOS;
-                int2 material;
-            };
-
-            struct vInfo{
-                uint axis[3];
-            };
-
-            StructuredBuffer<DrawVertex> Vertices;
-            StructuredBuffer<vInfo> Triangles;
             uint triAddress;
             uint vertAddress;
 
             float3 CalculateNormalOS(int triIndex){
-                float3 vertA = Vertices[vertAddress + Triangles[triIndex].axis[0]].positionOS;
-                float3 vertB = Vertices[vertAddress + Triangles[triIndex].axis[1]].positionOS;
-                float3 vertC = Vertices[vertAddress + Triangles[triIndex].axis[2]].positionOS;
+                float3 vertA = LoadVertex(vertAddress + LoadTriangle(triIndex)[0]).positionOS;
+                float3 vertB = LoadVertex(vertAddress + LoadTriangle(triIndex)[1]).positionOS;
+                float3 vertC = LoadVertex(vertAddress + LoadTriangle(triIndex)[2]).positionOS;
                 return cross(vertB - vertA, vertC - vertB);
             }
 
             v2f vert (uint vertexID: SV_VertexID){
                 v2f o = (v2f)0;
 
-                uint vertInd = Triangles[triAddress + (vertexID/3)].axis[vertexID%3];
-                DrawVertex input = Vertices[vertAddress + vertInd];
+                uint vertInd = LoadTriangle(triAddress + (vertexID/3))[vertexID%3];
+                DrawVertex input = LoadVertex(vertAddress + vertInd);
 
                 o.positionWS = mul(_LocalToWorld, float4(input.positionOS, 1)).xyz;
                 o.positionCS = TransformWorldToHClip(o.positionWS);
@@ -102,7 +92,6 @@ Shader "Unlit/ModelTerrain"
 
                 return xProjection + yProjection + zProjection;
             }
-
 
             float4 frag (v2f IN) : SV_Target
             {

@@ -32,9 +32,9 @@ namespace Arterra.Configuration.Quality {
             this.settings = settings;
             journalCapacity = settings.MaxAllocationsPerSnapshot > 0
                 ? settings.MaxAllocationsPerSnapshot : 1024;
-            allocationSizes = new ComputeBuffer(journalCapacity, sizeof(uint) * 2,
+            allocationSizes = new ComputeBuffer(journalCapacity * 2, sizeof(uint),
                 ComputeBufferType.Structured, ComputeBufferMode.Immutable);
-            GraphicsContext.SetBufferData(allocationSizes, new uint2[journalCapacity]);
+            GraphicsContext.SetBufferData(allocationSizes, new uint[journalCapacity * 2]);
             allocationShiftBuffer = new ComputeBuffer(journalCapacity, sizeof(uint) * 2,
                 ComputeBufferType.Structured, ComputeBufferMode.Immutable);
             addressBuffers = new Allocation[settings.AddressSize + 1];

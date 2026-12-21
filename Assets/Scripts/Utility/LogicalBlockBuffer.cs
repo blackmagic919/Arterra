@@ -7,8 +7,9 @@ namespace Arterra.Utils {
         private uint2[] addressLL;
         public GraphicsBuffer Get() => _buffer;
         public void Destroy() => _buffer?.Release();
-        public LogicalBlockBuffer(GraphicsBuffer.Target tg, int count, int stride) {
-            this._buffer = new GraphicsBuffer(tg, count, stride);
+        public LogicalBlockBuffer(GraphicsBuffer.Target tg, int count, int stride, int elementsPerBlock = 1) {
+            // Keep allocation handles in logical blocks even when the GPU indexes individual words.
+            this._buffer = new GraphicsBuffer(tg, checked(count * elementsPerBlock), stride);
             addressLL = new uint2[count + 1];
             addressLL[0].x = 1;
         }

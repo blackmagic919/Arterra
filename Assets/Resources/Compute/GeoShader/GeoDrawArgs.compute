@@ -2,6 +2,8 @@
 #pragma kernel FromPrefix
 #pragma kernel FromSubChunks
 
+#include "Assets/Resources/Compute/Bindings/GeoShader/GeoDrawArgs.hlsl"
+
 StructuredBuffer<uint> prefixSizes;
 uint bCOUNT_oGeo;
 
@@ -27,14 +29,13 @@ void FromPrefix (uint3 id : SV_DispatchThreadID)
     _IndirectArgsBuffer[argOffset].startInstanceIndex = 0;
 }
 
-StructuredBuffer<int3> SubChunkCounts;
 uint subChunkCountStart;
 uint SubChunkInd;
 
 [numthreads(1,1,1)] 
 void FromSubChunks (uint3 id : SV_DispatchThreadID)
 {
-    int numTriangles = SubChunkCounts[subChunkCountStart + SubChunkInd].z;
+    int numTriangles = LoadSubChunkCount(subChunkCountStart + SubChunkInd).z;
     _IndirectArgsBuffer[argOffset].numInstances = numTriangles == 0 ? 0 : 1;
     _IndirectArgsBuffer[argOffset].numVerticesPerInstance = numTriangles * 3;
     _IndirectArgsBuffer[argOffset].startVertexIndex = 0; //vertex multiply by 3

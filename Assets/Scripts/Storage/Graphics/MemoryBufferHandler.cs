@@ -213,7 +213,7 @@ namespace Arterra.Configuration.Quality {
         public virtual void ReleaseMemoryDirect(ComputeBuffer address, int countOffset = 0) {
             if (!initialized) return;
             //Allocate Memory
-            GraphicsContext.SetBuffer(d_DeallocateShader, 0, ShaderIDProps.AddressDict, address);
+            GraphicsContext.SetBuffer(d_DeallocateShader, 0, "_DirectAddress", address);
             GraphicsContext.SetInt(d_DeallocateShader, ShaderIDProps.CountOffset, countOffset);
 
             GraphicsContext.Dispatch(d_DeallocateShader, 0, 1, 1, 1);

@@ -1,13 +1,13 @@
 #pragma kernel CSMain
+
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/BaseGeneration/TranscribeSurfaceMap.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+
 const static uint numthread = 128;
 
-#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
-
-StructuredBuffer<surfData> SurfaceMap;
 uint numSurfacePoints;
 
-RWStructuredBuffer<surfData> _MemoryBuffer;
-StructuredBuffer<uint2> _AddressDict;
 uint addressIndex;
 
 [numthreads(numthread,1,1)]
@@ -17,5 +17,5 @@ void CSMain (uint3 id : SV_DispatchThreadID)
         return;
     
     uint pointAddress = _AddressDict[addressIndex].y + id.x;
-    _MemoryBuffer[pointAddress] =  SurfaceMap[id.x];
+    CopySurface(id.x, pointAddress);
 }

@@ -1,21 +1,8 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel GetPrefixSize
 #pragma kernel CountSubChunkSizes
-#pragma kernel GetPrefixSizeTyped DTYPE_BINDINGS
-#pragma kernel CountSubChunkSizesTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define GetPrefixSize GetPrefixSizeTyped
-#define CountSubChunkSizes CountSubChunkSizesTyped
-#endif
-
-
-struct DrawTriangle{
-    uint3 vertices[3];
-    uint BaseSCInd;
-};
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/GeometryMemorySize.hlsl"
+#include "Assets/Resources/Compute/Bindings/GeoShader/GeometryMemorySize.hlsl"
 
 uint bCOUNT_oGeo;
 uint bCOUNT_write;

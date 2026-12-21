@@ -4,10 +4,9 @@
 #include "Assets/Resources/Compute/Utility/LambertShade.hlsl"
 #include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/GlobalSamplers.hlsl"
+#include "Assets/Resources/Compute/Bindings/GeoShader/PackedGeometry.hlsl"
 
-struct DrawTriangle{
-    uint3 vertex[3];
-};
+StructuredBuffer<uint2> _AddressDict;
 
 struct VertexOutput {
     float4 positionCS   : SV_POSITION;
@@ -26,8 +25,6 @@ struct Settings{
 };
 
 StructuredBuffer<Settings> VariantSettings;
-StructuredBuffer<DrawTriangle> _StorageMemory;
-StructuredBuffer<uint2> _AddressDict;
 float4x4 _LocalToWorld;
 uint addressIndex;
 
@@ -46,7 +43,7 @@ VertexOutput Vertex(uint vertexID: SV_VertexID){
 
     uint triAddress = vertexID / 3 + _AddressDict[addressIndex].y;
     uint vertexIndex = vertexID % 3;
-    uint3 input = _StorageMemory[triAddress].vertex[vertexIndex];
+    uint3 input = LoadPackedVertex(triAddress, vertexIndex);
     VertexInfo v = UnpackVertex(input);
     
     float2 uv;
@@ -85,7 +82,6 @@ float2 mapCoordinates(float3 worldPos)
 
     return worldUV;
 }
-
 
 half3 Fragment(VertexOutput IN) : SV_TARGET{
     Settings cxt = VariantSettings[IN.variant];

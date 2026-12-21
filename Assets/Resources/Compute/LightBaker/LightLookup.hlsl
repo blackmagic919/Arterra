@@ -1,6 +1,7 @@
 #ifndef LBLOOKUP
 #define LBLOOKUP
 
+#include "Assets/Resources/Compute/Bindings/Utility/ChunkAddress.hlsl"
 
 const static int3 dp[6] = {
     {1,0,0}, {-1,0,0}, 
@@ -25,7 +26,6 @@ struct AtmosphericData{
 
 StructuredBuffer<AtmosphericData> _MatAtmosphericData; 
 RWStructuredBuffer<uint> _MemoryBuffer;
-StructuredBuffer<CInfo> _AddressDict;
 
 RWStructuredBuffer<uint2> DirtySubChunks;
 uint3 bCOUNT; //x -> Dirty, y -> CurrentShadow, z -> CurrentObject
@@ -86,7 +86,7 @@ uint SampleLumin(int3 SamplePointMS, CInfo cHandle){
         int3 SampleGS = SamplePointMS * (cHandle.offset & 0xFF) + cHandle.CCoord * mapChunkSize;
         SamplePointMS = ((SampleGS % mapChunkSize) + mapChunkSize) % mapChunkSize;
         int3 CCoord = (SampleGS - SamplePointMS) / mapChunkSize;
-        cHandle = _AddressDict[HashCoord(CCoord)];
+        cHandle = LoadChunkAddress(HashCoord(CCoord));
         if(!Contains(cHandle, CCoord)) 
             cHandle.address = 0; 
         SamplePointMS /= (cHandle.offset & 0xFF);
@@ -106,7 +106,7 @@ bool IsInShadow(int3 SamplePointMS, CInfo cHandle){
         int3 SampleGS = SamplePointMS * (cHandle.offset & 0xFF) + cHandle.CCoord * mapChunkSize;
         SamplePointMS = ((SampleGS % mapChunkSize) + mapChunkSize) % mapChunkSize;
         int3 CCoord = (SampleGS - SamplePointMS) / mapChunkSize;
-        cHandle = _AddressDict[HashCoord(CCoord)];
+        cHandle = LoadChunkAddress(HashCoord(CCoord));
         //IMPORTANT: If above chunk doesn't exist, it is not in shadow
         if(!Contains(cHandle, CCoord)) 
             cHandle.address = 0; 
@@ -146,7 +146,7 @@ void AddDirtyNeighboringChunkSubChunks(int3 CCoord, int3 SCoord, int skipInc, ui
 
     CCoord = ((SCoord % subChunksAxis) + subChunksAxis) % subChunksAxis;
     CCoord = (SCoord - CCoord) / subChunksAxis;
-    CInfo nHandle = _AddressDict[HashCoord(CCoord)];
+    CInfo nHandle = LoadChunkAddress(HashCoord(CCoord));
 
     if(!Contains(nHandle, CCoord)) return;
     //Note: nHandle.CCoord is coord of the origin of the actual chunk
@@ -163,14 +163,13 @@ void AddDirtyNeighboringChunkSubChunks(int3 CCoord, int3 SCoord, int skipInc, ui
     }
 }
 
-
 bool IsNeighborPropogating(int3 CCoord, int3 SCoord, int skipInc){
     for(int j = 0; j < 6; j++){
         int3 nSCoord = SCoord + dp[j];
         nSCoord = nSCoord * skipInc + CCoord * subChunksAxis; 
         int3 nCCoord = ((nSCoord % subChunksAxis) + subChunksAxis) % subChunksAxis;
         nCCoord = (nSCoord - nCCoord) / subChunksAxis;
-        CInfo nHandle = _AddressDict[HashCoord(nCCoord)];
+        CInfo nHandle = LoadChunkAddress(HashCoord(nCCoord));
         if(!Contains(nHandle, nCCoord)) continue;
 
         uint nSkip = (nHandle.offset & 0xFF); 

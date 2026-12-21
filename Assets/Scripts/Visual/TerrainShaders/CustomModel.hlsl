@@ -1,4 +1,9 @@
 #include "Assets/Resources/Compute/Utility/LambertShade.hlsl"
+#ifdef INDIRECT
+#include "Assets/Resources/Compute/Bindings/Utility/MeshVertices.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+#endif
 
 struct ModelVaryings {
     float4 positionCS : SV_POSITION;
@@ -13,16 +18,6 @@ float4 UnpackModelColor(uint color) {
 }
 
 #ifdef INDIRECT
-struct ModelDrawVertex {
-    float3 positionOS;
-#ifndef COMPACT_MODEL_VERTICES
-    float3 normalOS;
-#endif
-    int2 material;
-};
-StructuredBuffer<ModelDrawVertex> Vertices;
-StructuredBuffer<uint3> Triangles;
-StructuredBuffer<uint2> _AddressDict;
 uint triAddress, vertAddress;
 float4x4 _LocalToWorld;
 
@@ -34,12 +29,12 @@ ModelVaryings vert(uint id : SV_VertexID) {
     uint triangleStart = _AddressDict[triAddress].y;
     uint vertexStart = _AddressDict[vertAddress].y;
 #endif
-    uint3 tri = Triangles[triangleStart + id / 3];
-    ModelDrawVertex input = Vertices[vertexStart + tri[id % 3]];
+    uint3 tri = LoadTriangle(triangleStart + id / 3);
+    DrawVertex input = LoadVertex(vertexStart + tri[id % 3]);
 #ifdef COMPACT_MODEL_VERTICES
-    float3 a = Vertices[vertexStart + tri.x].positionOS;
-    float3 b = Vertices[vertexStart + tri.y].positionOS;
-    float3 c = Vertices[vertexStart + tri.z].positionOS;
+    float3 a = LoadVertex(vertexStart + tri.x).positionOS;
+    float3 b = LoadVertex(vertexStart + tri.y).positionOS;
+    float3 c = LoadVertex(vertexStart + tri.z).positionOS;
     float3 normal = cross(b - a, c - a);
 #else
     float3 normal = input.normalOS;

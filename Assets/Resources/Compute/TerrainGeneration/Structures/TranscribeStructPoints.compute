@@ -1,54 +1,30 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel Transcribe
-#pragma kernel TranscribeTyped DTYPE_BINDINGS
 #pragma kernel TranscribeSharedHeap SHARED_HEAP_BINDING
 #pragma kernel PrepareRegularSlots
 #pragma kernel CountRegularPlacements
 #pragma kernel BuildRegularPrefixes
 #pragma kernel WriteRegularPlacements
 #pragma kernel ReadRegularPlacements
-#pragma kernel PrepareRegularSlotsTyped DTYPE_BINDINGS
-#pragma kernel CountRegularPlacementsTyped DTYPE_BINDINGS
-#pragma kernel BuildRegularPrefixesTyped DTYPE_BINDINGS
-#pragma kernel WriteRegularPlacementsTyped DTYPE_BINDINGS
-#pragma kernel ReadRegularPlacementsTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define Transcribe TranscribeTyped
-#define PrepareRegularSlots PrepareRegularSlotsTyped
-#define CountRegularPlacements CountRegularPlacementsTyped
-#define BuildRegularPrefixes BuildRegularPrefixesTyped
-#define WriteRegularPlacements WriteRegularPlacementsTyped
-#define ReadRegularPlacements ReadRegularPlacementsTyped
-#elif defined(SHARED_HEAP_BINDING)
-#define Transcribe TranscribeSharedHeap
-#endif
-
 
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureTypes.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/RegularCacheRequest.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/Utility/RotationTables.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/TranscribeStructPoints.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+
+#if defined(SHARED_HEAP_BINDING)
+#define Transcribe TranscribeSharedHeap
+#endif
 
 const static uint numThreads = 128;
 
-struct genPoint {
-    int3 position;
-    uint config;
-    uint index;
-};
-
-struct cachedStructurePoint {
-    int3 position;
-    uint meta;
-};
-
 uint GPConfig;
-StructuredBuffer<uint2> _AddressDict;
 uint addressIndex;
 uint mAddressIndex;
 
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/TranscribeStructPoints.hlsl"
 uint bSTART_struct;
 uint bCOUNT_struct;
 uint bCOUNT_genPointWrite;
@@ -67,7 +43,6 @@ int3 regularFirstCell;
 int3 regularPlanOrigin;
 int3 regularClipMin;
 int3 regularClipMax;
-
 
 [numthreads(numThreads,1,1)]
 void Transcribe (uint3 id : SV_DispatchThreadID)

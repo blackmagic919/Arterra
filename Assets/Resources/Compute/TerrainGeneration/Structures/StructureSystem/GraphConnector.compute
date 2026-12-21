@@ -3,24 +3,11 @@
 #pragma kernel BuildSocketEdges
 #pragma kernel SortSocketEdges
 #pragma kernel ResolveSocketEdges
-#pragma kernel PrepareSocketTipsTyped DTYPE_BINDINGS
-#pragma kernel ProposeSocketEdgesTyped DTYPE_BINDINGS
-#pragma kernel BuildSocketEdgesTyped DTYPE_BINDINGS
-#pragma kernel SortSocketEdgesTyped DTYPE_BINDINGS
-#pragma kernel ResolveSocketEdgesTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define PrepareSocketTips PrepareSocketTipsTyped
-#define ProposeSocketEdges ProposeSocketEdgesTyped
-#define BuildSocketEdges BuildSocketEdgesTyped
-#define SortSocketEdges SortSocketEdgesTyped
-#define ResolveSocketEdges ResolveSocketEdgesTyped
-#endif
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawReachability.hlsl"
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 
 #define ANCHORS_PER_GROUP 8
 // Eight four-bit edge inboxes fit in a socket's state word.

@@ -1,27 +1,15 @@
 #pragma kernel March
-#pragma kernel MarchTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define March MarchTyped
-#endif
 
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CustomModelDensity.hlsl"
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MarchingTables.hlsl"
+#include "Assets/Resources/Compute/Bindings/CGeometry/Deconstructor/ModelConstructor.hlsl"
 
 struct matTerrain { int textureIndex; float baseTextureScale; uint modelIndex; uint geoShaderInd; };
 StructuredBuffer<matTerrain> _MatTerrainData;
 uint numMaterials;
 
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MarchingTables.hlsl"
-
 static const float3 Epsilon = float3(1E-6, 1E-6, 1E-6);
-
-struct vertex{
-    //Calculate vertex normals in vertex shader cause it's too hard to get here
-    //Don't use smooth normals because out of bounds are unresolvable
-    float3 tri; 
-    int2 material; //x = base, y = water
-};
 
 struct CubeCorner{
     float density[2];
@@ -32,14 +20,7 @@ struct MarchCube{
     CubeCorner corners[8];
 };
 
-struct pInfo{
-    uint axis[3];
-};
-
-
 const static int numThreads = 8;
-
-
 
 /*               
 *  _____________  8  ------
@@ -84,16 +65,12 @@ float IsoLevel;
 uint3 GridSize;
 
 //Output
-#include "Assets/Resources/Compute/Bindings/Dynamic/CGeometry/Deconstructor/ModelConstructor.hlsl"
 uint3 counterInd; //x -> vertex, y -> baseTri, z -> waterTri
-
 
 uint bSTART_dict;
 uint bSTART_verts;
 uint bSTART_baseT;
 uint bSTART_waterT;
-
-
 
 float interpolate(float p1Val, float p2Val) {
     //If p1Val != p2Val, Epsilon is lost through float conversion, otherwise Epsilon prevents Nan

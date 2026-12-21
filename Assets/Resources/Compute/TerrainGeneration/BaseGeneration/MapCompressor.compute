@@ -1,24 +1,12 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel CSMain
 #pragma kernel PackRegion
-#pragma kernel CSMainTyped DTYPE_BINDINGS
-#pragma kernel PackRegionTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define CSMain CSMainTyped
-#define PackRegion PackRegionTyped
-#endif
 
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/BaseGeneration/MapCompressor.hlsl"
+
 const static uint numThreads = 128;
 
-struct mapData{
-    uint density;
-    uint viscosity;
-    uint material;
-};
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/BaseGeneration/MapCompressor.hlsl"
 uint bSTART_raw;
 uint bSTART_chunk;
 uint numPoints;
@@ -36,7 +24,6 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     mapData data = LoadRawData(id.x + bSTART_raw);
     StoreChunkData(id.x + bSTART_chunk, Pack(data));
 }
-
 
 RWStructuredBuffer<uint> regionData;
 uint regionStart;

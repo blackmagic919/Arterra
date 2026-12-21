@@ -2,17 +2,6 @@
 #pragma kernel AnalyzeAnchorCandidates
 #pragma kernel ElectAnchors
 #pragma kernel WriteAnchors
-#pragma kernel SamplePointsTyped DTYPE_BINDINGS
-#pragma kernel AnalyzeAnchorCandidatesTyped DTYPE_BINDINGS
-#pragma kernel ElectAnchorsTyped DTYPE_BINDINGS
-#pragma kernel WriteAnchorsTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define SamplePoints SamplePointsTyped
-#define AnalyzeAnchorCandidates AnalyzeAnchorCandidatesTyped
-#define ElectAnchors ElectAnchorsTyped
-#define WriteAnchors WriteAnchorsTyped
-#endif
 
 #pragma disable_fastmath
 
@@ -21,8 +10,7 @@
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MaterialSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawTerrainChecks.hlsl"
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
-
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawCacheRead.hlsl"
 
 static const uint CANDIDATE_INDEX_BITS = 29u;

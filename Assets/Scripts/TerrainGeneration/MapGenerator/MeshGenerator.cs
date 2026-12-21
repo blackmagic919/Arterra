@@ -24,8 +24,8 @@ public class Creator {
         dMeshGenerator = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/CMarchingCubes");
         meshInfoCollector = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/BaseMapCollector");
         transVoxelGenerator = Resources.Load<ComputeShader>("Compute/TerrainGeneration/BaseGeneration/MarchTransitionCells");
-        marchKernel = ComputeBindings.FindKernel(dMeshGenerator, "March");
-        transitionKernel = ComputeBindings.FindKernel(transVoxelGenerator, "MarchTransition");
+        marchKernel = dMeshGenerator.FindKernel("March");
+        transitionKernel = transVoxelGenerator.FindKernel("MarchTransition");
     }
 
     public Creator(GraphicsContextId graphicsContext = GraphicsContextId.Rendering) {
@@ -100,12 +100,12 @@ public class Creator {
         int kernel = meshInfoCollector.FindKernel("CollectReal");
         gpuContext.SetBuffer(meshInfoCollector, kernel, "MapData", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(meshInfoCollector, kernel, "_MemoryBuffer", GPUMapManager.Storage);
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "_AddressDict", GPUMapManager.Address);
+        gpuContext.SetBuffer(meshInfoCollector, kernel, "_ChunkAddressDict", GPUMapManager.Address);
         kernel = meshInfoCollector.FindKernel("CollectVisual");
         gpuContext.SetBuffer(meshInfoCollector, kernel, "MapData", gpuContext.Work.Scratch);
         gpuContext.SetBuffer(meshInfoCollector, kernel, "_MemoryBuffer", GPUMapManager.Storage);
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "_AddressDict", GPUMapManager.Address);
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "_DirectAddress", GPUMapManager.DirectAddress);
+        gpuContext.SetBuffer(meshInfoCollector, kernel, "_ChunkAddressDict", GPUMapManager.Address);
+        gpuContext.SetBuffer(meshInfoCollector, kernel, "_AddressDict", GPUMapManager.DirectAddress);
         gpuContext.SetInt(meshInfoCollector, "bSTART_map", bufferOffsets.mapStart);
 
         CustomModelRenderer.PresetData(graphicsContext);
@@ -113,15 +113,7 @@ public class Creator {
 
     private static void BindMeshScratch(GraphicsResourceContext context, ComputeShader shader, int kernel) {
         ComputeBuffer scratch = context.Work.Scratch;
-        if (ComputeBindings.SupportsDynamicTypedBindings) {
-            context.SetBuffer(shader, kernel, "MapData", scratch);
-            context.SetBuffer(shader, kernel, "counter", scratch);
-            context.SetBuffer(shader, kernel, "vertexes", scratch);
-            context.SetBuffer(shader, kernel, "triangles", scratch);
-            context.SetBuffer(shader, kernel, "triangleDict", scratch);
-        } else {
-            context.SetBuffer(shader, kernel, "MeshScratch", scratch);
-        }
+        context.SetBuffer(shader, kernel, "MeshScratch", scratch);
     }
     /// <summary> Collects the map data for a <see cref="TerrainChunk.RealChunk">real chunk</see>. Retrieves the map data stored in a hashmap by <see cref="GPUMapManager"/>
     /// and copies it into <see cref="GraphicsGeneration.Work.Scratch">working memory</see> where it can be accessed easier.

@@ -1,28 +1,17 @@
 // Each #kernel tells which function to compile; you can have many kernels
-#include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
 #pragma kernel FilterShader
 #pragma kernel FilterSubChunks
-#pragma kernel FilterShaderTyped DTYPE_BINDINGS
-#pragma kernel FilterSubChunksTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define FilterShader FilterShaderTyped
-#define FilterSubChunks FilterSubChunksTyped
-#endif
+#include "Assets/Resources/Compute/Bindings/GeoShader/SourceMesh.hlsl"
+#include "Assets/Resources/Compute/Bindings/GeoShader/FilterShaderGeometry.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
 
 const static int numThreads = 256;
 
-struct pInfo{
-    uint axis[3];
-};
-
-StructuredBuffer<SourceVertex> Vertices;
-StructuredBuffer<pInfo> Triangles;
-StructuredBuffer<uint2> _AddressDict;
 uint vertAddress;
 uint triAddress;
 
-#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/FilterShaderGeometry.hlsl"
 uint bSTART_scount;
 uint bSTART_tri;
 uint bCOUNT_base;
@@ -38,9 +27,9 @@ void FilterShader (uint3 id : SV_DispatchThreadID)
 
     uint shaderIndex = asuint(-1); 
     uint start = LoadCounter(bCOUNT_offset);
-    pInfo vIndex = Triangles[_AddressDict[triAddress].y + start + id.x];
+    uint3 vIndex = LoadSourceTriangle(_AddressDict[triAddress].y + start + id.x);
     [unroll] for(uint i = 0; i < 3; i++) {
-        int material = Vertices[_AddressDict[vertAddress].y + vIndex.axis[i]].material.x; // Only consider solid material
+        int material = LoadSourceVertex(_AddressDict[vertAddress].y + vIndex[i]).material.x; // Only consider solid material
         uint sInd = _MatTerrainData[material].geoShaderInd;
         if((sInd & 0x80000000) == 0) continue;
         shaderIndex = min(shaderIndex, (sInd >> 16) & 0x7FFF);
@@ -64,11 +53,11 @@ void FilterSubChunks(uint3 id : SV_DispatchThreadID)
     if(id.x >= LoadCounter(bCOUNT_base))
         return;
 
-    pInfo sourceTri = Triangles[_AddressDict[triAddress].y + id.x];
+    uint3 sourceTri = LoadSourceTriangle(_AddressDict[triAddress].y + id.x);
     SourceVertex inputs[3];
-    inputs[0] = Vertices[_AddressDict[vertAddress].y + sourceTri.axis[0]];
-    inputs[1] = Vertices[_AddressDict[vertAddress].y + sourceTri.axis[1]];
-    inputs[2] = Vertices[_AddressDict[vertAddress].y + sourceTri.axis[2]];
+    inputs[0] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri[0]);
+    inputs[1] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri[1]);
+    inputs[2] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri[2]);
     int baseSC = GetBaseSubChunk(inputs);
 
     uint scOffset = SubChunkPrefix[bSTART_sChunkP + baseSC];

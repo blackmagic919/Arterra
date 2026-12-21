@@ -1,29 +1,17 @@
-
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel CSMain
-#pragma kernel CSMainTyped DTYPE_BINDINGS
-
-#if defined(DTYPE_BINDINGS)
-#define CSMain CSMainTyped
-#endif
-
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/RegularCacheRequest.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureLODSampler.hlsl"
 
 const static int numLoDThreads = 8;
 const static int numChunkThreads = 64;
 
 //You can't seperate these values into different append buffers
 //because there is no way to gaurantee they're appended in same order
-struct structurePoint{
-    int3 position;
-    uint LoD;
-    //Padding to keep same stride as terrain checks
-};
 
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureLODSampler.hlsl"
 uint bSTART;
 
 uint bCOUNTER;
@@ -35,11 +23,9 @@ int3 planOrigin;
 int structureGridSize;
 uint readRegularCache;
 
-
 //The average number of structures at minimum LoD(not collective LoD)
 float numPoints0;
 float LoDFalloff;
-
 
 // Grid division rounds toward negative infinity, including left of the origin.
 int3 GridCell(int3 position)

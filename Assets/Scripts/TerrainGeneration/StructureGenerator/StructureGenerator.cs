@@ -143,7 +143,7 @@ public class Creator
 
     static Creator(){
         StructureLoDSampler = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureLODSampler");
-        structureLodKernel = ComputeBindings.FindKernel(StructureLoDSampler, "CSMain");
+        structureLodKernel = StructureLoDSampler.FindKernel("CSMain");
         StructureIdentifier = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureIdentifier");
         structureChunkGenerator = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureChunkGenerator");
         structureDataTranscriber = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/TranscribeStructPoints");
@@ -190,8 +190,7 @@ public class Creator
         gpuContext.SetInt(StructureLoDSampler, "structureGridSize", gridSize);
         gpuContext.SetFloat(StructureLoDSampler, "numPoints0", checksPerCell);
         gpuContext.SetFloat(StructureLoDSampler, "LoDFalloff", structures.LoDFalloff);
-        ComputeBindings.BindShared(gpuContext, StructureLoDSampler, structureLodKernel, gpuContext.Work.Scratch,
-            "structures", "counter");
+        gpuContext.SetBuffer(StructureLoDSampler, structureLodKernel, "SharedScratch", gpuContext.Work.Scratch);
         if (GPUStructureManager.Initialized)
             GPUStructureManager.BindRegularSampler(gpuContext, StructureLoDSampler, structureLodKernel);
         if (graphicsContext == GraphicsContextId.Generation)
@@ -201,15 +200,12 @@ public class Creator
 
         SetStructIDSettings(StructureIdentifier, gpuContext);
 
-        int kernel = ComputeBindings.FindKernel(StructureIdentifier, "Identify");
-        ComputeBindings.BindShared(gpuContext, StructureIdentifier, kernel, gpuContext.Work.Scratch,
-            "structurePlan", "genStructures", "structureChecks", "counter");
-        kernel = ComputeBindings.FindKernel(StructureIdentifier, "Check");
-        ComputeBindings.BindShared(gpuContext, StructureIdentifier, kernel, gpuContext.Work.Scratch,
-            "structureChecks", "genStructures", "counter");
-        kernel = ComputeBindings.FindKernel(StructureIdentifier, "Prune");
-        ComputeBindings.BindShared(gpuContext, StructureIdentifier, kernel, gpuContext.Work.Scratch,
-            "genStructures", "counter");
+        int kernel = StructureIdentifier.FindKernel("Identify");
+        gpuContext.SetBuffer(StructureIdentifier, kernel, "SharedScratch", gpuContext.Work.Scratch);
+        kernel = StructureIdentifier.FindKernel("Check");
+        gpuContext.SetBuffer(StructureIdentifier, kernel, "SharedScratch", gpuContext.Work.Scratch);
+        kernel = StructureIdentifier.FindKernel("Prune");
+        gpuContext.SetBuffer(StructureIdentifier, kernel, "SharedScratch", gpuContext.Work.Scratch);
         gpuContext.SetInt(StructureIdentifier, "bSTART_plan", offsets.sampleStart);
         gpuContext.SetInt(StructureIdentifier, "bSTART_check", offsets.checkStart);
         gpuContext.SetInt(StructureIdentifier, "bSTART_struct", offsets.structureStart);
@@ -222,30 +218,23 @@ public class Creator
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_prune", offsets.prunedCounter);
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_genPoints", offsets.genPointCounter);
 
-        kernel = ComputeBindings.FindKernel(structureDataTranscriber, "Transcribe");
-        ComputeBindings.BindShared(gpuContext, structureDataTranscriber, kernel, gpuContext.Work.Scratch,
-            "counter", "structPoints");
-        if (!ComputeBindings.SupportsDynamicTypedBindings) {
-            kernel = structureDataTranscriber.FindKernel("TranscribeSharedHeap");
-            ComputeBindings.BindShared(gpuContext, structureDataTranscriber, kernel, gpuContext.Work.Scratch);
-        }
+        kernel = structureDataTranscriber.FindKernel("Transcribe");
+        gpuContext.SetBuffer(structureDataTranscriber, kernel, "SharedScratch", gpuContext.Work.Scratch);
+        kernel = structureDataTranscriber.FindKernel("TranscribeSharedHeap");
+        gpuContext.SetBuffer(structureDataTranscriber, kernel, "SharedScratch", gpuContext.Work.Scratch);
         gpuContext.SetInt(structureDataTranscriber, "bSTART_struct", offsets.prunedStart);
         gpuContext.SetInt(structureDataTranscriber, "bCOUNT_struct", offsets.prunedCounter);
         gpuContext.SetInt(structureDataTranscriber, "bCOUNT_genPointWrite", offsets.genPointWriteCounter);
         gpuContext.SetInt(structureDataTranscriber, "GPConfig", (int)GenPoint.GenType.StructureMeta);
 
-        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "CollectPlacements");
-        ComputeBindings.BindShared(gpuContext, structureChunkGenerator, kernel, gpuContext.Work.Scratch,
-            "counter", "mapPlacements");
-        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "ApplyMapData");
-        ComputeBindings.BindShared(gpuContext, structureChunkGenerator, kernel, gpuContext.Work.Scratch,
-            "counter", "mapPlacements", "chunkData");
-        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "ApplyModifications");
-        ComputeBindings.BindShared(gpuContext, structureChunkGenerator, kernel, gpuContext.Work.Scratch,
-            "counter", "mapPlacements", "chunkData");
-        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "CopyModifiedMap");
-        ComputeBindings.BindShared(gpuContext, structureChunkGenerator, kernel, gpuContext.Work.Scratch,
-            "counter", "chunkData");
+        kernel = structureChunkGenerator.FindKernel("CollectPlacements");
+        gpuContext.SetBuffer(structureChunkGenerator, kernel, "SharedScratch", gpuContext.Work.Scratch);
+        kernel = structureChunkGenerator.FindKernel("ApplyMapData");
+        gpuContext.SetBuffer(structureChunkGenerator, kernel, "SharedScratch", gpuContext.Work.Scratch);
+        kernel = structureChunkGenerator.FindKernel("ApplyModifications");
+        gpuContext.SetBuffer(structureChunkGenerator, kernel, "SharedScratch", gpuContext.Work.Scratch);
+        kernel = structureChunkGenerator.FindKernel("CopyModifiedMap");
+        gpuContext.SetBuffer(structureChunkGenerator, kernel, "SharedScratch", gpuContext.Work.Scratch);
 
         if (graphicsContext == GraphicsContextId.Generation)
             Jigsaw.Generator.Initialize();
@@ -323,16 +312,16 @@ public class Creator
         gpuContext.Work.SetSampleData(StructureIdentifier, (float3)offset, 1);
         gpuContext.SetBool(StructureIdentifier, "recordRegularLoD", useCache && GPUStructureManager.RecordsRegular);
 
-        int kernel = ComputeBindings.FindKernel(StructureIdentifier, "Identify");
+        int kernel = StructureIdentifier.FindKernel("Identify");
         ComputeBuffer args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.sampleCounter, kernel);
         gpuContext.DispatchIndirect(StructureIdentifier, kernel, args);//byte offset
 
-        kernel = ComputeBindings.FindKernel(StructureIdentifier, "Check");
+        kernel = StructureIdentifier.FindKernel("Check");
         args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.checkCounter, kernel);
         gpuContext.DispatchIndirect(StructureIdentifier, kernel, args);//byte offset
         if (useCache) GPUStructureManager.TranscribeRegular();
 
-        kernel = ComputeBindings.FindKernel(StructureIdentifier, "Prune");
+        kernel = StructureIdentifier.FindKernel("Prune");
         args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.structureCounter, kernel);
         gpuContext.DispatchIndirect(StructureIdentifier, kernel, args);
     }
@@ -350,13 +339,11 @@ public class Creator
         GraphicsResourceContext gpuContext = GetGraphicsContext();
         ComputeBuffer structMemory = gpuContext.Memory.GetBlockBuffer(addressIndex);
         ComputeBuffer metaMemory = gpuContext.Memory.GetBlockBuffer(metaAddress);
-        bool sharedHeap = !ComputeBindings.SupportsDynamicTypedBindings && ReferenceEquals(structMemory, metaMemory);
+        bool sharedHeap = ReferenceEquals(structMemory, metaMemory);
         int kernel = sharedHeap ? structureDataTranscriber.FindKernel("TranscribeSharedHeap")
-            : ComputeBindings.FindKernel(structureDataTranscriber, "Transcribe");
-        if (sharedHeap) {
-            gpuContext.SetBuffer(structureDataTranscriber, kernel, "SharedHeap", structMemory);
-        } else {
-            gpuContext.SetBuffer(structureDataTranscriber, kernel, ShaderIDProps.MemoryBuffer, structMemory);
+            : structureDataTranscriber.FindKernel("Transcribe");
+        gpuContext.SetBuffer(structureDataTranscriber, kernel, ShaderIDProps.MemoryBuffer, structMemory);
+        if (!sharedHeap) {
             gpuContext.SetBuffer(structureDataTranscriber, kernel, ShaderIDProps.MetaMemoryBuffer, metaMemory);
         }
         gpuContext.SetBuffer(structureDataTranscriber, kernel, ShaderIDProps.AddressDict, addresses);
@@ -435,7 +422,7 @@ public class Creator
         gpuContext.SetInt(structureChunkGenerator, "bCOUNT_modPlacements", modPlacementCounter);
         gpuContext.SetInt(structureChunkGenerator, "bSTART_modPlacements", modPlacementStart);
 
-        int kernel = ComputeBindings.FindKernel(structureChunkGenerator, "CollectPlacements");
+        int kernel = structureChunkGenerator.FindKernel("CollectPlacements");
         gpuContext.SetBuffer(structureChunkGenerator, kernel, ShaderIDProps.MemoryBuffer, memory);
         gpuContext.SetBuffer(structureChunkGenerator, kernel, ShaderIDProps.AddressDict, addresses);
         gpuContext.SetBuffer(structureChunkGenerator, kernel, ShaderIDProps.NumPoints, count);
@@ -453,7 +440,7 @@ public class Creator
         gpuContext.SetInts(structureChunkGenerator, "clipEnd", clipEnd.x, clipEnd.y, clipEnd.z);
         gpuContext.SetInt(structureChunkGenerator, ShaderIDProps.NumPointsPerAxis, wChunkSize);
 
-        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "ApplyMapData");
+        kernel = structureChunkGenerator.FindKernel("ApplyMapData");
         args = gpuContext.Args.CountToArgs(structureChunkGenerator, scratch, mapPlacementCounter, kernel);
         gpuContext.DispatchIndirect(structureChunkGenerator, kernel, args);
 
@@ -462,11 +449,11 @@ public class Creator
         int3 origin = (int3)sampleOffset;
         gpuContext.SetInts(structureChunkGenerator, "modificationOrigin", origin.x, origin.y, origin.z);
 
-        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "ApplyModifications");
+        kernel = structureChunkGenerator.FindKernel("ApplyModifications");
         args = gpuContext.Args.CountToArgs(structureChunkGenerator, scratch, modPlacementCounter, kernel);
         gpuContext.DispatchIndirect(structureChunkGenerator, kernel, args);
 
-        kernel = ComputeBindings.FindKernel(structureChunkGenerator, "CopyModifiedMap");
+        kernel = structureChunkGenerator.FindKernel("CopyModifiedMap");
         gpuContext.SetInt(structureChunkGenerator, "modifiedMapSize", voxelCount);
         structureChunkGenerator.GetKernelThreadGroupSizes(kernel, out uint threads, out _, out _);
         gpuContext.Dispatch(structureChunkGenerator, kernel, (voxelCount + (int)threads - 1) / (int)threads, 1, 1);

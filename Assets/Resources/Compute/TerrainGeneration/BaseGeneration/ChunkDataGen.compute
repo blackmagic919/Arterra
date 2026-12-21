@@ -6,6 +6,11 @@
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/TerrainDensity.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CaveBiomeSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MaterialSampler.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/BaseGeneration/ChunkDataGen.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+
 // Keep the cubic group within Metal's limit for this kernel.
 const static int numThreads = 4;
 
@@ -39,27 +44,15 @@ uint fineCaveSampler;
 uint coarseMatSampler;
 uint fineMatSampler;
 
-#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
-
-StructuredBuffer<surfData> _SurfMemoryBuffer;
-StructuredBuffer<uint2> _SurfAddressDict;
 uint surfAddress;
 
-
 surfData ReadSurfData(uint2 coord){
-    uint address = _SurfAddressDict[surfAddress].y + indexFromCoord2DManual(coord, numPointsPerAxis);
-    return _SurfMemoryBuffer[address];
+    uint address = _AddressDict[surfAddress].y + indexFromCoord2DManual(coord, numPointsPerAxis);
+    return LoadSurface(address);
 }
 
 //We can't store them all together just yet because structures
 //use InterlockedMax which only works on 4 byte types
-struct mapData{ 
-    uint density;
-    uint viscosity;
-    uint material;
-};
-
-RWStructuredBuffer<mapData> BaseMap;
 uint bSTART_map;
 
 [numthreads(numThreads, numThreads, numThreads)]
@@ -110,24 +103,26 @@ void Generate (uint3 id : SV_DispatchThreadID)
     //Get Material
     int2 bounds;
     float height = groundHeight > 0 ? groundHeight / data.InfMax : SurfaceDepthFactor(groundHeight);
+    uint3 pointData;
     if(density >= IsoLevel){
-        BaseMap[index].density = (uint)round(density * 255.0f);
-        BaseMap[index].viscosity = BaseMap[index].density;
+        pointData.x = (uint)round(density * 255.0f);
+        pointData.y = pointData.x;
         bounds.x = _BiomePrefCount[biome].WaterEnd;
         bounds.y = _BiomePrefCount[biome+1].GroundEnd;
     } else if(actualHeight > surfaceBase && actualHeight < waterHeight){
-        BaseMap[index].density = 255;
-        BaseMap[index].viscosity = (uint)round(density * 255.0f);
+        pointData.x = 255;
+        pointData.y = (uint)round(density * 255.0f);
         bounds.x = _BiomePrefCount[biome+1].SurfaceEnd;
         bounds.y = _BiomePrefCount[biome+1].WaterEnd;
     } else {
-        BaseMap[index].density = (uint)round(density * 255.0f);
-        BaseMap[index].viscosity = BaseMap[index].density;
+        pointData.x = (uint)round(density * 255.0f);
+        pointData.y = pointData.x;
         bounds.x = _BiomePrefCount[biome+1].GroundEnd;
         bounds.y = _BiomePrefCount[biome+1].SurfaceEnd;
     }
 
     float weight;
     int matInd = GetMaterial(_BiomeMaterials, bounds, coarseMatNoise, fineMatNoise, height, weight);
-    BaseMap[index].material = matInd;
+    pointData.z = matInd;
+    StoreBaseMap(index, pointData);
 }

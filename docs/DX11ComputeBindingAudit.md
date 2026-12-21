@@ -1,12 +1,18 @@
 # DX11 compute binding audit
 
+## Current bindings
+
+All graphics APIs use the same HLSL accessors under `Assets/Resources/Compute/Bindings`. Each binding declares its buffer and translates record indices to offsets in the underlying array. Shared storage uses four-byte words. The heap address table uses eight-byte `uint2` entries, including during snapshot copies. In-place kernels bind a single writable resource when source and destination share an allocation.
+
+## Historical audit
+
+The inventory below records the earlier DX11 migration. Kernel names and resource slots reflect that revision.
+
 The audit covers all 93 compute shader files under `Assets/Resources/Compute`, including legacy assets. The inventory contains 215 kernel entry points after the migration. The 26 files with outstanding binding conflicts now have mirrored binding files, alongside five files that already had separate binding paths.
 
 The review used compiled SRV (`t`) and UAV (`u`) slots, C# binding and dispatch sites, shared Scratch and Transfer buffers, and heap allocation paths. Read-only aliases were allowed. The conflict list records the original binding setup that the migration addressed. A file without a current caller can still contain latent issues if brought back into use.
 
 FXC was used for Shader Model 5 resource reflection. The four atmosphere entry points use Unity package headers that failed in standalone FXC, so their resource reflection came from DXC. Unity import, live GPU dispatch, and playtesting were outside this audit.
-
-The `Bindings/Dynamic` and `Bindings/NonDynamic` trees mirror the compute shader paths. Each shader includes its Dynamic file, which first includes the matching NonDynamic file. Both files expose identical accessor signatures. A kernel compiled with `DTYPE_BINDINGS` uses the direct typed views. Fallback kernels use one writable view for each aliased allocation and retain separate views for distinct resources. C# chooses the kernel and its bindings together.
 
 ## Conflicts addressed by the migration
 

@@ -47,23 +47,11 @@ namespace Arterra.Data.Entity {
             gpu.SetInt(identifier, "bSTART_entities", bufferOffsets.candidateStart);
             gpu.SetInt(identifier, "bSTART_prune", bufferOffsets.acceptedStart);
 
-            foreach (string name in new[] { "Identify", "PrepareAllocation", "InitializeCandidates", "LoadCount", "Prune", "AddNeighbor" }) {
-                int kernel = ComputeBindings.FindKernel(identifier, name);
-                if (name == "Identify")
-                    ComputeBindings.BindShared(gpu, identifier, kernel, gpu.Work.Scratch, "counter", "chunkEntities", "BiomeMap");
-                else if (name == "PrepareAllocation" || name == "LoadCount")
-                    ComputeBindings.BindShared(gpu, identifier, kernel, gpu.Work.Scratch, "counter");
-                else
-                    ComputeBindings.BindShared(gpu, identifier, kernel, gpu.Work.Scratch, "counter", "chunkEntities");
+            foreach (string name in new[] { "Identify", "PrepareAllocation", "InitializeCandidates", "LoadCount", "Prune", "AddNeighbor", "PruneSharedHeap", "AddNeighborSharedHeap" }) {
+                int kernel = identifier.FindKernel(name);
+                gpu.SetBuffer(identifier, kernel, "SharedScratch", gpu.Work.Scratch);
                 if (name != "Identify" && name != "PrepareAllocation")
-                    gpu.SetBuffer(identifier, kernel, "CandidateAddresses", gpu.Memory.Address);
-            }
-            if (!ComputeBindings.SupportsDynamicTypedBindings) {
-                foreach (string name in new[] { "PruneSharedHeap", "AddNeighborSharedHeap" }) {
-                    int kernel = identifier.FindKernel(name);
-                    ComputeBindings.BindShared(gpu, identifier, kernel, gpu.Work.Scratch);
-                    gpu.SetBuffer(identifier, kernel, "CandidateAddresses", gpu.Memory.Address);
-                }
+                    gpu.SetBuffer(identifier, kernel, "_AddressDict", gpu.Memory.Address);
             }
 
             int transcribe = transcriber.FindKernel("CSMain");
@@ -124,12 +112,12 @@ namespace Arterra.Data.Entity {
             gpu.Work.ClearRange(gpu.Work.Scratch, bufferOffsets.counterEnd - bufferOffsets.bufferStart, bufferOffsets.bufferStart);
             gpu.SetInts(identifier, "CCoord", new[] { CCoord.x, CCoord.y, CCoord.z });
             gpu.SetInt(identifier, "bSTART_biome", biomeStart);
-            int kernel = ComputeBindings.FindKernel(identifier, "Identify");
+            int kernel = identifier.FindKernel("Identify");
             identifier.GetKernelThreadGroupSizes(kernel, out uint threads, out _, out _);
             int groups = (chunkSize + (int)threads - 1) / (int)threads;
             gpu.Dispatch(identifier, kernel, groups, groups, groups);
 
-            kernel = ComputeBindings.FindKernel(identifier, "PrepareAllocation");
+            kernel = identifier.FindKernel("PrepareAllocation");
             gpu.Dispatch(identifier, kernel, 1, 1, 1);
             LeftoverEntities = gpu.Memory.AllocateMemory(gpu.Work.Scratch, EntityGenOffsets.candidateStride, bufferOffsets.allocationCounter);
             if (LeftoverEntities == 0) throw new InvalidOperationException("Could not allocate entity candidates.");
@@ -147,11 +135,11 @@ namespace Arterra.Data.Entity {
             int sourceOffset = 0;
             if (map.HasGraphicsMap) map.Generation.Pipeline.GetMap(out source, out sourceOffset);
             ComputeBuffer candidates = gpu.Memory.GetBlockBuffer(LeftoverEntities);
-            bool sharedHeap = !ComputeBindings.SupportsDynamicTypedBindings && ReferenceEquals(source, candidates);
+            bool sharedHeap = ReferenceEquals(source, candidates);
             string kernelName = region == 0 ? "Prune" : "AddNeighbor";
             if (sharedHeap) {
                 kernel = identifier.FindKernel(kernelName + "SharedHeap");
-                gpu.SetBuffer(identifier, kernel, "SharedHeap", candidates);
+                gpu.SetBuffer(identifier, kernel, "Candidates", candidates);
                 gpu.SetInt(identifier, "CandidateAddress", (int)LeftoverEntities);
             } else {
                 kernel = BindCandidates(kernelName);
@@ -178,7 +166,7 @@ namespace Arterra.Data.Entity {
         }
 
         private int BindCandidates(string name) {
-            int kernel = ComputeBindings.FindKernel(identifier, name);
+            int kernel = identifier.FindKernel(name);
             var gpu = GraphicsGeneration;
             gpu.SetBuffer(identifier, kernel, "Candidates", gpu.Memory.GetBlockBuffer(LeftoverEntities));
             gpu.SetInt(identifier, "CandidateAddress", (int)LeftoverEntities);

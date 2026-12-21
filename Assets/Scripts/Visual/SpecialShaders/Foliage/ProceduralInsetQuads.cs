@@ -40,9 +40,8 @@ namespace Arterra.Engine.Rendering
 
             quadCompute = Resources.Load<ComputeShader>("Compute/GeoShader/Registry/FoliageQuads");
 
-            int kernel = ComputeBindings.FindKernel(quadCompute, "Main");
-            ComputeBindings.BindShared(gpuContext, quadCompute, kernel, gpuContext.Work.Scratch,
-                "Counters", "DrawTriangles", "SubChunkInfo");
+            int kernel = quadCompute.FindKernel("Main");
+            gpuContext.SetBuffer(quadCompute, kernel, "SharedScratch", gpuContext.Work.Scratch);
             gpuContext.SetBuffer(quadCompute, kernel, "VariantSettings", variantTable);
             gpuContext.SetBuffer(quadCompute, kernel, "DetailSettings", detailTable);
             gpuContext.SetInt(quadCompute, "numPointsPerAxis", mapChunkSize);
@@ -66,7 +65,7 @@ namespace Arterra.Engine.Rendering
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
             if (settings.Reg.Count == 0) return;
-            int idFoliageKernel = ComputeBindings.FindKernel(quadCompute, "Main");
+            int idFoliageKernel = quadCompute.FindKernel("Main");
             ComputeBuffer vertSource = memoryHandle.GetBlockBuffer(vertAddress);
             ComputeBuffer triSource = memoryHandle.GetBlockBuffer(triAddress);
             GraphicsBuffer addresses = memoryHandle.Address;

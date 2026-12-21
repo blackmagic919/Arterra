@@ -1,19 +1,9 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel MarchTransition
-#pragma kernel MarchTransitionTyped DTYPE_BINDINGS
+
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/TransVoxelTables.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-struct vertex{
-    float3 tri;
-    float3 norm;
-    int2 material;
-};
-
-struct pInfo{
-    uint axis[3];
-};
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/BaseGeneration/MarchTransitionCells.hlsl"
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/BaseGeneration/MarchTransitionCells.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CMapDataSampler.hlsl"
 
 const static int POINT_STRIDE_4BYTE = 2;
@@ -33,18 +23,15 @@ static const int3x3 ChunkAlign[6] = {
     {1, 2}, {0, 2}, {0, 1}   
 };
 
-
 uint3 counterInd; //x -> vertex, y -> baseTri, z -> waterTri
 uint bSTART_dict;
 uint bSTART_verts;
 uint bSTART_baseT;
 uint bSTART_waterT;
 
-
 struct GridFace{
     Corner corners[9];
 };
-
 
 GridFace ReadGrid(int2 coord, int skip, int align){
     GridFace face;
@@ -55,14 +42,6 @@ GridFace ReadGrid(int2 coord, int skip, int align){
     } return face;
 }
 
-struct FaceInfo{
-    float transWidth;
-    float transStart;
-    uint dictStart;
-    uint data;
-};
-
-StructuredBuffer<FaceInfo> FaceProperty;
 uint numTransFaces;
 
 int Align(int data){ return data & 0xFF; }
@@ -150,15 +129,11 @@ void AddTriangulation(int2 coordUV, int caseIndex, int2 offset, in FaceInfo info
 //This function only consideres edge planes, not their corners
 const static int numThreads = 8;
 [numthreads(numThreads,numThreads,1)]
-#if defined(DTYPE_BINDINGS)
-void MarchTransitionTyped(uint3 id : SV_DispatchThreadID)
-#else
 void MarchTransition(uint3 id : SV_DispatchThreadID)
-#endif
 {
     if(id.z >= numTransFaces)
         return;
-    FaceInfo info = FaceProperty[id.z];
+    FaceInfo info = LoadFace(id.z);
     int2 coordUV = int2(id.x, id.y) * (SkipInc(info.data) << 1);//
     if(any(coordUV >= (int)numPointsPerAxis))
         return;

@@ -1,11 +1,11 @@
+#ifndef BAKED_LIGHT_SAMPLER
+#define BAKED_LIGHT_SAMPLER
+
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
 #include "Assets/Resources/Compute/MapData/WSChunkCoord.hlsl"
 #include "Assets/Resources/Compute/Utility/BlendHelper.hlsl"
+#include "Assets/Resources/Compute/Bindings/MapData/BakedLightChunkAddress.hlsl"
 
-
-#ifndef BAKED_LIGHT_SAMPLER
-#define BAKED_LIGHT_SAMPLER
-StructuredBuffer<CInfo> BakedLightChunkAddressDict;
 StructuredBuffer<uint> BakedLightChunkInfoBuffer;
 uint BakedLightIsoLevel;
 uint BakedLightChunkLMOffset; //Light Map
@@ -20,7 +20,7 @@ uint2 GetChunkAddress(CInfo cHandle, int3 MCoord){
         int3 SampleGS = MCoord * (cHandle.offset & 0xFF) + cHandle.CCoord * WorldMapChunkSize;
         MCoord = ((SampleGS % WorldMapChunkSize) + WorldMapChunkSize) % WorldMapChunkSize;
         int3 CCoord = (SampleGS - MCoord) / (int)WorldMapChunkSize;
-        cHandle = BakedLightChunkAddressDict[HashCoord(CCoord)];
+        cHandle = LoadBakedLightChunkAddress(HashCoord(CCoord));
         if(!Contains(cHandle, CCoord)) return 0;
         MCoord /= (cHandle.offset & 0xFF);
         MCoord.x += (cHandle.offset >> 24) & 0xFF;
@@ -35,7 +35,7 @@ uint2 GetChunkAddress(CInfo cHandle, int3 MCoord){
 // interpolation, storing as 2 bytes will introduce extreme quantitization artifacts
 // so we rescale to 4 bytes to allow more precision
 uint SampleLightDirect(int3 CSCoord, float3 MSPoint){
-    CInfo cHandle = BakedLightChunkAddressDict[HashCoord(CSCoord)];
+    CInfo cHandle = LoadBakedLightChunkAddress(HashCoord(CSCoord));
     float4 light = 0; //rgb -> Light, s -> Shadow
     
     if(!Contains(cHandle, CSCoord)) return 0; else{
@@ -85,7 +85,7 @@ uint SampleLight(float3 samplePointWS){
 //We don't allow Out-Of-Bounds Rehashing, and we don't look at if it's underground or not
 uint SampleLightFast(float3 samplePointWS){
     int3 CSCoord = WSToCS(samplePointWS);
-    CInfo cHandle = BakedLightChunkAddressDict[HashCoord(CSCoord)];
+    CInfo cHandle = LoadBakedLightChunkAddress(HashCoord(CSCoord));
     float4 light = 0; //rgb -> Light, s -> Shadow
 
     if(!Contains(cHandle, CSCoord)) return 0; else{

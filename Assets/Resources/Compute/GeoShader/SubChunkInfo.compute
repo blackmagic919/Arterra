@@ -1,22 +1,21 @@
 #pragma kernel SetSubChunkDetail
 #pragma kernel CollectSubChunkSizes
-#pragma kernel CollectSubChunkSizesTyped DTYPE_BINDINGS
 #pragma kernel SetSubChunkAddress
 #pragma kernel ConstructPrefixSizes
 #pragma kernel SetGlobalDetail
 
+#include "Assets/Resources/Compute/Bindings/GeoShader/SubChunkInfo.hlsl"
+
 StructuredBuffer<uint2> _AddressDict;
-StructuredBuffer<int3> SubChunkRegions;
+
 uint bSTART_sChunkI;
 uint subChunkCountStart;
 uint numSubChunkRegions;
 
-#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/SubChunkInfo.hlsl"
-
 [numthreads(4, 1, 1)]
 void SetSubChunkDetail(uint3 id : SV_DispatchThreadID){
     if(id.x >= numSubChunkRegions) return;
-    int3 info = SubChunkRegions[id.x];
+    int3 info = LoadSubChunkRegion(id.x);
 
     for(int i = info.x; i < info.y; i++){
         StoreSubChunkInfo(bSTART_sChunkI + i, info.z); //detail level
@@ -24,13 +23,9 @@ void SetSubChunkDetail(uint3 id : SV_DispatchThreadID){
 }
 
 [numthreads(4, 1, 1)]
-#if defined(DTYPE_BINDINGS)
-void CollectSubChunkSizesTyped(uint3 id : SV_DispatchThreadID){
-#else
 void CollectSubChunkSizes(uint3 id : SV_DispatchThreadID){
-#endif
     if(id.x >= numSubChunkRegions) return;
-    int3 info = SubChunkRegions[id.x];
+    int3 info = LoadSubChunkRegion(id.x);
     
     int size = 0;
     for(int i = info.x; i < info.y; i++){
@@ -42,7 +37,7 @@ void CollectSubChunkSizes(uint3 id : SV_DispatchThreadID){
 [numthreads(4, 1, 1)]
 void SetSubChunkAddress(uint3 id : SV_DispatchThreadID){
     if(id.x >= numSubChunkRegions) return;
-    int3 info = SubChunkRegions[id.x];
+    int3 info = LoadSubChunkRegion(id.x);
     uint2 baseAddress = _AddressDict[info.z];
     uint size = 0;
 
@@ -52,7 +47,6 @@ void SetSubChunkAddress(uint3 id : SV_DispatchThreadID){
         size += sSize;
     }
 }
-
 
 RWStructuredBuffer<uint> SubChunkPrefix;
 uint bSTART_sChunkP;

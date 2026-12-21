@@ -1,14 +1,11 @@
 #pragma kernel Main
-#pragma kernel MainTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define Main MainTyped
-#endif
-
-
-#include "Assets/Resources/Compute/GeoShader/VertexPacker.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
+#include "Assets/Resources/Compute/Bindings/GeoShader/SourceMesh.hlsl"
+#include "Assets/Resources/Compute/Bindings/GeoShader/Registry/MiniMesh.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
 
 const static int numThreads = 256;
 
@@ -32,25 +29,15 @@ struct MeshVertex {
     float windStrength;
 };
 
-struct DrawTriangle {
-    uint3 vertices[3];
-    uint BaseSCInd;
-};
-
 float ScaleInverse;
 StructuredBuffer<MiniMeshLevelCompact> LevelSettings;
 StructuredBuffer<MiniMeshCompact> VariantSettings;
 StructuredBuffer<MeshVertex> MeshVertices;
-StructuredBuffer<SourceVertex> SourceVertices;
-StructuredBuffer<uint3> SourceTriangles;
-StructuredBuffer<uint2> _AddressDict;
 
 uint vertAddress;
 uint triAddress;
 int levelsPerVariant;
 int variantCount;
-
-#include "Assets/Resources/Compute/Bindings/Dynamic/GeoShader/Registry/MiniMesh.hlsl"
 
 int bSTART_base;
 int bCOUNT_base;
@@ -179,12 +166,12 @@ void Main(uint3 id : SV_DispatchThreadID)
     }
 
     uint triIndex = LoadCounters(bSTART_base + startIndex + id.x);
-    uint3 sourceTri = SourceTriangles[_AddressDict[triAddress].y + triIndex];
+    uint3 sourceTri = LoadSourceTriangle(_AddressDict[triAddress].y + triIndex);
 
     SourceVertex inputs[3];
-    inputs[0] = SourceVertices[_AddressDict[vertAddress].y + sourceTri.x];
-    inputs[1] = SourceVertices[_AddressDict[vertAddress].y + sourceTri.y];
-    inputs[2] = SourceVertices[_AddressDict[vertAddress].y + sourceTri.z];
+    inputs[0] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri.x);
+    inputs[1] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri.y);
+    inputs[2] = LoadSourceVertex(_AddressDict[vertAddress].y + sourceTri.z);
 
     uint baseSC = GetBaseSubChunk(inputs);
     uint variant = GetShaderVariant(inputs);

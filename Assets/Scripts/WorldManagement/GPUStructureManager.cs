@@ -110,8 +110,8 @@ namespace Arterra.Core.Storage {
             prepareRegularSlots = BindRegular("PrepareRegularSlots", usesScratch: false);
             countRegularPlacements = BindRegular("CountRegularPlacements");
             buildRegularPrefixes = BindRegular("BuildRegularPrefixes", usesScratch: false);
-            writeRegularPlacements = BindRegular("WriteRegularPlacements", usesPlacements: true);
-            readRegularPlacements = BindRegular("ReadRegularPlacements", usesPlacements: true);
+            writeRegularPlacements = BindRegular("WriteRegularPlacements");
+            readRegularPlacements = BindRegular("ReadRegularPlacements");
         }
 
         internal static void PrepareRegular(ComputeShader sampler, int3 min, int3 max, int3 origin, float isoLevel) {
@@ -189,21 +189,15 @@ namespace Arterra.Core.Storage {
                 context.Args.CountToArgs(regularTranscriber, context.Work.Scratch, regularStructureCounter, kernel));
         }
 
-        private static int BindRegular(string name, bool usesScratch = true, bool usesPlacements = false) {
-            int kernel = ComputeBindings.FindKernel(regularTranscriber, name);
+        private static int BindRegular(string name, bool usesScratch = true) {
+            int kernel = regularTranscriber.FindKernel(name);
             var context = storageContext;
             context.SetBuffer(regularTranscriber, kernel, "_RegularCacheRequests", regularRequests);
             context.SetBuffer(regularTranscriber, kernel, "_AddressDict", context.Memory.Address);
             ComputeBuffer storage = context.Memory.GetBlockBuffer(regularAddress);
-            if (ComputeBindings.SupportsDynamicTypedBindings) {
-                context.SetBuffer(regularTranscriber, kernel, "regularCacheOffsets", storage);
-                if (usesPlacements)
-                    context.SetBuffer(regularTranscriber, kernel, "regularCache", storage);
-            } else {
-                context.SetBuffer(regularTranscriber, kernel, "regularCacheWords", storage);
-            }
+            context.SetBuffer(regularTranscriber, kernel, "regularCacheWords", storage);
             if (usesScratch)
-                ComputeBindings.BindShared(context, regularTranscriber, kernel, context.Work.Scratch, "structPoints", "counter");
+                context.SetBuffer(regularTranscriber, kernel, "SharedScratch", context.Work.Scratch);
             return kernel;
         }
 

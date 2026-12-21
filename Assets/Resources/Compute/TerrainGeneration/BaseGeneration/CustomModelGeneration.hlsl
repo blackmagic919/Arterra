@@ -36,7 +36,6 @@ StructuredBuffer<uint> _ModelIndices;
 StructuredBuffer<modelInfo> _ModelInfo;
 StructuredBuffer<submodelInfo> _SubmodelInfo;
 StructuredBuffer<matTerrain> _MatTerrainData;
-StructuredBuffer<uint2> Metadata;
 StructuredBuffer<uint> ModelFlags;
 uint useModelFlags;
 uint bSTART_modelFlags;
@@ -62,7 +61,7 @@ uint2 counterInd; // x = vertices, y = model triangles
 void ScatterMetadata(uint3 id : SV_DispatchThreadID) {
     if (id.x >= metadataCount) return;
 
-    uint cell = Metadata[bSTART_metadata + id.x].x;
+    uint cell = LoadMetadata(bSTART_metadata + id.x).x;
     if (cell >= modelGridSize.x * modelGridSize.y * modelGridSize.z) return;
     StoreModelDict(bSTART_modelDict + cell, id.x);
 }
@@ -85,7 +84,7 @@ void CollectModels(uint3 id : SV_DispatchThreadID) {
     uint candidate = LoadModelDict(bSTART_modelDict + cell);
     // Only uploaded metadata participates in validation; the model append count is unrelated.
     if (candidate < metadataCount) {
-        uint2 metadata = Metadata[bSTART_metadata + candidate];
+        uint2 metadata = LoadMetadata(bSTART_metadata + candidate);
         if (metadata.x == cell) info = metadata.y;
     }
 

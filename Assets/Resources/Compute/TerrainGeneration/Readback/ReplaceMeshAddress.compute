@@ -2,8 +2,10 @@
 #pragma kernel MeshAddress
 #pragma kernel ChunkOffset
 
-RWStructuredBuffer<uint3> MeshAddresses;
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Readback/ReplaceMeshAddress.hlsl"
+
 StructuredBuffer<uint2> _AddressDict;
+
 uint3 geoAddress; //vertex, baseTri, waterTri
 
 uint dictAddress;
@@ -13,20 +15,19 @@ uint hashIndex;
 void MeshAddress (uint3 id : SV_DispatchThreadID)
 {
     uint wAddress = _AddressDict[dictAddress].y + hashIndex;
-    MeshAddresses[wAddress] = uint3(
+    StoreMeshAddress(wAddress, uint3(
         _AddressDict[geoAddress.x].y,
         _AddressDict[geoAddress.y].y,
         _AddressDict[geoAddress.z].y
-    );
+    ));
 }
 
-RWStructuredBuffer<int3> ChunkOffsets;
 int3 chunkOffset;
 
 [numthreads(1,1,1)]
 void ChunkOffset (uint3 id : SV_DispatchThreadID)
 {
     uint wAddress = _AddressDict[dictAddress].y + hashIndex;
-    ChunkOffsets[wAddress] = chunkOffset;
+    StoreChunkOffset(wAddress, chunkOffset);
 }
 

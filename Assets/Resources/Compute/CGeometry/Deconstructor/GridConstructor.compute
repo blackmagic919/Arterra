@@ -1,17 +1,13 @@
 // Each #kernel tells which function to compile; you can have many kernels
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 
 #pragma kernel CSMain
-#pragma kernel CSMainTyped DTYPE_BINDINGS
 
-#if defined(DTYPE_BINDINGS)
-#define CSMain CSMainTyped
-#endif
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/Bindings/CGeometry/Deconstructor/GridConstructor.hlsl"
 
 const static int numThreads = 8;
 
 //Output
-#include "Assets/Resources/Compute/Bindings/Dynamic/CGeometry/Deconstructor/GridConstructor.hlsl"
 uint bCOUNTER_index;
 
 uint bSTART_index;

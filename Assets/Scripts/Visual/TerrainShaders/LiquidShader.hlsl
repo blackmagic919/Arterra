@@ -1,6 +1,11 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 #include "Assets/Resources/Compute/Utility/LambertShade.hlsl"
+#ifdef INDIRECT
+#include "Assets/Resources/Compute/Bindings/Utility/MeshVertices.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+#endif
 
 struct v2f
 {
@@ -10,7 +15,6 @@ struct v2f
     float4 screenPos : TEXCOORD2;
     nointerpolation int material: TEXCOORD3;
 };
-
 
 struct liquidMat{
     float4 WaterShallowCol;
@@ -24,38 +28,22 @@ struct liquidMat{
 
 StructuredBuffer<liquidMat> _MatLiquidData;
 
-
 TEXTURE2D(_LiquidFineWave);
 SAMPLER(sampler_LiquidFineWave);
 TEXTURE2D(_LiquidCoarseWave);
 SAMPLER(sampler_LiquidCoarseWave);
 
-
 #ifdef INDIRECT
 float4x4 _LocalToWorld;
 
-struct DrawVertex{
-    float3 positionOS;
-    float3 normalOS;
-    int2 material;
-};
-
-struct vInfo{
-    uint axis[3];
-};
-
-StructuredBuffer<DrawVertex> Vertices;
-StructuredBuffer<vInfo> Triangles;
-StructuredBuffer<uint2> _AddressDict;
 uint triAddress;
 uint vertAddress;
-
 
 v2f vert (uint vertexID: SV_VertexID){
     v2f o = (v2f)0;
 
-    uint vertInd = Triangles[_AddressDict[triAddress].y + (vertexID/3)].axis[vertexID%3];
-    DrawVertex input = Vertices[vertInd + _AddressDict[vertAddress].y];
+    uint vertInd = LoadTriangle(_AddressDict[triAddress].y + (vertexID/3))[vertexID%3];
+    DrawVertex input = LoadVertex(vertInd + _AddressDict[vertAddress].y);
 
     o.positionWS = mul(_LocalToWorld, float4(input.positionOS, 1)).xyz;
     o.normalWS = normalize(mul(_LocalToWorld, float4(input.normalOS, 0)).xyz);
@@ -92,8 +80,6 @@ v2f vert (appdata v)
 }
 #endif
 
-
-
 float3 triplanar(Texture2D waveText, SamplerState waveSampler, float3 worldPos, float scale, float3 normal, float2 offset = float2(0, 0)){
     float3 blendAxes = abs(normal);
     blendAxes /= dot(blendAxes, 1.0);
@@ -108,7 +94,6 @@ float3 triplanar(Texture2D waveText, SamplerState waveSampler, float3 worldPos, 
 
     return xProjection + yProjection + zProjection;
 }
-
 
 float3 blend_rnm(float3 n1, float3 n2)
 {
@@ -127,7 +112,6 @@ half4 frag (v2f IN) : SV_Target
     //SSUV and ViewVector need to be parallel to screen--so have to be done in pixel shader
 
     liquidMat matData = _MatLiquidData[IN.material];
-
 
     float2 waveOffsetFine = float2(_Time.x * matData.WaveSpeed.x, _Time.x * matData.WaveSpeed.x * 0.75);
     float2 waveOffsetCoarse = float2(_Time.x * matData.WaveSpeed.y * -0.5, _Time.x * matData.WaveSpeed.y * -0.25);

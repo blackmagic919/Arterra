@@ -264,9 +264,10 @@ namespace Arterra.Core.Storage {
             if ((long)source.count * source.stride / 4 < readOffset + words) return false;
             if ((long)dest.count * dest.stride / 4 < writeOffset + words) return false;
 
-            int kernel = indirectCopy.FindKernel("CopyBuffer");
+            bool addressPairs = source.stride == 2 * sizeof(uint);
+            int kernel = indirectCopy.FindKernel(addressPairs ? "CopyAddressWords" : "CopyBuffer");
             GraphicsResourceContext ctx = graphicsContext ?? SharedResourceManager.Graphics(context);
-            ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Source, source);
+            ctx.SetBuffer(indirectCopy, kernel, addressPairs ? ShaderIDProps.AddressDict : ShaderIDProps.Source, source);
             ctx.SetInt(indirectCopy, ShaderIDProps.ReadOffset, readOffset);
             ctx.SetBuffer(indirectCopy, kernel, ShaderIDProps.Destination, dest);
             ctx.SetInt(indirectCopy, ShaderIDProps.WriteOffset, writeOffset);

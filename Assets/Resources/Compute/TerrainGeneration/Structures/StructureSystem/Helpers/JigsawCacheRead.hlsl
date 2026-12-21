@@ -1,14 +1,10 @@
 #ifndef JIGSAW_CACHE_READ
 #define JIGSAW_CACHE_READ
 
-struct JigsawCacheRecord {
-    int3 position;
-    uint value;
-};
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureSystem/JigsawCache.hlsl"
 
-#include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawCache.hlsl"
+StructuredBuffer<uint2> _AddressDict;
 
-StructuredBuffer<uint2> jigsawCacheAddresses;
 StructuredBuffer<uint4> _JigsawCacheRequests;
 uint structureCacheAddress;
 uint jigsawCacheEnabled;
@@ -49,7 +45,7 @@ uint LocalCacheCell(int3 cell) {
 }
 
 uint JigsawSlotAddress(uint slot) {
-    return jigsawCacheAddresses[structureCacheAddress].y + slot * jigsawSlotStride;
+    return _AddressDict[structureCacheAddress].y + slot * jigsawSlotStride;
 }
 
 bool JigsawSlotOverflows(uint slot) {

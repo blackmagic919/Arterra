@@ -1,11 +1,14 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel CSMain
+
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/Utility/PerlinNoiseSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/CaveBiomeSampler.hlsl"
-const static int numThreads = 8;
+#include "Assets/Resources/Compute/Bindings/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
 
-#include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/SurfaceData.hlsl"
+StructuredBuffer<uint2> _AddressDict;
+
+const static int numThreads = 8;
 
 uint caveSizeSampler;
 uint caveShapeSampler;
@@ -18,16 +21,14 @@ int _BSkyStart;
 int _BSeaStart;
 int _BIgnoreBiome;
 
-StructuredBuffer<surfData> _SurfMemoryBuffer;
-StructuredBuffer<uint2> _SurfAddressDict;
 uint surfAddress;
 
 RWStructuredBuffer<uint> BiomeMap;
 uint bSTART_biome;
 
 surfData ReadSurfData(uint2 coord){
-    uint address = _SurfAddressDict[surfAddress].y + indexFromCoord2DManual(coord, numPointsPerAxis);
-    return _SurfMemoryBuffer[address];
+    uint address = _AddressDict[surfAddress].y + indexFromCoord2DManual(coord, numPointsPerAxis);
+    return LoadSurface(address);
 }
 
 [numthreads(numThreads,numThreads,numThreads)]

@@ -1,13 +1,17 @@
-#include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #pragma warning( disable: 3556) //stop warning about uint better than int
 #pragma warning( disable: 4000) //stop warning about short circuiting
 #pragma kernel CollectReal
 #pragma kernel CollectVisual
+
+#include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/Bindings/Utility/ChunkAddress.hlsl"
+
+StructuredBuffer<uint2> _AddressDict;
+
 const static int numThreads = 8;
 
 StructuredBuffer<uint> _MemoryBuffer;
-StructuredBuffer<CInfo> _AddressDict;
 RWStructuredBuffer<uint> MapData;
 uint bSTART_map;
 
@@ -21,7 +25,7 @@ uint ReadMapData(int3 sCoord){
     int3 coord = sCoord - dCC * mapChunkSize;
     int3 sCCoord = dCC + CCoord;
 
-    CInfo cHandle = _AddressDict[HashCoord(sCCoord)];
+    CInfo cHandle = LoadChunkAddress(HashCoord(sCCoord));
     int nSkipInc = (cHandle.offset & 0xFF);
 
     //this shouldn't happen as long as mapExtend >= 1
@@ -29,7 +33,7 @@ uint ReadMapData(int3 sCoord){
     //If the chunk is too not detail, just extend the current map
     else if(any(coord % nSkipInc != 0)){ 
         coord = clamp(sCoord, 0, mapChunkSize - 1);
-        cHandle = _AddressDict[HashCoord(CCoord)];
+        cHandle = LoadChunkAddress(HashCoord(CCoord));
         nSkipInc = (cHandle.offset & 0xFF);
     }
     
@@ -50,7 +54,6 @@ void CollectReal (uint3 id : SV_DispatchThreadID)
     MapData[index + bSTART_map] = ReadMapData(id);
 }
 
-StructuredBuffer<uint2> _DirectAddress;
 uint defAddress;
 int skipInc;
 
@@ -62,7 +65,7 @@ bool ReadRealMap(int3 sCoord, out uint info){
     int3 sCCoord = CCoord + dCC;
     sCoord -= dCC * mapChunkSize;
 
-    CInfo cHandle = _AddressDict[HashCoord(sCCoord)];
+    CInfo cHandle = LoadChunkAddress(HashCoord(sCCoord));
     int nSkipInc = (cHandle.offset & 0xFF);
     if(!Contains(cHandle, sCCoord)) return false; 
     else if(any(sCoord % nSkipInc) != 0) return false;
@@ -71,7 +74,7 @@ bool ReadRealMap(int3 sCoord, out uint info){
     //chunk that is created, even though it owns the data
     else if(any(sCoord == 0)){ 
         sCCoord += clamp(sCoord-1, -1, 0);
-        CInfo adjHandle = _AddressDict[HashCoord(sCCoord)];
+        CInfo adjHandle = LoadChunkAddress(HashCoord(sCCoord));
         if(!Contains(adjHandle, sCCoord)) return false;
     } 
 
@@ -86,7 +89,7 @@ bool ReadRealMap(int3 sCoord, out uint info){
 }
 
 uint ReadDefaultMap(int3 sCoord){
-    int address = _DirectAddress[defAddress].y;
+    int address = _AddressDict[defAddress].y;
     if(address == 0) return 0; else {//this should never happen
 
     int fChunkSize = mapChunkSize + 3;

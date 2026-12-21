@@ -109,9 +109,9 @@ public static class Generator {
             AnchorAxisCapacity(maxChunkSize, rSettings.mapChunkSize), gpuContext.Work.Scratch.count,
             StructSystem.MaxStepCandidatesPerTip, math.max(1, jigsaw.AnchorSamplesPerCell), walkBinShift, postBinShift, jigsaw.WalkRounds);
 
-        void BindScratch(ComputeShader shader, string kernelName, params string[] typedBindings) {
-            int kernel = ComputeBindings.FindKernel(shader, kernelName);
-            ComputeBindings.BindShared(gpuContext, shader, kernel, gpuContext.Work.Scratch, typedBindings);
+        void BindScratch(ComputeShader shader, string kernelName) {
+            int kernel = shader.FindKernel(kernelName);
+            gpuContext.SetBuffer(shader, kernel, "SharedScratch", gpuContext.Work.Scratch);
         }
 
         void BindWalkBins(ComputeShader shader) {
@@ -123,11 +123,11 @@ public static class Generator {
             gpuContext.SetInt(shader, "walkBinShift", offsets.walkBinShift);
         }
 
-        BindScratch(AnchorSampler, "SamplePoints", "anchors");
-        BindScratch(AnchorSampler, "AnalyzeAnchorCandidates", "counters", "anchors", "anchorWords");
-        BindScratch(AnchorSampler, "ElectAnchors", "counters", "anchors", "anchorWords");
-        BindScratch(AnchorSampler, "WriteAnchors", "counters", "anchors", "anchorWords", "anchorDict");
-        GPUStructureManager.PresetJigsawTranscriber(AnchorSampler, ComputeBindings.FindKernel(AnchorSampler, "WriteAnchors"),
+        BindScratch(AnchorSampler, "SamplePoints");
+        BindScratch(AnchorSampler, "AnalyzeAnchorCandidates");
+        BindScratch(AnchorSampler, "ElectAnchors");
+        BindScratch(AnchorSampler, "WriteAnchors");
+        GPUStructureManager.PresetJigsawTranscriber(AnchorSampler, AnchorSampler.FindKernel("WriteAnchors"),
             offsets, binHalfExtent, originOffset);
 
         gpuContext.SetInt(AnchorSampler, "coarseSSystemNoise", jigsaw.CoarseSSystemNoise);
@@ -145,12 +145,11 @@ public static class Generator {
         gpuContext.SetInt(AnchorSampler, "anchorColorCapacity", offsets.anchorColorCapacity);
         structureCreator.SetStructIDSettings(AnchorSampler, jigsaw.AdditionalSurfacePenetrationDepth);
 
-        BindScratch(GraphConnector, "PrepareSocketTips", "counters", "anchorDict", "anchors", "graphTips", "graphWords");
-        BindScratch(GraphConnector, "ProposeSocketEdges", "counters", "anchorDict", "anchors", "graphTips", "graphPairs", "graphWords");
-        BindScratch(GraphConnector, "BuildSocketEdges", "counters", "anchorDict", "graphPairs", "graphEdges", "graphWords");
-        BindScratch(GraphConnector, "SortSocketEdges", "counters", "anchorDict", "graphEdges", "graphWords");
-        BindScratch(GraphConnector, "ResolveSocketEdges",
-            "counters", "anchorDict", "anchors", "graphPairs", "graphEdges", "graphWords", "anchorPaths");
+        BindScratch(GraphConnector, "PrepareSocketTips");
+        BindScratch(GraphConnector, "ProposeSocketEdges");
+        BindScratch(GraphConnector, "BuildSocketEdges");
+        BindScratch(GraphConnector, "SortSocketEdges");
+        BindScratch(GraphConnector, "ResolveSocketEdges");
 
         gpuContext.SetInt(GraphConnector, "bCOUNT_dict", offsets.anchorDictCounter);
         gpuContext.SetInt(GraphConnector, "bSTART_dict", offsets.anchorDictStart);
@@ -171,15 +170,11 @@ public static class Generator {
         gpuContext.SetInt(GraphConnector, "bSTART_graphLinks", offsets.graphLinksStart);
         gpuContext.SetInt(GraphConnector, "cacheSocketPathsStart", offsets.cacheSocketPathsStart);
 
-        BindScratch(PathWalker, "BinWalkAnchors", "counters", "anchorDict", "anchors", "graphWords", "walkBinNodes", "anchorConnections");
-        BindScratch(PathWalker, "ProposeSteps",
-            "counters", "anchorPaths", "anchors", "walkQueues", "walkRoutes", "walkTerrain", "walkStates", "walkCandidates", "graphWords");
-        BindScratch(PathWalker, "TestFirstTerrain",
-            "counters", "walkQueues", "walkRoutes", "walkTerrain", "walkCandidates", "graphWords", "walkBinNodes");
-        BindScratch(PathWalker, "TestRemainingTerrain",
-            "walkQueues", "walkRoutes", "walkTerrain", "walkCandidates", "graphWords", "walkBinNodes");
-        BindScratch(PathWalker, "ResolveSteps",
-            "counters", "walkQueues", "walkRoutes", "walkTerrain", "walkStates", "walkCandidates", "graphWords", "walkBinNodes");
+        BindScratch(PathWalker, "BinWalkAnchors");
+        BindScratch(PathWalker, "ProposeSteps");
+        BindScratch(PathWalker, "TestFirstTerrain");
+        BindScratch(PathWalker, "TestRemainingTerrain");
+        BindScratch(PathWalker, "ResolveSteps");
 
         gpuContext.SetInt(PathWalker, "bCOUNT_paths", offsets.anchorPathCounter);
         gpuContext.SetInt(PathWalker, "bCOUNT_cacheWalkSources", offsets.cacheWalkSourceCounter);
@@ -204,12 +199,9 @@ public static class Generator {
         gpuContext.SetInt(PathWalker, "oCellOffset", originOffset);
         structureCreator.SetStructIDSettings(PathWalker);
 
-        BindScratch(StructureEmitter, "EmitPaths",
-            "counters", "anchorPaths", "anchors", "anchorConnections", "SocketCaps", "intermediateStructures", "walkStates");
-        BindScratch(StructureEmitter, "EmitAnchors",
-            "counters", "anchorDict", "anchors", "anchorConnections", "SocketCaps", "intermediateStructures");
-        BindScratch(StructureEmitter, "EmitSocketCaps",
-            "counters", "SocketCaps", "intermediateStructures", "graphWords", "walkBinNodes", "anchorPaths");
+        BindScratch(StructureEmitter, "EmitPaths");
+        BindScratch(StructureEmitter, "EmitAnchors");
+        BindScratch(StructureEmitter, "EmitSocketCaps");
         BindWalkBins(StructureEmitter);
 
         gpuContext.SetInt(StructureEmitter, "bCOUNT_paths", offsets.anchorPathCounter);
@@ -230,12 +222,9 @@ public static class Generator {
         gpuContext.SetInt(StructureEmitter, "maxCapSteps", GPUStructureManager.MaxCapSteps);
         structureCreator.SetStructIDSettings(StructureEmitter);
 
-        BindScratch(StructurePostProcess, "BuildStructureBins",
-            "counters", "intermediateStructures", "graphWords");
-        BindScratch(StructurePostProcess, "CalculateMinDepths",
-            "counters", "intermediateStructures", "graphWords", "anchorPaths", "SocketCaps", "anchorConnections");
-        BindScratch(StructurePostProcess, "EmitFinalStructures",
-            "counters", "intermediateStructures", "finalStructures", "anchorPaths", "SocketCaps", "anchorConnections", "graphWords");
+        BindScratch(StructurePostProcess, "BuildStructureBins");
+        BindScratch(StructurePostProcess, "CalculateMinDepths");
+        BindScratch(StructurePostProcess, "EmitFinalStructures");
 
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_final", offsets.finalStructsCounter);
         gpuContext.SetInt(StructurePostProcess, "bSTART_binHeads", offsets.postBinHeadsStart);
@@ -304,16 +293,16 @@ public static class Generator {
         gpuContext.SetInt(AnchorSampler, "numPointsPerAxis", numCellsPerAxis);
         gpuContext.Work.SetSampleData(AnchorSampler, (float3)planOrigin, 1);
 
-        int sample = ComputeBindings.FindKernel(AnchorSampler, "SamplePoints");
+        int sample = AnchorSampler.FindKernel("SamplePoints");
         int sampleGroups = AnchorDispatchGroups(sample, numCellsPerAxis);
         gpuContext.Dispatch(AnchorSampler, sample, sampleGroups, sampleGroups, sampleGroups);
 
         int candidateCount = checked(cellCount * offsets.anchorSamplesPerCell);
         gpuContext.SetInt(AnchorSampler, "anchorCandidateCount", candidateCount);
-        int analyze = ComputeBindings.FindKernel(AnchorSampler, "AnalyzeAnchorCandidates");
+        int analyze = AnchorSampler.FindKernel("AnalyzeAnchorCandidates");
         gpuContext.Dispatch(AnchorSampler, analyze, AnchorDispatchGroups(analyze, candidateCount), 1, 1);
 
-        int elect = ComputeBindings.FindKernel(AnchorSampler, "ElectAnchors");
+        int elect = AnchorSampler.FindKernel("ElectAnchors");
         int colorGroups = AnchorDispatchGroups(elect, AnchorCellsPerColor(numCellsPerAxis) * offsets.anchorSamplesPerCell);
         for (int color = 0; color < ANCHOR_COLORS; color++) {
             gpuContext.SetInt(AnchorSampler, "anchorColor", color);
@@ -321,7 +310,7 @@ public static class Generator {
         }
 
         gpuContext.SetInt(AnchorSampler, "anchorCellCount", cellCount);
-        int write = ComputeBindings.FindKernel(AnchorSampler, "WriteAnchors");
+        int write = AnchorSampler.FindKernel("WriteAnchors");
         gpuContext.Dispatch(AnchorSampler, write, AnchorDispatchGroups(write, cellCount), 1, 1);
     }
 
@@ -357,10 +346,10 @@ public static class Generator {
         DispatchCounted(PathWalker, "BinWalkAnchors", offsets.anchorDictCounter);
         GPUStructureManager.RestoreJigsawBlockers(binsPerAxis);
 
-        int propose = ComputeBindings.FindKernel(PathWalker, "ProposeSteps");
-        int testFirstTerrain = ComputeBindings.FindKernel(PathWalker, "TestFirstTerrain");
-        int testRemainingTerrain = ComputeBindings.FindKernel(PathWalker, "TestRemainingTerrain");
-        int resolve = ComputeBindings.FindKernel(PathWalker, "ResolveSteps");
+        int propose = PathWalker.FindKernel("ProposeSteps");
+        int testFirstTerrain = PathWalker.FindKernel("TestFirstTerrain");
+        int testRemainingTerrain = PathWalker.FindKernel("TestRemainingTerrain");
+        int resolve = PathWalker.FindKernel("ResolveSteps");
         PathWalker.GetKernelThreadGroupSizes(resolve, out uint pathsPerGroup, out _, out _);
 
         // Each matched path reserves two sockets. A cell has at most six.
@@ -413,17 +402,17 @@ public static class Generator {
         ComputeBuffer scratch = gpuContext.Work.Scratch;
         gpuContext.Work.ClearRange(scratch, numBinsPerAxis * numBinsPerAxis * numBinsPerAxis, offsets.postBinHeadsStart);
         // All three kernels use the same group size and intermediate count.
-        int build = ComputeBindings.FindKernel(StructurePostProcess, "BuildStructureBins");
+        int build = StructurePostProcess.FindKernel("BuildStructureBins");
         StructurePostProcess.GetKernelThreadGroupSizes(build, out uint threads, out _, out _);
         ComputeBuffer args = gpuContext.Args.CountToArgs((int)threads, scratch, offsets.intermediateStructCounter);
         gpuContext.DispatchIndirect(StructurePostProcess, build, args);
-        gpuContext.DispatchIndirect(StructurePostProcess, ComputeBindings.FindKernel(StructurePostProcess, "CalculateMinDepths"), args);
-        gpuContext.DispatchIndirect(StructurePostProcess, ComputeBindings.FindKernel(StructurePostProcess, "EmitFinalStructures"), args);
+        gpuContext.DispatchIndirect(StructurePostProcess, StructurePostProcess.FindKernel("CalculateMinDepths"), args);
+        gpuContext.DispatchIndirect(StructurePostProcess, StructurePostProcess.FindKernel("EmitFinalStructures"), args);
     }
 
     private static void DispatchCounted(ComputeShader shader, string kernelName, int counter) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
-        int kernel = ComputeBindings.FindKernel(shader, kernelName);
+        int kernel = shader.FindKernel(kernelName);
         shader.GetKernelThreadGroupSizes(kernel, out uint threads, out _, out _);
         ComputeBuffer args = gpuContext.Args.CountToArgs((int)threads, gpuContext.Work.Scratch, counter);
         gpuContext.DispatchIndirect(shader, kernel, args);
@@ -579,7 +568,7 @@ public static class Generator {
             }
         }
 
-        // Typed bindings address elements of different strides in the same word buffer.
+        // Binding accessors accept record indices. Align the next region to its record size.
         private static int Allocate(ref int word, int count, int stride) {
             int start = checked((word + stride - 1) / stride);
             word = checked((start + count) * stride);

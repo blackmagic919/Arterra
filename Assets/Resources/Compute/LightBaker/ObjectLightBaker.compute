@@ -1,22 +1,23 @@
+#pragma kernel BakeLights
+
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/LightBaker/LightLookup.hlsl"
+#include "Assets/Resources/Compute/Bindings/LightBaker/LightUpdates.hlsl"
 
-#pragma kernel BakeLights
 const static int numThreads = 128;
 //Global Lookup Buffers
-StructuredBuffer<uint2> CurUpdateSubChunks;
 
 //This code is so illegible I'm sorry
 [numthreads(numThreads,1,1)]
 void BakeLights (uint3 id : SV_DispatchThreadID)
 {
-    uint count = CurUpdateSubChunks[bCOUNT.z].x;
+    uint count = LoadLightUpdate(bCOUNT.z).x;
     if(id.x >= count) return;//
 
     uint ind = bSTART.z + id.x;
-    uint2 SubChunkInfo = CurUpdateSubChunks[ind]; //x -> chunk index, y -> subchunk index
-    CInfo cHandle = _AddressDict[SubChunkInfo.x];
+    uint2 SubChunkInfo = LoadLightUpdate(ind); //x -> chunk index, y -> subchunk index
+    CInfo cHandle = LoadChunkAddress(SubChunkInfo.x);
     if(cHandle.address == 0) return;
 
     uint3 SubChunkOrigin; uint sChunkAxis = subChunksAxis;
@@ -69,7 +70,6 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
         if(sMCoord.z == 0) isDirty |= flags << 5;
     }
 
-    
     SubChunkOrigin /= subChunkSize;
     //Set Neighbor Propogation Flags
     uint SIndex = indexFromCoordManual(SubChunkOrigin, subChunksAxis);

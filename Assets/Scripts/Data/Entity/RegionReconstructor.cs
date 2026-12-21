@@ -28,13 +28,12 @@ public class RegionReconstructor{
     public static void PresetData() {
         GraphicsResourceContext gpuContext = GraphicsRendering;
         MarchRegion = Resources.Load<ComputeShader>("Compute/CGeometry/RegionMarch/MarchingCubes");
-        marchRegionKernel = ComputeBindings.FindKernel(MarchRegion, "March");
+        marchRegionKernel = MarchRegion.FindKernel("March");
         bufferOffsets = new RegionOffsets(Config.CURRENT.Quality.Terrain.value.mapChunkSize + 1, 0);
         Arterra.Engine.Terrain.Map.Creator.GeoGenOffsets wOffsets = Arterra.Engine.Terrain.Map.Creator.bufferOffsets;
         gpuContext.SetBuffer(MarchRegion, marchRegionKernel, "MapData", gpuContext.Work.Transfer);
         gpuContext.SetBuffer(MarchRegion, marchRegionKernel, "MapFlags", gpuContext.Work.Transfer);
-        ComputeBindings.BindShared(gpuContext, MarchRegion, marchRegionKernel, gpuContext.Work.Scratch,
-            "vertexes", "triangles", "triangleDict", "counter");
+        gpuContext.SetBuffer(MarchRegion, marchRegionKernel, "SharedScratch", gpuContext.Work.Scratch);
         gpuContext.SetInts(MarchRegion, "counterInd", new int[3]{wOffsets.vertexCounter, wOffsets.baseTriCounter, wOffsets.waterTriCounter});
         gpuContext.SetInt(MarchRegion, "meshSkipInc", 1); //we are only dealing with same size chunks in this model
 
