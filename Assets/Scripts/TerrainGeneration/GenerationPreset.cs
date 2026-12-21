@@ -58,6 +58,7 @@ public static class SystemProtocol{
         GenerationPreset.Initialize();
 
         GPUMapManager.Initialize();
+        GPUStructureManager.Initialize();
         CPUMapManager.Initialize();
         WorldDataHandler.Initialize();
 
@@ -191,6 +192,7 @@ public static class SystemProtocol{
         TryShutdown(() => BlindnessPass.Release(), nameof(BlindnessPass));
         TryShutdown(() => SubChunkShaderGraph.Unset(), nameof(SubChunkShaderGraph));
         TryShutdown(() => Readback.AsyncMeshReadback.Release(), nameof(Readback.AsyncMeshReadback));
+        TryShutdown(() => GPUStructureManager.Release(), nameof(GPUStructureManager));
         TryShutdown(() => GPUMapManager.Release(), nameof(GPUMapManager));
         TryShutdown(() => GenerationPreset.Release(), nameof(GenerationPreset));
         TryShutdown(() => WorldDataHandler.Release(), nameof(WorldDataHandler));

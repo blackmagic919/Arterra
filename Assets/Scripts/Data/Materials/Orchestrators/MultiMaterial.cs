@@ -31,7 +31,7 @@ namespace Arterra.Data.Material
         public virtual void OnPlaced(int3 coord, in MapData current, in MapData desired) {}
         public virtual void OnEntityTouchSolid(int3 GCoord, Entity.Entity entity){}
         public virtual void OnEntityTouchLiquid(int3 GCoord, Entity.Entity entity){}
-        public virtual object ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) => null;
+        public virtual void ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) { }
     }
 
     [CreateAssetMenu(menuName = "Generation/MaterialData/MultiMaterial")]
@@ -99,11 +99,10 @@ namespace Arterra.Data.Material
                 material.Value.OnEntityTouchLiquid(GCoord, entity);
         }
 
-        public override object ConstructMetaData(int3 GCoord, MetaConstructor constructor) {
-            object result = constructor;
+        public override void ConstructMetaData(int3 GCoord, MetaConstructor constructor) {
+            base.ConstructMetaData(GCoord, constructor);
             foreach (var material in Behaviors.Reg.value)
-                result = material.Value.ConstructMetaData(GCoord, constructor);
-            return result;
+                material.Value.ConstructMetaData(GCoord, constructor);
         }
     }
 }

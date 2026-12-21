@@ -89,6 +89,7 @@ MonoBehaviour:
           - {fileID: 11400000, guid: d124f377bd2cb4aa5bd990d1f6f7abec, type: 2}
           - {fileID: 11400000, guid: f43ba0e016f9048f19d53360ecd7d0c6, type: 2}
           - {fileID: 11400000, guid: e4d7966289e5e4d3592416715aca0ce4, type: 2}
+          - {fileID: 11400000, guid: 0520076baadd4223a84867fa0673d4f8, type: 2}
           - {fileID: 11400000, guid: 2fcf83b298d6d4ad69fa82f5c6b1a940, type: 2}
         PlayerSettings:
           value:
@@ -369,7 +370,7 @@ MonoBehaviour:
           value:
             ServiceUrl:
               Enabled: 0
-              Value:
+              Value: 
             Authoritative: 0
             MaxPlayers: 4
         StartupPlacement:
@@ -936,7 +937,7 @@ MonoBehaviour:
             ToolDamage: 0
             GivesItem: 1
         ReachDistance: 8
-        CylinderRadius: 1
+        CylinderRadius: 0.25
         PickupRate: 10
         AttackDamage: 2
         AttackFrequency: 0.25

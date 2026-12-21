@@ -91,7 +91,9 @@ float snoise(float3 v)
     float4 x = (x_ * 2.0 + 0.5) / 7.0 - 1.0;
     float4 y = (y_ * 2.0 + 0.5) / 7.0 - 1.0;
 
-    float4 h = 1.0 - abs(x) - abs(y);
+    // Use the integer gradient coordinates so rounding cannot flip an edge point.
+    float4 edge = 14.0 - abs(4.0 * x_ - 13.0) - abs(4.0 * y_ - 13.0);
+    float4 h = edge / 14.0;
 
     float4 b0 = float4(x.xy, y.xy);
     float4 b1 = float4(x.zw, y.zw);
@@ -100,7 +102,7 @@ float snoise(float3 v)
     //float4 s1 = float4(lessThan(b1, 0.0)) * 2.0 - 1.0;
     float4 s0 = floor(b0) * 2.0 + 1.0;
     float4 s1 = floor(b1) * 2.0 + 1.0;
-    float4 sh = -step(h, 0.0);
+    float4 sh = step(0.0, edge) - 1.0;
 
     float4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
     float4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
@@ -133,8 +135,8 @@ float snoise2D(float2 v) {
                             0.024390243902439); // 1.0 / 41.0
 
     // First corner
-    float2 i  = floor(v + dot(v, C.yy));
-    float2 x0 = v -   i + dot(i, C.xx);
+    precise float2 i = floor(v + dot(v, C.yy));
+    precise float2 x0 = v - i + dot(i, C.xx);
 
     // Other corners
     float2 i1;
@@ -183,8 +185,8 @@ float3 snoise2D_grad(float2 v) {
                             -0.577350269189626,
                             0.024390243902439);
 
-    float2 i = floor(v + dot(v, C.yy));
-    float2 x0 = v - i + dot(i, C.xx);
+    precise float2 i = floor(v + dot(v, C.yy));
+    precise float2 x0 = v - i + dot(i, C.xx);
     float2 i1;
     i1.x = step(x0.y, x0.x);
     i1.y = 1.0 - i1.x;
@@ -254,7 +256,9 @@ float4 snoise_grad(float3 v)
     float4 x = (x_ * 2.0 + 0.5) / 7.0 - 1.0;
     float4 y = (y_ * 2.0 + 0.5) / 7.0 - 1.0;
 
-    float4 h = 1.0 - abs(x) - abs(y);
+    // Match the scalar sampler's fold at the octahedron edge.
+    float4 edge = 14.0 - abs(4.0 * x_ - 13.0) - abs(4.0 * y_ - 13.0);
+    float4 h = edge / 14.0;
 
     float4 b0 = float4(x.xy, y.xy);
     float4 b1 = float4(x.zw, y.zw);
@@ -263,7 +267,7 @@ float4 snoise_grad(float3 v)
     //float4 s1 = float4(lessThan(b1, 0.0)) * 2.0 - 1.0;
     float4 s0 = floor(b0) * 2.0 + 1.0;
     float4 s1 = floor(b1) * 2.0 + 1.0;
-    float4 sh = -step(h, 0.0);
+    float4 sh = step(0.0, edge) - 1.0;
 
     float4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
     float4 a1 = b1.xzyw + s1.xzyw * sh.zzww;

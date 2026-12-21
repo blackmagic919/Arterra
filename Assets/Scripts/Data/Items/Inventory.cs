@@ -73,21 +73,10 @@ namespace Arterra.Data.Item {
                 int seed = GCoord.x ^ GCoord.y ^ GCoord.z ^ this.GetHashCode();
                 Unity.Mathematics.Random rng = CustomUtility.SeedRng(seed);
 
-                var lootTable = constructor.LootTable.value;
                 for (int i = 0; i < capacity; i++) {
-                    foreach (var loot in lootTable) {
-                        if (rng.NextFloat() > loot.DropChance)
-                            continue;
-
-                        IItem item = Config.CURRENT.Generation.Items.Retrieve(loot.DropItem).Item;
-                        int amount = (int)math.round(rng.NextFloat() * item.UnitSize * loot.DropMultiplier * 2);
-                        amount = math.min(amount, item.StackLimit);
-                        if (amount <= 0) continue;
-
-                        item.Create(item.Index, amount);
+                    IItem item = constructor.RollLoot(ref rng);
+                    if (item != null)
                         AddEntry(item, i);
-                        break;
-                    }
                 }
             }
 

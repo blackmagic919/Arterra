@@ -13,6 +13,8 @@ uint LoadCounter(uint index) {
     return SharedScratch[word];
 }
 
+void StoreCounter(uint index, uint value) { SharedScratch[index] = value; }
+
 structureData LoadGenStructures(uint index) {
     uint word = index * 4;
     structureData value;

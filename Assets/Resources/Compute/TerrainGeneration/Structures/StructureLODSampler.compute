@@ -9,6 +9,8 @@
 
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/RegularCacheRequest.hlsl"
 
 const static int numLoDThreads = 8;
 const static int numChunkThreads = 64;
@@ -31,6 +33,7 @@ int3 gridMin;
 int3 gridMax;
 int3 planOrigin;
 int structureGridSize;
+uint readRegularCache;
 
 
 //The average number of structures at minimum LoD(not collective LoD)
@@ -68,8 +71,16 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     uint overlapOffset = id.x / cellCount;
     uint chunkOverlap = maxCells / cellCount + (cellIndex < maxCells % cellCount ? 1 : 0);
     int3 firstCell = lastCell - (int3)size + 1;
-    int3 cellOffset = int3(cellIndex % size.x, (cellIndex / size.x) % size.y, cellIndex / (size.x * size.y));
+    int3 cellOffset = (int3)coordFromIndexIrregular(cellIndex, size.yx).zyx;
     int3 cell = firstCell + cellOffset;
+    if (readRegularCache != 0u) {
+        int maxReach = (maxLOD + 1) * structureGridSize - 1;
+        uint3 local = (uint3)(cell - GridCell(gridMin - maxReach));
+        uint request = indexFromCoordIrregular(local, maxSize.yz);
+        uint lowestLoD = _RegularCacheRequests[request].lowestLoDPlusOne;
+        if (lowestLoD != 0u && (uint)lod + 1u >= lowestLoD)
+            return;
+    }
 
     uint seed = Random(cell) ^ Random(lod);
     uint totalPoints = uint(

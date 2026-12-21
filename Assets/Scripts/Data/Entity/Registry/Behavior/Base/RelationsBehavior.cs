@@ -208,7 +208,7 @@ namespace Arterra.Data.Entity.Behavior {
                     if (kv.Key == friend.info.rtEntityId) continue;
                     float gossipAmount = talkAmount * (kv.Value / thirdPartyTopics) * closeness;
                     float dAffection = gossipAmount * GossipStrength;
-                    friendRelations.AddAffection(kv.Key, dAffection);
+                    EntityManager.AddHandlerEvent(() => friendRelations.AddAffection(kv.Key, dAffection));
                 } 
                 GossipTopic gossipData = Gossip[friend.info.rtEntityId];
                 gossipData.TalkedTo += talkAmount;
@@ -230,7 +230,7 @@ namespace Arterra.Data.Entity.Behavior {
                     //Decrease gossipAmount by amount we're talking. This condition tightens convergence
                     topics[i] = (subject, topic.Item2 - gossipAmount);
                     float dAffection = gossipAmount * GossipStrength;
-                    friendRelations.AddAffection(subject, dAffection);
+                    EntityManager.AddHandlerEvent(() => friendRelations.AddAffection(subject, dAffection));
                     
                     GossipTopic gossipData = Gossip[subject];
                     gossipData.TalkedAbout += gossipAmount;

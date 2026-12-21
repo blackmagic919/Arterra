@@ -16,4 +16,12 @@ bool IntersectsAABB(int3 aMin, int3 aMax, int3 bMin, int3 bMax) {
     return all(aMin < bMax) && all(bMin < aMax);
 }
 
+int3 StructureBinCoord(int3 position, uint shift, int binsPerAxis) {
+    return clamp((position - oCellOffset) >> shift, 0, binsPerAxis - 1);
+}
+
+int3 StructureBoundsCenter(int3 minBounds, int3 maxBounds) {
+    return minBounds + (maxBounds - minBounds) / 2;
+}
+
 #endif

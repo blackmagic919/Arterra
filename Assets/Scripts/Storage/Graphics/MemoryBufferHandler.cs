@@ -40,6 +40,7 @@ namespace Arterra.Configuration.Quality {
          /// <exclude />
         protected bool initialized;
         protected readonly GraphicsResourceContext GraphicsContext;
+        protected readonly int MaxStorageBufferWords;
 
         /// <summary>
         /// Initializes the <see cref="MemoryBufferHandler"/>. Allocates a memory heap on the GPU for use in the terrain generation process.
@@ -50,7 +51,9 @@ namespace Arterra.Configuration.Quality {
             GraphicsContext = graphicsContext ?? GraphicsGeneration;
             if (initialized) Release();
 
-            _GPUMemorySource = new ComputeBuffer(settings.StorageSize, sizeof(uint), ComputeBufferType.Structured, ComputeBufferMode.Immutable);
+            MaxStorageBufferWords = (int)Math.Min(int.MaxValue, SystemInfo.maxGraphicsBufferSize / sizeof(uint));
+            int storageWords = Math.Min(settings.StorageSize, MaxStorageBufferWords);
+            _GPUMemorySource = new ComputeBuffer(storageWords, sizeof(uint), ComputeBufferType.Structured, ComputeBufferMode.Immutable);
             //2 channels, 1 for size, 2 for memory address
             _EmptyBlockHeap = new ComputeBuffer(settings.HeapSize, sizeof(uint) * 2, ComputeBufferType.Structured, ComputeBufferMode.Immutable);
             _AddressBuffer = new LogicalBlockBuffer(GraphicsBuffer.Target.Structured, settings.AddressSize + 1, sizeof(uint) * 2);
@@ -58,7 +61,7 @@ namespace Arterra.Configuration.Quality {
             Preset();
 
             initialized = true;
-            PrepareMemory(settings);
+            PrepareMemory();
         }
 
         /// <summary>
@@ -103,11 +106,11 @@ namespace Arterra.Configuration.Quality {
             GraphicsContext.SetBuffer(d_DeallocateShader, 0, "_Heap", _EmptyBlockHeap);
         }
 
-        private void PrepareMemory(Memory settings) {
+        private void PrepareMemory() {
             int kernel = HeapSetupShader.FindKernel("Prepare");
             GraphicsContext.SetBuffer(HeapSetupShader, kernel, "_SourceMemory", _GPUMemorySource);
             GraphicsContext.SetBuffer(HeapSetupShader, kernel, "_Heap", _EmptyBlockHeap);
-            GraphicsContext.SetInt(HeapSetupShader, "_BufferSize4Bytes", settings.StorageSize);
+            GraphicsContext.SetInt(HeapSetupShader, "_BufferSize4Bytes", _GPUMemorySource.count);
 
             GraphicsContext.Dispatch(HeapSetupShader, kernel, 1, 1, 1);
         }

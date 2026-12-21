@@ -345,10 +345,11 @@ namespace Arterra.Core.Storage{
         /// within <see cref="numChunksRadius"/> distance of the coordinate. </summary>
         /// <param name="CCoord">A coordinate in chunk space</param>
         /// <returns>The associated hash index</returns>
-        public static int HashCoord(int3 CCoord) {
-            int3 hashCoord = ((CCoord % numChunksAxis) + numChunksAxis) % numChunksAxis;
-            int hash = (hashCoord.x * numChunksAxis * numChunksAxis) + (hashCoord.y * numChunksAxis) + hashCoord.z;
-            return hash;
+        public static int HashCoord(int3 CCoord) => HashCoord(CCoord, numChunksAxis);
+
+        internal static int HashCoord(int3 CCoord, int axis) {
+            int3 hashCoord = ((CCoord % axis) + axis) % axis;
+            return CustomUtility.indexFromCoord(hashCoord, axis);
         }
 
         /// <summary> The buffer containing all map information managed and tracked by <see cref="GPUMapManager"/>. </summary>

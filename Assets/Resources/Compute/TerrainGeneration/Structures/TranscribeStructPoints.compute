@@ -2,15 +2,33 @@
 #pragma kernel Transcribe
 #pragma kernel TranscribeTyped DTYPE_BINDINGS
 #pragma kernel TranscribeSharedHeap SHARED_HEAP_BINDING
+#pragma kernel PrepareRegularSlots
+#pragma kernel CountRegularPlacements
+#pragma kernel BuildRegularPrefixes
+#pragma kernel WriteRegularPlacements
+#pragma kernel ReadRegularPlacements
+#pragma kernel PrepareRegularSlotsTyped DTYPE_BINDINGS
+#pragma kernel CountRegularPlacementsTyped DTYPE_BINDINGS
+#pragma kernel BuildRegularPrefixesTyped DTYPE_BINDINGS
+#pragma kernel WriteRegularPlacementsTyped DTYPE_BINDINGS
+#pragma kernel ReadRegularPlacementsTyped DTYPE_BINDINGS
 
 #if defined(DTYPE_BINDINGS)
 #define Transcribe TranscribeTyped
+#define PrepareRegularSlots PrepareRegularSlotsTyped
+#define CountRegularPlacements CountRegularPlacementsTyped
+#define BuildRegularPrefixes BuildRegularPrefixesTyped
+#define WriteRegularPlacements WriteRegularPlacementsTyped
+#define ReadRegularPlacements ReadRegularPlacementsTyped
 #elif defined(SHARED_HEAP_BINDING)
 #define Transcribe TranscribeSharedHeap
 #endif
 
 
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureTypes.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/RegularCacheRequest.hlsl"
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/Utility/RotationTables.hlsl"
 
 const static uint numThreads = 128;
 
@@ -18,6 +36,11 @@ struct genPoint {
     int3 position;
     uint config;
     uint index;
+};
+
+struct cachedStructurePoint {
+    int3 position;
+    uint meta;
 };
 
 uint GPConfig;
@@ -29,6 +52,21 @@ uint mAddressIndex;
 uint bSTART_struct;
 uint bCOUNT_struct;
 uint bCOUNT_genPointWrite;
+
+uint regularCacheAddress;
+uint regularSlotCapacity;
+uint regularHeaderSize;
+uint regularLoDCount;
+uint bCOUNT_regular;
+uint bCOUNT_beforeRegular;
+uint bSTART_regular;
+uint bSTART_regularLoDs;
+int regularGridSize;
+uint3 regularCellCount;
+int3 regularFirstCell;
+int3 regularPlanOrigin;
+int3 regularClipMin;
+int3 regularClipMax;
 
 
 [numthreads(numThreads,1,1)]
@@ -57,4 +95,108 @@ void Transcribe (uint3 id : SV_DispatchThreadID)
     genMeta.index = structureIndex;
     genMeta.config = GPConfig | (rot.y << 8) | (rot.x << 16) | (rot.z << 24);
     StoreMetaPoint(pointAddress, genMeta);
+}
+
+uint RegularSlotAddress(uint slot) {
+    return _AddressDict[regularCacheAddress].y + slot * (regularHeaderSize + regularSlotCapacity);
+}
+
+uint RegularOffsetStart(uint slot) { return slot * 4u; }
+
+uint FirstCachedLoD(RegularCacheRequest request) {
+    return request.lowestLoDPlusOne == 0u ? regularLoDCount + 1u : request.lowestLoDPlusOne;
+}
+
+[numthreads(numThreads, 1, 1)]
+void PrepareRegularSlots(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= regularCellCount.x * regularCellCount.y * regularCellCount.z) return;
+    RegularCacheRequest request = _RegularCacheRequests[id.x];
+    if (request.writeFromLoDPlusOne == 0u) return;
+    uint header = RegularOffsetStart(RegularSlotAddress(request.slot));
+    if (request.lowestLoDPlusOne == 0u)
+        StoreRegularCacheOffset(header, 0u);
+    for (uint lod = request.writeFromLoDPlusOne; lod < FirstCachedLoD(request); lod++)
+        StoreRegularCacheOffset(header + lod, 0u);
+}
+
+bool GetRegularWrite(uint index, out cachedStructurePoint cached, out uint slot, out uint lod) {
+    cached = (cachedStructurePoint)0;
+    slot = lod = 0u;
+    if (index >= LoadCounter(bCOUNT_regular) || index < LoadCounter(bCOUNT_beforeRegular)) return false;
+    structureData placement = LoadStructPoints(bSTART_regular + index);
+    if (placement.meta == asuint(-1)) return false;
+    cached.position = (int3)placement.structurePos + regularPlanOrigin;
+    cached.meta = placement.meta;
+    int3 negative = cached.position >> 31;
+    int3 cell = (cached.position - negative) / regularGridSize + negative - regularFirstCell;
+    if (any(cell < 0) || any(cell >= (int3)regularCellCount)) return false;
+    RegularCacheRequest request = _RegularCacheRequests[indexFromCoordIrregular((uint3)cell, regularCellCount.yz)];
+    if (request.writeFromLoDPlusOne == 0u) return false;
+    lod = LoadCounter(bSTART_regularLoDs + index) + 1u;
+    slot = RegularSlotAddress(request.slot);
+    return lod >= request.writeFromLoDPlusOne && lod < FirstCachedLoD(request);
+}
+
+[numthreads(numThreads, 1, 1)]
+void CountRegularPlacements(uint3 id : SV_DispatchThreadID) {
+    cachedStructurePoint cached;
+    uint slot, lod, unused;
+    if (!GetRegularWrite(id.x, cached, slot, lod)) return;
+    uint header = RegularOffsetStart(slot);
+    AddRegularCacheOffset(header, unused);
+    AddRegularCacheOffset(header + lod, unused);
+}
+
+[numthreads(numThreads, 1, 1)]
+void BuildRegularPrefixes(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= regularCellCount.x * regularCellCount.y * regularCellCount.z) return;
+    RegularCacheRequest request = _RegularCacheRequests[id.x];
+    if (request.writeFromLoDPlusOne == 0u) return;
+    uint header = RegularOffsetStart(RegularSlotAddress(request.slot));
+    if (LoadRegularCacheOffset(header) == 0u) return;
+    uint count = request.lowestLoDPlusOne == 0u ? 0u : LoadRegularCacheOffset(header + request.lowestLoDPlusOne);
+    // Coarser LoDs are first, so an existing list can grow towards finer LoDs.
+    for (uint lod = FirstCachedLoD(request); lod > request.writeFromLoDPlusOne;) {
+        uint address = header + --lod;
+        uint size = LoadRegularCacheOffset(address);
+        StoreRegularCacheOffset(address, count);
+        count += size;
+    }
+}
+
+[numthreads(numThreads, 1, 1)]
+void WriteRegularPlacements(uint3 id : SV_DispatchThreadID) {
+    cachedStructurePoint cached;
+    uint slot, lod;
+    if (!GetRegularWrite(id.x, cached, slot, lod)) return;
+
+    uint index;
+    AddRegularCacheOffset(RegularOffsetStart(slot) + lod, index);
+    if (index < regularSlotCapacity)
+        StoreRegularCachePoint(slot + regularHeaderSize + index, cached);
+}
+
+[numthreads(numThreads, 1, 1)]
+void ReadRegularPlacements(uint3 id : SV_DispatchThreadID) {
+    RegularCacheRequest request = _RegularCacheRequests[id.y];
+    if (request.lowestLoDPlusOne == 0u) return;
+    uint slot = RegularSlotAddress(request.slot);
+    uint lowestLoD = max(request.lowestLoDPlusOne, request.requestedLoDPlusOne);
+    // Scatter consumes the prefix cursors, leaving the cumulative ends for reads.
+    uint end = LoadRegularCacheOffset(RegularOffsetStart(slot) + lowestLoD);
+    if (id.x >= min(end, regularSlotCapacity)) return;
+
+    cachedStructurePoint cached = LoadRegularCachePoint(slot + regularHeaderSize + id.x);
+    int3 local = cached.position - regularPlanOrigin;
+    uint3 rotation = GetRot(cached.meta);
+    uint3 size = _StructureSettings[GetStructureIndex(cached.meta)].size;
+    int3 extent = max((int3)abs(mul(RotationLookupTable[rotation.y][rotation.x][rotation.z], (float3)size)), 1);
+    if (any(local + extent <= regularClipMin) || any(local > regularClipMax)) return;
+
+    structureData placement;
+    placement.structurePos = local;
+    placement.meta = cached.meta;
+    uint index;
+    InterlockedAddCounterWithOriginal(bCOUNT_regular, 1u, index);
+    StoreStructPoints(bSTART_regular + index, placement);
 }

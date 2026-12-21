@@ -21,22 +21,6 @@ namespace Arterra.Data.Entity.Behavior {
         public bool IsDead { get; }
     }
 
-    public readonly struct EntityHit {
-        public readonly float Damage;
-        public readonly float3 Knockback;
-        public readonly bool WasDead;
-
-        [JsonConstructor]
-        public EntityHit(float damage, float3 knockback, bool wasDead) {
-            Damage = damage;
-            Knockback = knockback;
-            WasDead = wasDead;
-        }
-
-        public bool HasFeedback(VitalityBehavior vitality) =>
-            WasDead || Damage >= (vitality != null ? vitality.MaxHealth * 0.01f : 0.1f);
-    }
-    
     [Serializable]
     public class PhysicalitySetting : IBehaviorSetting {
         ///<summary>Name of settings object in UI generation</summary>
@@ -176,8 +160,11 @@ namespace Arterra.Data.Entity.Behavior {
         public void TakeDamage(object sourceId, object attackerId, object context) {
             if (self == null || !self.IsAuthority) return;
             if (context is not (float damage, float3 knockback)) return;
-            bool wasDead = IsDead;
-            if (!wasDead) {
+            if (self.Is(out SrcDmgVulnBehavior vulnerability)
+                && vulnerability.TryScaleDamage(attackerId, ref damage, ref knockback)
+                && damage == 0f && math.all(knockback == 0f)) return;
+
+            if (!IsDead) {
                 if (damage < MaxAccDamage) return;
                 RefTuple<(float, float3)> cxt = (damage - MaxAccDamage, knockback);
                 self.eventCtrl.RaiseEvent(GameEvent.Entity_Damaged, sourceId, attackerId, cxt);
@@ -188,8 +175,6 @@ namespace Arterra.Data.Entity.Behavior {
             float weight = math.max(self.weight, 0f);
             float kbMult = MinKBMult + (MaxKBMult - MinKBMult) * (HalfKBWeight / (HalfKBWeight + weight));
             self.velocity += knockback * kbMult;
-            if (damage > 0f || math.any(knockback != 0f))
-                self.eventCtrl.RaiseEvent(GameEvent.Entity_Hit, sourceId, attackerId, new EntityHit(damage, knockback, wasDead));
         }
 
         private void FlushDeltaHealth(float delta) {

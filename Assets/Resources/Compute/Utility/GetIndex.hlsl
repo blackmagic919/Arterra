@@ -11,6 +11,10 @@ inline uint indexFromCoordIrregular(uint x, uint y, uint z, uint sizeY, uint siz
     return x * sizeY * sizeZ + y * sizeZ + z;
 }
 
+inline uint3 coordFromIndexIrregular(uint index, uint2 sizeYZ) {
+    return uint3(index / (sizeYZ.x * sizeYZ.y), (index / sizeYZ.y) % sizeYZ.x, index % sizeYZ.y);
+}
+
 //Manual
 inline uint indexFromCoordManual(uint3 pos, uint size) {
     return pos.x * size * size + pos.y * size + pos.z;

@@ -23,14 +23,9 @@ public struct StructSystem {
     ComputeBuffer PortSocketOptions;
     ComputeBuffer SocketPortAtlas;
     ComputeBuffer TransitionDeltasAtlas;
-    ComputeBuffer CapStructureRanges;
-    ComputeBuffer CapTransitionIndices;
+    ComputeBuffer WalkPlacementLut;
+    ComputeBuffer SocketPlacementLut;
     ComputeBuffer ReachabilityBitmaps;
-
-    private struct SharedSocketBucket {
-        public int2 range;
-        public int placementCount;
-    }
 
     private sealed class SystemAtlasBuilder
     {
@@ -42,11 +37,13 @@ public struct StructSystem {
         private readonly List<PortSocketOption> portSocketOptions;
         private readonly List<SocketPortTransitions> socketPortAtlas;
         private readonly List<TransDeltas> transitionDeltasAtlas;
-        private readonly List<int2> capStructureRanges;
-        private readonly List<uint> capTransitionIndices;
+        private readonly List<uint> walkPlacementLut;
+        private readonly List<uint> socketPlacementStarts;
+        private readonly List<uint> socketPlacementIndices;
 
         private readonly Dictionary<string, int> socketNameIds = new();
-        private readonly Dictionary<(uint inputFace, int socketNameId), SharedSocketBucket> socketBuckets = new();
+        private readonly Dictionary<string, uint> socketFlags = new();
+        private readonly Dictionary<(uint inputFace, int socketNameId), SocketPortTransitions> socketBuckets = new();
 
         private readonly List<JigsawSystem.JigsawStructure> sourceStructures;
         private readonly List<StructureAuthoring> authoredStructures = new();
@@ -94,8 +91,9 @@ public struct StructSystem {
             List<PortSocketOption> portSocketOptions,
             List<SocketPortTransitions> socketPortAtlas,
             List<TransDeltas> transitionDeltasAtlas,
-            List<int2> capStructureRanges = null,
-            List<uint> capTransitionIndices = null)
+            List<uint> walkPlacementLut = null,
+            List<uint> socketPlacementStarts = null,
+            List<uint> socketPlacementIndices = null)
         {
             this.system = system;
             this.structureDictionary = structureDictionary;
@@ -105,10 +103,19 @@ public struct StructSystem {
             this.portSocketOptions = portSocketOptions;
             this.socketPortAtlas = socketPortAtlas;
             this.transitionDeltasAtlas = transitionDeltasAtlas;
-            this.capStructureRanges = capStructureRanges;
-            this.capTransitionIndices = capTransitionIndices;
+            this.walkPlacementLut = walkPlacementLut;
+            this.socketPlacementStarts = socketPlacementStarts;
+            this.socketPlacementIndices = socketPlacementIndices;
             sourceStructures = system.Structures.value ?? new List<JigsawSystem.JigsawStructure>();
+            if (system.SocketClassOptions.value != null) {
+                foreach (JigsawSystem.SocketClass socketClass in system.SocketClassOptions.value) {
+                    if (!string.IsNullOrEmpty(socketClass.Name))
+                        socketFlags[socketClass.Name] = (uint)socketClass.Flags;
+                }
+            }
         }
+
+        private uint GetSocketFlags(string name) => socketFlags.TryGetValue(name, out uint flags) ? flags : 0u;
 
         public uint2 Build()
         {
@@ -142,6 +149,8 @@ public struct StructSystem {
                     };
                 }
                 uint basePorts = 0u;
+                // An anchor has no incoming socket, so all of its ports must opt into a flag.
+                uint anchorSocketFlags = uint.MaxValue;
 
                 for (int face = 0; face < socketsByFace.Length; face++) {
                     JigsawSystem.JigsawSocket socket = socketsByFace[face];
@@ -149,6 +158,7 @@ public struct StructSystem {
                         continue;
 
                     basePorts |= FaceBit((uint)face);
+                    anchorSocketFlags &= GetSocketFlags(socket.Name);
                     baseStructurePorts[face] = new StructurePort {
                         socketSystemId = GetOrAddSocketNameId(socket.Name),
                         localSocket = (int3)GetSocketBasePosition(settings.GridSize, socket.UV, (uint)face),
@@ -173,6 +183,7 @@ public struct StructSystem {
                 structures.Add(new JigsawSystem.SystemStructure {
                     structureIndex = structureIndex,
                     basePorts = basePorts,
+                    socketFlags = basePorts == 0u ? 0u : anchorSocketFlags,
                 });
             }
         }
@@ -218,7 +229,7 @@ public struct StructSystem {
                         });
 
                         for (uint inputFace = 0u; inputFace < 6u; inputFace++) {
-                            GetOrCreateSocketBucket(systemSocketAtlasStart, inputFace, connection.TargetName);
+                            BuildSocketBucket(systemSocketAtlasStart, inputFace, targetSocketSystemId, connection.TargetName);
                         }
                     }
 
@@ -246,11 +257,11 @@ public struct StructSystem {
                         for (int optionIndex = basePort.sockets.x; optionIndex < basePort.sockets.y; optionIndex++) {
                             PortSocketOption option = portSocketOptions[optionIndex];
                             int targetSocketId = option.socketSystemId;
-                            if (!socketBuckets.TryGetValue((oppFace, targetSocketId), out SharedSocketBucket bucket))
+                            if (!socketBuckets.TryGetValue((oppFace, targetSocketId), out SocketPortTransitions bucket))
                                 continue;
 
                             if (option.chance > 0.0f)
-                                placements = checked(placements + bucket.placementCount);
+                                placements = checked(placements + (bucket.walkPlacements.y - bucket.walkPlacements.x));
                             if (targetSocketId < 32 && bucket.range.x < bucket.range.y)
                                 allowedMask |= (1u << targetSocketId);
                         }
@@ -277,18 +288,14 @@ public struct StructSystem {
             }
         }
 
-        private SharedSocketBucket GetOrCreateSocketBucket(int systemSocketAtlasStart, uint inputFace, string targetName)
+        private void BuildSocketBucket(int systemSocketAtlasStart, uint inputFace, int socketNameId, string targetName)
         {
-            int socketNameId = GetOrAddSocketNameId(targetName);
-            if (socketNameId < 0)
-                return new SharedSocketBucket { range = int2.zero };
-
             (uint inputFace, int socketNameId) bucketKey = (inputFace, socketNameId);
-            if (socketBuckets.TryGetValue(bucketKey, out SharedSocketBucket existingBucket))
-                return existingBucket;
+            if (socketBuckets.ContainsKey(bucketKey))
+                return;
 
             int transitionStart = transitionDeltasAtlas.Count;
-            int placementCount = 0;
+            uint flags = GetSocketFlags(targetName);
 
             for (int nextLocalIndex = 0; nextLocalIndex < authoredStructures.Count; nextLocalIndex++) {
                 int nextSystemStructIndex = systemStructureStart + nextLocalIndex;
@@ -314,13 +321,12 @@ public struct StructSystem {
                             originDelta = originDelta,
                             structMeta = structMeta,
                             nextPort = (int)inputPort,
-                            faceInfo = TransDeltas.PackFaces(inputFace, inputFace, 1u),
+                            faceInfo = TransDeltas.PackFaces(inputFace, inputFace),
+                            socketFlags = flags,
                         });
                         continue;
                     }
 
-                    uint placementExits = (uint)math.countbits(nextRotatedPorts);
-                    placementCount++;
                     for (uint outgoingFace = 0u; outgoingFace < 6u; outgoingFace++) {
                         if ((nextRotatedPorts & FaceBit(outgoingFace)) == 0u)
                             continue;
@@ -332,53 +338,89 @@ public struct StructSystem {
                             originDelta = originDelta,
                             structMeta = structMeta,
                             nextPort = nextPort,
-                            faceInfo = TransDeltas.PackFaces(inputFace, outgoingFace, placementExits),
+                            faceInfo = TransDeltas.PackFaces(inputFace, outgoingFace),
+                            socketFlags = flags,
                         });
-                        placementExits = 0u;
                     }
                 }
             }
 
-            SharedSocketBucket bucket = new SharedSocketBucket {
-                range = new int2(transitionStart, transitionDeltasAtlas.Count),
-                placementCount = placementCount,
+            int2 range = new int2(transitionStart, transitionDeltasAtlas.Count);
+            SocketPortTransitions bucket = new SocketPortTransitions {
+                range = range,
+                capPlacements = BuildCapPlacements(range),
+                walkPlacements = BuildWalkPlacements(range),
             };
 
             socketBuckets[bucketKey] = bucket;
-            socketPortAtlas[GetSocketAtlasIndex(systemSocketAtlasStart, socketNameId, inputFace)] = new SocketPortTransitions {
-                range = bucket.range,
-                capStructures = BuildCapStructureRanges(bucket.range),
-            };
-            return bucket;
+            socketPortAtlas[GetSocketAtlasIndex(systemSocketAtlasStart, socketNameId, inputFace)] = bucket;
         }
 
-        private int2 BuildCapStructureRanges(int2 transitions)
+        private int2 BuildWalkPlacements(int2 transitions)
         {
-            if (capStructureRanges == null)
+            if (walkPlacementLut == null || transitions.x == transitions.y)
+                return int2.zero;
+
+            Dictionary<(uint asset, uint rotation, int3 origin), List<uint>> byPlacement = new();
+            List<List<uint>> placements = new();
+            for (int index = transitions.x; index < transitions.y; index++) {
+                TransDeltas move = transitionDeltasAtlas[index];
+                if (math.all(move.deltaPosition == 0))
+                    continue; // A walk step must close some of the gap.
+
+                uint meta = (uint)move.structMeta;
+                uint asset = structures[(int)(meta & 0xFFFFFFu)].structureIndex;
+                var key = (asset, meta >> 24, move.originDelta);
+                if (!byPlacement.TryGetValue(key, out List<uint> exits)) {
+                    exits = new();
+                    byPlacement.Add(key, exits);
+                    placements.Add(exits);
+                }
+                exits.Add((uint)index);
+            }
+            if (placements.Count == 0)
+                return int2.zero;
+
+            // Store the group offsets and an end sentinel, followed by the original atlas row indices.
+            int start = walkPlacementLut.Count;
+            int end = start + placements.Count;
+            uint nextExit = (uint)(end + 1);
+            foreach (List<uint> exits in placements) {
+                walkPlacementLut.Add(nextExit);
+                nextExit += (uint)exits.Count;
+            }
+            walkPlacementLut.Add(nextExit);
+            foreach (List<uint> exits in placements)
+                walkPlacementLut.AddRange(exits);
+            return new int2(start, end);
+        }
+
+        private int2 BuildCapPlacements(int2 transitions)
+        {
+            if (socketPlacementStarts == null || transitions.x == transitions.y)
                 return int2.zero;
 
             // Group by asset so extra rotations or authored variants don't increase its odds.
-            SortedDictionary<uint, List<uint>> byStructure = new();
+            SortedDictionary<uint, List<uint>> groups = new();
             for (int index = transitions.x; index < transitions.y; index++) {
                 uint systemIndex = (uint)transitionDeltasAtlas[index].structMeta & 0xFFFFFFu;
                 JigsawSystem.SystemStructure structure = structures[(int)systemIndex];
                 if (math.countbits(structure.basePorts) > 2)
                     continue;
 
-                if (!byStructure.TryGetValue(structure.structureIndex, out List<uint> candidates)) {
+                if (!groups.TryGetValue(structure.structureIndex, out List<uint> candidates)) {
                     candidates = new();
-                    byStructure.Add(structure.structureIndex, candidates);
+                    groups.Add(structure.structureIndex, candidates);
                 }
                 candidates.Add((uint)index);
             }
 
-            int firstGroup = capStructureRanges.Count;
-            foreach (List<uint> candidates in byStructure.Values) {
-                int firstCandidate = capTransitionIndices.Count;
-                capTransitionIndices.AddRange(candidates);
-                capStructureRanges.Add(new int2(firstCandidate, capTransitionIndices.Count));
+            int start = socketPlacementStarts.Count;
+            foreach (List<uint> candidates in groups.Values) {
+                socketPlacementStarts.Add((uint)socketPlacementIndices.Count);
+                socketPlacementIndices.AddRange(candidates);
             }
-            return new int2(firstGroup, capStructureRanges.Count);
+            return new int2(start, socketPlacementStarts.Count);
         }
 
         private static int GetSocketAtlasIndex(int systemSocketAtlasStart, int socketSystemId, uint inputFace)
@@ -452,8 +494,9 @@ public struct StructSystem {
         List<PortSocketOption> portSocketOptions = new ();
         List<SocketPortTransitions> socketPortAtlas = new ();
         List<TransDeltas> transitionDeltasAtlas = new ();
-        List<int2> capStructureRanges = new();
-        List<uint> capTransitionIndices = new();
+        List<uint> walkPlacementLut = new();
+        List<uint> socketPlacementStarts = new();
+        List<uint> socketPlacementIndices = new();
 
         for (int i = 0; i < systems.Length; i++) {
             JigsawSystem system = systemDictionary[i];
@@ -470,8 +513,9 @@ public struct StructSystem {
                 portSocketOptions,
                 socketPortAtlas,
                 transitionDeltasAtlas,
-                capStructureRanges,
-                capTransitionIndices);
+                walkPlacementLut,
+                socketPlacementStarts,
+                socketPlacementIndices);
 
             uint2 systemStructRange = builder.Build();
             BuildAnchorWeights(structures, systemStructRange);
@@ -507,10 +551,14 @@ public struct StructSystem {
             socketPortAtlas.Add(default);
         if (transitionDeltasAtlas.Count == 0)
             transitionDeltasAtlas.Add(default);
-        if (capStructureRanges.Count == 0)
-            capStructureRanges.Add(default);
-        if (capTransitionIndices.Count == 0)
-            capTransitionIndices.Add(default);
+        if (walkPlacementLut.Count == 0)
+            walkPlacementLut.Add(default);
+        // Store one offset per group plus a sentinel, then the atlas row indices.
+        uint firstPlacement = (uint)socketPlacementStarts.Count + 1u;
+        for (int i = 0; i < socketPlacementStarts.Count; i++)
+            socketPlacementStarts[i] += firstPlacement;
+        socketPlacementStarts.Add(firstPlacement + (uint)socketPlacementIndices.Count);
+        socketPlacementStarts.AddRange(socketPlacementIndices);
 
         StructureSystems = new ComputeBuffer(systems.Length, StructSystemInfo.size, ComputeBufferType.Structured);
         SystemStructures = new ComputeBuffer(structures.Count, JigsawSystem.SystemStructure.size, ComputeBufferType.Structured);
@@ -519,8 +567,8 @@ public struct StructSystem {
         PortSocketOptions = new ComputeBuffer(portSocketOptions.Count, PortSocketOption.size, ComputeBufferType.Structured);
         SocketPortAtlas = new ComputeBuffer(socketPortAtlas.Count, SocketPortTransitions.size, ComputeBufferType.Structured);
         TransitionDeltasAtlas = new ComputeBuffer(transitionDeltasAtlas.Count, TransDeltas.size, ComputeBufferType.Structured);
-        CapStructureRanges = new ComputeBuffer(capStructureRanges.Count, sizeof(int) * 2, ComputeBufferType.Structured);
-        CapTransitionIndices = new ComputeBuffer(capTransitionIndices.Count, sizeof(uint), ComputeBufferType.Structured);
+        WalkPlacementLut = new ComputeBuffer(walkPlacementLut.Count, sizeof(uint), ComputeBufferType.Structured);
+        SocketPlacementLut = new ComputeBuffer(socketPlacementStarts.Count, sizeof(uint), ComputeBufferType.Structured);
         ReachabilityBitmaps = new ComputeBuffer(reachabilityWords.Count, sizeof(uint), ComputeBufferType.Structured);
 
         gpuContext.SetBufferData(StructureSystems, systems);
@@ -530,8 +578,8 @@ public struct StructSystem {
         gpuContext.SetBufferData(PortSocketOptions, portSocketOptions);
         gpuContext.SetBufferData(SocketPortAtlas, socketPortAtlas);
         gpuContext.SetBufferData(TransitionDeltasAtlas, transitionDeltasAtlas);
-        gpuContext.SetBufferData(CapStructureRanges, capStructureRanges);
-        gpuContext.SetBufferData(CapTransitionIndices, capTransitionIndices);
+        gpuContext.SetBufferData(WalkPlacementLut, walkPlacementLut);
+        gpuContext.SetBufferData(SocketPlacementLut, socketPlacementStarts);
         gpuContext.SetBufferData(ReachabilityBitmaps, reachabilityWords);
 
         Shader.SetGlobalBuffer("_SystemInfo", StructureSystems);
@@ -541,8 +589,8 @@ public struct StructSystem {
         Shader.SetGlobalBuffer("_PortSocketOptions", PortSocketOptions);
         Shader.SetGlobalBuffer("_SocketPortAtlas", SocketPortAtlas);
         Shader.SetGlobalBuffer("_TransitionDeltasAtlas", TransitionDeltasAtlas);
-        Shader.SetGlobalBuffer("_CapStructureRanges", CapStructureRanges);
-        Shader.SetGlobalBuffer("_CapTransitionIndices", CapTransitionIndices);
+        Shader.SetGlobalBuffer("_WalkPlacementLut", WalkPlacementLut);
+        Shader.SetGlobalBuffer("_SocketPlacementLut", SocketPlacementLut);
         Shader.SetGlobalBuffer("_JigsawReachability", ReachabilityBitmaps);
     }
 
@@ -733,11 +781,13 @@ public struct StructSystem {
     public struct SocketPortTransitions {
         /// <summary>The range within <see cref="TransitionDeltasAtlas"/>.</summary>
         public int2 range;
-        /// <summary>The range of eligible cap groups within <see cref="CapStructureRanges"/>.</summary>
-        public int2 capStructures;
+        /// <summary>The range of cap placement groups in <see cref="SocketPlacementLut"/>.</summary>
+        public int2 capPlacements;
+        /// <summary>The range of placement offsets within <see cref="WalkPlacementLut"/>.</summary>
+        public int2 walkPlacements;
 
         /// <summary>The GPU stride for <see cref="SocketPortTransitions"/>.</summary>
-        public static int size => sizeof(int) * 4;
+        public static int size => sizeof(int) * 6;
     }
     /// <summary>
     /// A concrete transition candidate emitted by the CPU atlas builder.
@@ -754,17 +804,17 @@ public struct StructSystem {
         public int structMeta;
         /// <summary>The index of the emitted base-space output port.</summary>
         public int nextPort;
-        /// <summary>Object-space input and exit faces, and the placement's exit count on its first row.</summary>
+        /// <summary>The packed object-space input and exit faces.</summary>
         public uint faceInfo;
+        public uint socketFlags;
 
         public uint InputFace => faceInfo & 7u;
         public uint ExitFace => (faceInfo >> 3) & 7u;
 
-        public static uint PackFaces(uint inputFace, uint exitFace, uint placementExits) =>
-            inputFace | (exitFace << 3) | (placementExits << 6);
+        public static uint PackFaces(uint inputFace, uint exitFace) => inputFace | (exitFace << 3);
 
         /// <summary>The GPU stride for <see cref="TransDeltas"/>.</summary>
-        public static int size => sizeof(int) * 9;
+        public static int size => sizeof(int) * 10;
     }
 
     /// <summary>
@@ -810,8 +860,8 @@ public struct StructSystem {
         PortSocketOptions?.Release();
         SocketPortAtlas?.Release();
         TransitionDeltasAtlas?.Release();
-        CapStructureRanges?.Release();
-        CapTransitionIndices?.Release();
+        WalkPlacementLut?.Release();
+        SocketPlacementLut?.Release();
         ReachabilityBitmaps?.Release();
     }
 }

@@ -32,6 +32,10 @@ MonoBehaviour:
     - M:Plank
     - M:Glass
     - M:DriedGrass
+    - M:Chest
+    - WheatStalk
+    - Carrot
+    - Leather:Solid
   MapData:
     Enabled: 1
     Value:
@@ -1993,8 +1997,8 @@ MonoBehaviour:
     - data: 2147680255
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
+    - data: 2147942399
+    - data: 2147942399
     - data: 2147483648
     - data: 2147680255
     - data: 2147483648
@@ -2341,7 +2345,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147614719
@@ -2360,14 +2364,14 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147740394
     - data: 2147718549
-    - data: 2147696704
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147685653
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147614719
     - data: 2147614719
@@ -2382,8 +2386,8 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147614719
     - data: 2147729343
-    - data: 2147707498
-    - data: 2147685653
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -2392,7 +2396,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147614719
@@ -2405,7 +2409,7 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147740394
     - data: 2147718549
-    - data: 2147696704
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -2417,8 +2421,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147685653
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147745791
     - data: 2147745791
@@ -2427,8 +2431,8 @@ MonoBehaviour:
     - data: 2147745791
     - data: 2147745791
     - data: 2147729343
-    - data: 2147707498
-    - data: 2147685653
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -2443,470 +2447,14 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147696704
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 0
-    - data: 2147745791
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147745791
-    - data: 0
-    - data: 0
-    - data: 2147680255
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147680255
-    - data: 0
-    - data: 0
-    - data: 2147745791
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147745791
-    - data: 0
-    - data: 0
-    - data: 2147745791
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147745791
-    - data: 0
-    - data: 0
-    - data: 2147745791
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147745791
-    - data: 0
-    - data: 0
-    - data: 2147745791
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147745791
-    - data: 0
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147729343
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147729343
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147696704
-    - data: 2147718549
-    - data: 2147740394
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147740394
-    - data: 2147718549
-    - data: 2147696704
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147685653
-    - data: 2147707498
-    - data: 2147729343
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147729343
-    - data: 2147707498
-    - data: 2147685653
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147696704
-    - data: 2147718549
-    - data: 2147740394
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147614719
-    - data: 2147740394
-    - data: 2147718549
-    - data: 2147696704
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147685653
-    - data: 2147707498
-    - data: 2147729343
-    - data: 2147745791
-    - data: 2147745791
-    - data: 2147745791
-    - data: 2147745791
-    - data: 2147745791
-    - data: 2147745791
-    - data: 2147729343
-    - data: 2147707498
-    - data: 2147685653
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 0
-    - data: 2147696704
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147696704
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -3155,8 +2703,55 @@ MonoBehaviour:
     - data: 0
     - data: 2147745791
     - data: 0
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
     - data: 0
-    - data: 2147745791
     - data: 0
     - data: 0
     - data: 0
@@ -3177,56 +2772,9 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147745791
     - data: 0
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147680255
+    - data: 0
+    - data: 0
     - data: 0
     - data: 0
     - data: 2147729343
@@ -3253,7 +2801,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147614719
@@ -3272,14 +2820,14 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147740394
     - data: 2147718549
-    - data: 2147696704
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147685653
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147614719
     - data: 2147614719
@@ -3294,8 +2842,8 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147614719
     - data: 2147729343
-    - data: 2147707498
-    - data: 2147685653
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -3304,7 +2852,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147614719
@@ -3317,7 +2865,7 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147740394
     - data: 2147718549
-    - data: 2147696704
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -3329,8 +2877,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147685653
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147745791
     - data: 2147745791
@@ -3339,8 +2887,8 @@ MonoBehaviour:
     - data: 2147745791
     - data: 2147745791
     - data: 2147729343
-    - data: 2147707498
-    - data: 2147685653
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -3355,14 +2903,470 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147696704
+    - data: 16448
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 0
+    - data: 2147745791
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147745791
+    - data: 0
+    - data: 0
+    - data: 2147680255
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147680255
+    - data: 0
+    - data: 0
+    - data: 2147745791
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147745791
+    - data: 0
+    - data: 0
+    - data: 2147745791
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 2147745791
+    - data: 0
+    - data: 0
+    - data: 2147745791
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 2147745791
+    - data: 0
+    - data: 0
+    - data: 2147745791
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 2147745791
+    - data: 0
+    - data: 0
+    - data: 2147745791
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 2147745791
+    - data: 0
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147680255
+    - data: 0
+    - data: 0
+    - data: 2147729343
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147729343
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 16448
+    - data: 2147718549
+    - data: 2147740394
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147740394
+    - data: 2147718549
+    - data: 16448
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 5397
+    - data: 27242
+    - data: 2147729343
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147729343
+    - data: 27242
+    - data: 5397
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 16448
+    - data: 2147718549
+    - data: 2147740394
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147614719
+    - data: 2147740394
+    - data: 2147718549
+    - data: 16448
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 5397
+    - data: 27242
+    - data: 2147729343
+    - data: 2147745791
+    - data: 2147745791
+    - data: 2147745791
+    - data: 2147745791
+    - data: 2147745791
+    - data: 2147745791
+    - data: 2147729343
+    - data: 27242
+    - data: 5397
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 0
+    - data: 16448
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -5967,8 +5971,45 @@ MonoBehaviour:
     Enabled: 0
     Value: []
   MapMetaData:
-    Enabled: 0
-    Value: []
+    Enabled: 1
+    Value:
+    - Material: Chest
+      offset:
+        x: 4
+        y: 5
+        z: 15
+      LootTable:
+        value:
+        - DropItem: 7
+          DropChance: 0.13
+          DropMultiplier: 2
+        - DropItem: 8
+          DropChance: 0.08
+          DropMultiplier: 1.5
+        - DropItem: 9
+          DropChance: 0.04
+          DropMultiplier: 1
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 1
+      ConfigSettings:
+        value:
+        - 0,0,0
+    - Material: Chest
+      offset:
+        x: 4
+        y: 5
+        z: 14
+      LootTable:
+        value: []
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 257
+      ConfigSettings:
+        value:
+        - 0,0,1
   Modifications:
     Enabled: 0
     Value: []

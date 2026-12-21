@@ -33,7 +33,7 @@ MonoBehaviour:
     AbsorptionCoeffs: {x: 0, y: 0, z: 0}
     LightIntensity: 0
   liquidData:
-    shallowCol: {r: 1, g: 1, b: 1, a: 0.039215688}
+    shallowCol: {r: 0.6933962, g: 0.97037727, b: 1, a: 0.19607843}
     deepCol: {r: 0.47378963, g: 0.6603051, b: 0.8584906, a: 1}
     colFalloff: 0.0005
     waveBlend: 0.216

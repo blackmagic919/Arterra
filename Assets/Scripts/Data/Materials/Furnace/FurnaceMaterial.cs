@@ -54,12 +54,13 @@ namespace Arterra.Data.Material
         public Core.Events.GameEvent OpenEvent = Core.Events.GameEvent.Action_OpenFurnace;
 
 
-        /// <summary>Returns a furnace inventory created using the meta constructor.</summary>
+        /// <summary>Installs a furnace inventory created using the meta constructor.</summary>
         /// <param name="GCoord">The coordinate in grid space of the material</param>
         /// <param name="constructor">The constructor used to populate the inventory</param>
-        /// <returns>The container instance</returns>
-        public override object ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) {
-            return new FurnaceInventory(constructor, GCoord, MaxInputSlotCount, MaxOutputSlotCount, MaxFuelSlotCount);
+        public override void ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) {
+            if (!InstallGeneratedLayoutPart(GCoord, constructor)) return;
+            if (!CPUMapManager.TryGetExistingMapMeta<FurnaceInventory>(GCoord, out _))
+                CPUMapManager.SetExistingMapMeta(GCoord, new FurnaceInventory(constructor, GCoord, MaxInputSlotCount, MaxOutputSlotCount, MaxFuelSlotCount));
         }
 
         public override MaterialEditAction OnRemoving(int3 GCoord, Entity.Entity caller, in MapData current, ref MapData desired) {
@@ -335,21 +336,10 @@ namespace Arterra.Data.Material
             int seed = GCoord.x ^ GCoord.y ^ GCoord.z ^ this.GetHashCode();
             Unity.Mathematics.Random rng = Utils.CustomUtility.SeedRng(seed);
 
-            var lootTable = constructor.LootTable.value;
-            for(int i = 0; i < stackLimit; i++) {
-                foreach(var loot in lootTable) {
-                    if (rng.NextFloat() > loot.DropChance)
-                        continue;
-                    
-                    IItem item = Config.CURRENT.Generation.Items.Retrieve(loot.DropItem).Item;
-                    int amount = (int)math.round(rng.NextFloat() * item.UnitSize * loot.DropMultiplier * 2);
-                    amount = math.min(amount, item.StackLimit);
-                    if (amount <= 0) continue;
-
-                    item.Create(item.Index, amount);
+            for (int i = 0; i < stackLimit; i++) {
+                IItem item = constructor.RollLoot(ref rng);
+                if (item != null)
                     AddEntry(item, out int _);
-                    break;
-                }
             }
         }
 

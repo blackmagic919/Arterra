@@ -130,7 +130,7 @@ namespace Arterra.Configuration.Quality {
                     Debug.LogError($"GPU heap could not allocate {size.x} entries for allocation {addressIndex}. " +
                         $"Caller: {operation.caller}, count word: {operation.countOffset}, " +
                         $"stride: {operation.stride} words, requested: {requestedWords} words including heap overhead, " +
-                        $"heap capacity: {settings.StorageSize} words.");
+                        $"heap capacity: {_GPUMemorySource.count} words.");
                     var failedCallback = oppToAddressIndex[i].onRebind;
                     if (failedCallback != null) callbacks.Add((addressIndex, allocation.bufferIndex, failedCallback));
                     continue;
@@ -241,7 +241,7 @@ namespace Arterra.Configuration.Quality {
             index = -1;
             rawStart = alignedStart = reservedWords = 0;
             long required = (long)words + stride;
-            if (required > int.MaxValue) return false;
+            if (required > MaxStorageBufferWords) return false;
             int bestRemaining = int.MaxValue;
             for (int i = 0; i < blockStorage.Count; i++) {
                 BufferAllocation block = blockStorage[i];
@@ -253,11 +253,9 @@ namespace Arterra.Configuration.Quality {
             }
 
             if (index < 0) {
-                int configuredSize = Math.Max(2, settings.LongTermBlockSize);
-                long needed = required;
-
-                if (needed > int.MaxValue) return false;
-                int size = Math.Max(configuredSize, (int)needed);
+                int configuredSize = Math.Min(Math.Max(2, settings.LongTermBlockSize),
+                    MaxStorageBufferWords);
+                int size = Math.Max(configuredSize, (int)required);
                 index = blockStorage.FindIndex(block => block == null);
                 if (index < 0) {
                     index = blockStorage.Count;

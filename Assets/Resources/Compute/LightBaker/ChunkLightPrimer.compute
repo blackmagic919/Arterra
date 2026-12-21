@@ -42,18 +42,17 @@ void CleanChunk (uint3 id : SV_DispatchThreadID)
         rLight = _MemoryBuffer[rAddress]; // reads two voxel lights at once(cur voxel and z axis neighbor)
     }
 
-    [unroll]for(int i = 0; i < 2; i++){
-        uint cLight = (rLight >> (i * 16)) & 0x7FFF;
-        uint3 light = SampleBaseLight(id + int3(0, 0, i), wHandle.address);
-        light = max(light, uint3(cLight & 0x1F, (cLight >> 5) & 0x1F, (cLight >> 10) & 0x1F));
-        cLight = (light.x & 0x1F) | ((light.y & 0x1F) << 5) | ((light.z & 0x1F) << 10);
-        rLight = (i == 0) ? (rLight & 0xFFFF8000) | cLight : (rLight & 0x8000FFFF) | (cLight << 16);
-    }
-
     uint wAddress = wHandle.address + chunkLMOffset + (indexFromCoord(id) / 2);
     _MemoryBuffer[wAddress] = rLight;
 
-    if((rLight & 0x7FFF7FFF) == 0) return;
+    int3 SCoord = id / subChunkSize;
+    // Let BakeLights apply new emission and notify neighbors when a face changes.
+    if((rLight & 0x7FFF7FFF) == 0){
+        if(any(SampleBaseLight(id, wHandle.address) != 0) ||
+           any(SampleBaseLight(id + uint3(0, 0, 1), wHandle.address) != 0))
+            AddDirtySubchunk(wHandle, SCoord, 0x40);
+        return;
+    }
 
     //Figure out neighboring dirty info
     uint isDirty = 0;
@@ -67,7 +66,6 @@ void CleanChunk (uint3 id : SV_DispatchThreadID)
     if(MCoord.z == 0 && (rLight & 0x7FFF) != 0) 
         isDirty |= 0x20;
     
-    int3 SCoord = (id - MCoord) / subChunkSize; //get subchunk coordinate
     uint SIndex = indexFromCoordManual(SCoord, subChunksAxis);
     int address = wHandle.address + chunkLHOffset + SIndex/4; uint shift = (SIndex % 4) * 8;
     //Set neighboring dirty info

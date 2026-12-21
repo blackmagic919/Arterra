@@ -5,6 +5,7 @@ using Arterra.Core.Storage;
 using Unity.Mathematics;
 using Arterra.Utils;
 using Arterra.Configuration;
+using Arterra.Data.Models;
 
 namespace Arterra.Data.Material {
     public abstract class PlaceableStructureMat : MaterialBehavior {
@@ -143,6 +144,22 @@ namespace Arterra.Data.Material {
 
         public override int LayoutCount => 1;
         public override StructureLayout GetLayout(int layout = 0) => Layout;
+
+        protected bool InstallGeneratedLayoutPart(int3 coord, MaterialData.MetaConstructor constructor) {
+            // The first setting gives the structure-local displacement to the keystone as x,y,z.
+            if (constructor.ConfigSettings.value is not { Count: > 0 } settings) return true;
+            var parts = settings[0]?.Split(',');
+            if (parts?.Length != 3 || !int.TryParse(parts[0], out int x)
+                || !int.TryParse(parts[1], out int y) || !int.TryParse(parts[2], out int z)) return true;
+
+            int3 placement = constructor.PlacementRotation;
+            int3x3 basis = CustomUtility.RotationLookupTable[placement.y, placement.x, placement.z];
+            int3 delta = math.mul(basis, new int3(x, y, z));
+            int3 forward = constructor.ModelData.Enabled
+                ? ModelRenderInfo.GetRotation(constructor.ModelData.Value.Direction).c2 : basis.c2;
+            InstallPlacementMetadata(coord, coord + delta, Layout.GetRotation(forward), 0);
+            return math.all(delta == 0);
+        }
     }
 
     [Serializable]

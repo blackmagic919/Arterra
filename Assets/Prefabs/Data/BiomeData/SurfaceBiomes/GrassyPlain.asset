@@ -135,7 +135,7 @@ MonoBehaviour:
             StructureSystem: 20
             genSize: 0.4
             genShape: 0
-            frequency: 1
+            frequency: 0.75
             height: 0
   references:
     version: 2

@@ -8,15 +8,11 @@ RWStructuredBuffer<int> anchorDict;
 RWStructuredBuffer<anchor> anchors;
 RWStructuredBuffer<uint> anchorWords;
 RWStructuredBuffer<uint3> anchorPaths;
-RWStructuredBuffer<uint2> danglingDepths;
 RWStructuredBuffer<uint> anchorConnections;
-RWStructuredBuffer<uint3> SocketCaps;
+RWStructuredBuffer<SocketCap> SocketCaps;
 RWStructuredBuffer<int> counters;
 RWStructuredBuffer<intermediateStructureData> intermediateStructures;
 RWStructuredBuffer<structureData> finalStructures;
-RWStructuredBuffer<int> binHeads;
-RWStructuredBuffer<BinNode> binList;
-RWStructuredBuffer<int> maxDepths;
 RWStructuredBuffer<uint> walkQueues;
 RWStructuredBuffer<WalkRoute> walkRoutes;
 RWStructuredBuffer<WalkTerrainState> walkTerrain;
@@ -38,6 +34,8 @@ void ExchangeGraphWord(uint index, uint value, out uint previous) {
 void OrGraphWord(uint index, uint value, out uint previous) {
     InterlockedOr(graphWords[index], value, previous);
 }
+
+void MaxGraphWord(uint index, uint value) { InterlockedMax(graphWords[index], value); }
 
 uint2 LoadGraphPair(uint index) { return graphPairs[index]; }
 void StoreGraphPair(uint index, uint2 value) { graphPairs[index] = value; }
@@ -72,8 +70,8 @@ int LoadAnchorDict(uint index) {
     return anchorDict[index];
 }
 
-uint3 LoadAnchorPaths(uint index) {
-    return anchorPaths[index];
+uint2 LoadPathSockets(uint index) {
+    return anchorPaths[index].xy;
 }
 
 anchor LoadAnchors(uint index) {
@@ -92,15 +90,15 @@ void StoreAnchors(uint index, anchor value) {
     anchors[index] = value;
 }
 
-void StoreAnchorPaths(uint index, uint3 value) {
-    anchorPaths[index] = value;
+void StorePathSockets(uint index, uint2 sockets) {
+    anchorPaths[index] = uint3(sockets, 0u);
 }
 
 void StoreIntermediateStructure(uint index, intermediateStructureData value) {
     intermediateStructures[index] = value;
 }
 
-void StoreSocketCaps(uint index, uint3 value) {
+void StoreSocketCaps(uint index, SocketCap value) {
     SocketCaps[index] = value;
 }
 
@@ -108,56 +106,37 @@ void CompareExchangeCounters(uint index, int expected, int value, out int previo
     InterlockedCompareExchange(counters[index], expected, value, previous);
 }
 
-uint3 LoadSocketCaps(uint index) {
+SocketCap LoadSocketCaps(uint index) {
     return SocketCaps[index];
 }
 
-void StoreDanglingDepths(uint index, uint2 value) {
-    danglingDepths[index] = value;
+SocketCapSource LoadSocketCapSource(uint index) {
+    return SocketCaps[index].source;
 }
 
-void InterlockedCompareExchangeBinHeadsWithOriginal(uint index, int compareValue, int value, out int original) {
-    InterlockedCompareExchange(binHeads[index], compareValue, value, original);
+// The root port expires when the cap starts emitting.
+void StoreCapCullDepth(uint index, uint depth) {
+    SocketCaps[index].portOrCullDepth = depth;
 }
 
-void InterlockedMinDanglingDepthsX(uint index, uint value) {
-    InterlockedMin(danglingDepths[index].x, value);
+void CullCapAtDepth(uint index, uint depth) {
+    InterlockedMin(SocketCaps[index].portOrCullDepth, depth);
 }
 
-void InterlockedMinMaxDepths(uint index, int value) {
-    InterlockedMin(maxDepths[index], value);
+uint LoadPathCullDepth(uint index) {
+    return anchorPaths[index].z;
 }
 
-int LoadBinHeads(uint index) {
-    return binHeads[index];
+void StorePathCullDepth(uint index, uint depth) {
+    anchorPaths[index].z = depth;
 }
 
-BinNode LoadBinList(uint index) {
-    return binList[index];
-}
-
-uint2 LoadDanglingDepths(uint index) {
-    return danglingDepths[index];
+void CullPathAtDepth(uint index, uint depth) {
+    InterlockedMin(anchorPaths[index].z, depth);
 }
 
 intermediateStructureData LoadIntermediateStructures(uint index) {
     return intermediateStructures[index];
-}
-
-int LoadMaxDepths(uint index) {
-    return maxDepths[index];
-}
-
-void StoreBinHeads(uint index, int value) {
-    binHeads[index] = value;
-}
-
-void StoreBinListPrev(uint index, int value) {
-    binList[index].prev = value;
-}
-
-void StoreBinListStructIndex(uint index, int value) {
-    binList[index].structIndex = value;
 }
 
 void StoreCounters(uint index, int value) {
@@ -168,9 +147,7 @@ void StoreFinalStructures(uint index, structureData value) {
     finalStructures[index] = value;
 }
 
-void StoreMaxDepths(uint index, int value) {
-    maxDepths[index] = value;
-}
+structureData LoadFinalStructures(uint index) { return finalStructures[index]; }
 
 uint LoadWalkQueue(uint index) {
     return walkQueues[index];

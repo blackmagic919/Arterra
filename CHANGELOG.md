@@ -1,13 +1,22 @@
 ## [Unreleased]
 
+## Added
+- Villages and village generation
+- Falloff of sun scatter samples away from camera to concentrate foreground detail
+
 ## Changed
 - Heavily redesigned jigsaw structures to be far more terrain aware
-
-## Added
-- Falloff of sun scatter samples away from camera to concentrate foreground detail
+- Semantics on metadata generation
 
 ## Fixed
 - Camera rotation based Luminance Basis causing shadow creep
+- Raycast radius too large causing undesired targetting
+- MemoryBuffer not testing allocation size against system limitations causing hidden loading failures.
+- Race conditions with relations
+- Noise precision FPE causing checks failing to match terrain
+- Light Baking using wrong dispatch counts causing missed bakes
+- Camel damaged by cactus
+- Structures with solid air voxels
 
 ## [0.2.18] - 2026-12-07
 

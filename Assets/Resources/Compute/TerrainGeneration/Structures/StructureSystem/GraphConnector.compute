@@ -29,12 +29,15 @@
 int cellSize;
 int neighborCellRadius;
 int3 firstAnchorGridPosition;
+int pathfindingMin;
+int pathfindingMax;
 
 uint bSTART_anchors;
 uint bSTART_dict;
 uint bSTART_paths;
 uint bCOUNT_dict;
 uint bCOUNT_paths;
+uint cacheSocketPathsStart;
 
 uint graphChoices;
 uint bSTART_graphHeads;
@@ -53,6 +56,11 @@ uint GetThreadAnchor(uint dictIndex) {
     if (dictIndex < (uint)LoadCounters(bCOUNT_dict))
         anchorIndex = (uint)LoadAnchorDict(bSTART_dict + dictIndex);
     return anchorIndex;
+}
+
+bool AnchorInPathfindingRegion(uint socket) {
+    int3 position = LoadAnchors(bSTART_anchors + socket / SOCKETS_PER_ANCHOR).pos;
+    return all(position >= pathfindingMin) && all(position < pathfindingMax);
 }
 
 [numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
@@ -143,7 +151,7 @@ void ProposeSocketEdges(uint3 id : SV_DispatchThreadID) {
         favorites[slot] = uint2(INVALID_PATH, INVALID_PATH);
 
     uint4 tip = LoadGraphTip(bSTART_graphTips + socket);
-    if (tip.w != INVALID_PATH) {
+    if (tip.w != INVALID_PATH && LoadGraphWord(cacheSocketPathsStart + socket) == 0u) {
         anchor self = LoadAnchors(bSTART_anchors + anchorIndex);
         sysInfo system = _SystemInfo[self.system];
         int3 selfCoord = coordFromIndex(anchorIndex);
@@ -170,7 +178,7 @@ void ProposeSocketEdges(uint3 id : SV_DispatchThreadID) {
             for (uint face = 0u; face < SOCKETS_PER_ANCHOR; face++) {
                 uint otherSocket = SocketIndex(otherIndex, face);
                 uint4 otherTip = LoadGraphTip(bSTART_graphTips + otherSocket);
-                if (otherTip.w == INVALID_PATH)
+                if (otherTip.w == INVALID_PATH || LoadGraphWord(cacheSocketPathsStart + otherSocket) != 0u)
                     continue;
 
                 int3 gap = asint(otherTip.xyz) - asint(tip.xyz);
@@ -311,11 +319,12 @@ void ResolveSocketEdges(uint3 id : SV_DispatchThreadID) {
         bool accepted = (work.x & TAKEN_MASK) == 0u;
         if (accepted) {
             uint2 sockets = LoadGraphEdge(bSTART_graphEdges + edge).xy;
-            uint2 anchorIndices = sockets / SOCKETS_PER_ANCHOR;
-            uint faces = PackFaceDirs(sockets % SOCKETS_PER_ANCHOR);
-            int outputIndex;
-            InterlockedAddCountersWithOriginal(bCOUNT_paths, 1, outputIndex);
-            StoreAnchorPaths(bSTART_paths + (uint)outputIndex, uint3(anchorIndices, faces));
+            // Keep outer matches in the graph. Only paths touching the inner region need walking.
+            if (AnchorInPathfindingRegion(sockets.x) || AnchorInPathfindingRegion(sockets.y)) {
+                int outputIndex;
+                InterlockedAddCountersWithOriginal(bCOUNT_paths, 1, outputIndex);
+                StorePathSockets(bSTART_paths + (uint)outputIndex, sockets);
+            }
         }
 
         uint first = bSTART_graphLinks + (edge << 1u);

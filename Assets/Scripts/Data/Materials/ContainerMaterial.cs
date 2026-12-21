@@ -40,12 +40,13 @@ namespace Arterra.Data.Material
                 DropInventoryContent(GCoord);
         }
 
-        /// <summary>Returns a container inventory created using the meta constructor.</summary>
+        /// <summary>Links generated container parts and fills the inventory at the keystone.</summary>
         /// <param name="GCoord">The coordinate in grid space of the material</param>
         /// <param name="constructor">The constructor used to populate the inventory</param>
-        /// <returns>The container instance</returns>
-        public override object ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) {
-            return new ContainerInventory(constructor, GCoord, MaxSlotCount);
+        public override void ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) {
+            if (!InstallGeneratedLayoutPart(GCoord, constructor)) return;
+            if (!CPUMapManager.TryGetExistingMapMeta<ContainerInventory>(GCoord, out _))
+                CPUMapManager.SetExistingMapMeta(GCoord, new ContainerInventory(constructor, GCoord, MaxSlotCount));
         }
 
         public override MaterialEditAction OnRemoving(int3 GCoord, Entity.Entity caller, in MapData current, ref MapData desired) {

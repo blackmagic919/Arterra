@@ -16,8 +16,12 @@ struct v2f
     float4 positionCS : SV_POSITION;
     float3 positionWS : TEXCOORD0;
     float3 normalWS : TEXCOORD1;
-    //Materials are definate and can't be interpolated
-    nointerpolation int material: TEXCOORD2;
+#ifdef INDIRECT
+    nointerpolation uint2 materials : TEXCOORD2;
+    float2 cornerWeightDifferences : TEXCOORD3;
+#else
+    nointerpolation int material : TEXCOORD2;
+#endif
 };
 
 #ifdef INDIRECT
@@ -47,13 +51,24 @@ float3 safeNormalize(float3 n) {
 v2f vert (uint vertexID: SV_VertexID){
     v2f o = (v2f)0;
 
-    uint vertInd = Triangles[_AddressDict[triAddress].y + (vertexID/3)].axis[vertexID%3];
-    DrawVertex input = Vertices[vertInd + _AddressDict[vertAddress].y];
+    uint corner = vertexID % 3u;
+    uint triangleIndex = _AddressDict[triAddress].y + vertexID / 3u;
+    uint vertexStart = _AddressDict[vertAddress].y;
+    uint3 cornerIndices = vertexStart + uint3(Triangles[triangleIndex].axis[0],
+        Triangles[triangleIndex].axis[1], Triangles[triangleIndex].axis[2]);
+    DrawVertex input = Vertices[cornerIndices[corner]];
 
     o.positionWS = mul(_LocalToWorld, float4(input.positionOS, 1)).xyz;
     o.normalWS = safeNormalize(mul(_LocalToWorld, float4(input.normalOS, 0)).xyz);
     o.positionCS = TransformWorldToHClip(o.positionWS);
-    o.material = input.material.x;
+    // Pack the first two 15-bit IDs into separate halves of the first word.
+    uint firstMaterial = (uint)Vertices[cornerIndices.x].material.x;
+    uint secondMaterial = (uint)Vertices[cornerIndices.y].material.x;
+    o.materials = uint2(firstMaterial | (secondMaterial << 16),
+        (uint)Vertices[cornerIndices.z].material.x);
+    float thirdWeight = corner == 2u ? 1.0 : 0.0;
+    o.cornerWeightDifferences = float2(corner == 0u ? 1.0 : 0.0,
+        corner == 1u ? 1.0 : 0.0) - thirdWeight;
     return o;
 }
 
@@ -99,7 +114,14 @@ float3 frag (v2f IN) : SV_Target
     float3 blendAxes = abs(IN.normalWS);
     blendAxes /= blendAxes.x + blendAxes.y + blendAxes.z;
 
+#ifdef INDIRECT
+    float2 differences = IN.cornerWeightDifferences;
+    uint material = differences.y > differences.x ? (IN.materials.x >> 16) : (IN.materials.x & 0xFFFFu);
+    if (max(differences.x, differences.y) < 0.0)
+        material = IN.materials.y;
+#else
     int material = IN.material;
+#endif
     matTerrain tInfo =  _MatTerrainData[material];
 
     float3 normalWS = normalize(IN.normalWS);

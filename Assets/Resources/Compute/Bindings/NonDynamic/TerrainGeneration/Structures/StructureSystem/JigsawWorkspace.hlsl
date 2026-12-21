@@ -34,6 +34,8 @@ void OrGraphWord(uint index, uint value, out uint previous) {
     InterlockedOr(SharedScratch[index], value, previous);
 }
 
+void MaxGraphWord(uint index, uint value) { InterlockedMax(SharedScratch[index], value); }
+
 uint2 LoadGraphPair(uint index) {
     uint word = index * 2u;
     return uint2(SharedScratch[word], SharedScratch[word + 1u]);
@@ -100,13 +102,9 @@ int LoadAnchorDict(uint index) {
     return asint(SharedScratch[word]);
 }
 
-uint3 LoadAnchorPaths(uint index) {
+uint2 LoadPathSockets(uint index) {
     uint word = index * 3;
-    uint3 value;
-    value.x = SharedScratch[word];
-    value.y = SharedScratch[word + 1];
-    value.z = SharedScratch[word + 2];
-    return value;
+    return uint2(SharedScratch[word], SharedScratch[word + 1]);
 }
 
 anchor LoadAnchors(uint index) {
@@ -139,28 +137,28 @@ void StoreAnchors(uint index, anchor value) {
     SharedScratch[word + 4] = asuint(value.state);
 }
 
-void StoreAnchorPaths(uint index, uint3 value) {
+void StorePathSockets(uint index, uint2 sockets) {
     uint word = index * 3;
-    SharedScratch[word] = value.x;
-    SharedScratch[word + 1] = value.y;
-    SharedScratch[word + 2] = value.z;
+    SharedScratch[word] = sockets.x;
+    SharedScratch[word + 1] = sockets.y;
+    SharedScratch[word + 2] = 0u;
 }
 
 void StoreIntermediateStructure(uint index, intermediateStructureData value) {
-    uint word = index * 6;
+    uint word = index * 5;
     SharedScratch[word] = asuint(value.structure.structurePos.x);
     SharedScratch[word + 1] = asuint(value.structure.structurePos.y);
     SharedScratch[word + 2] = asuint(value.structure.structurePos.z);
     SharedScratch[word + 3] = value.structure.meta;
-    SharedScratch[word + 4] = value.info.x;
-    SharedScratch[word + 5] = value.info.y;
+    SharedScratch[word + 4] = value.info;
 }
 
-void StoreSocketCaps(uint index, uint3 value) {
-    uint word = index * 3;
-    SharedScratch[word] = value.x;
-    SharedScratch[word + 1] = value.y;
-    SharedScratch[word + 2] = value.z;
+void StoreSocketCaps(uint index, SocketCap value) {
+    uint word = index * 4;
+    SharedScratch[word] = value.portOrCullDepth;
+    SharedScratch[word + 1] = value.source.positionAndFace;
+    SharedScratch[word + 2] = value.source.owner;
+    SharedScratch[word + 3] = value.source.sourceIndex;
 }
 
 void CompareExchangeCounters(uint index, int expected, int value, out int previous) {
@@ -169,92 +167,52 @@ void CompareExchangeCounters(uint index, int expected, int value, out int previo
     previous = asint(result);
 }
 
-uint3 LoadSocketCaps(uint index) {
-    uint word = index * 3;
-    return uint3(SharedScratch[word], SharedScratch[word + 1], SharedScratch[word + 2]);
+SocketCapSource LoadSocketCapSource(uint index) {
+    uint word = index * 4;
+    SocketCapSource source;
+    source.positionAndFace = SharedScratch[word + 1];
+    source.owner = SharedScratch[word + 2];
+    source.sourceIndex = SharedScratch[word + 3];
+    return source;
 }
 
-void StoreDanglingDepths(uint index, uint2 value) {
-    uint word = index * 2;
-    SharedScratch[word] = value.x;
-    SharedScratch[word + 1] = value.y;
+SocketCap LoadSocketCaps(uint index) {
+    SocketCap cap;
+    cap.portOrCullDepth = SharedScratch[index * 4];
+    cap.source = LoadSocketCapSource(index);
+    return cap;
 }
 
-void InterlockedCompareExchangeBinHeadsWithOriginal(uint index, int compareValue, int value, out int original) {
-    uint word = index;
-    uint previous;
-    InterlockedCompareExchange(SharedScratch[word], asuint(compareValue), asuint(value), previous);
-    original = asint(previous);
+// The root port expires when the cap starts emitting.
+void StoreCapCullDepth(uint index, uint depth) {
+    SharedScratch[index * 4] = depth;
 }
 
-void InterlockedMinDanglingDepthsX(uint index, uint value) {
-    uint word = index * 2;
-    InterlockedMin(SharedScratch[word], value);
+void CullCapAtDepth(uint index, uint depth) {
+    InterlockedMin(SharedScratch[index * 4], depth);
 }
 
-void InterlockedMinMaxDepths(uint index, int value) {
-    uint word = index;
-    uint observed = SharedScratch[word];
-    [allow_uav_condition]
-    while (value < asint(observed)) {
-        uint previous;
-        InterlockedCompareExchange(SharedScratch[word], observed, asuint(value), previous);
-        if (previous == observed) break;
-        observed = previous;
-    }
+uint LoadPathCullDepth(uint index) {
+    return SharedScratch[index * 3 + 2];
 }
 
-int LoadBinHeads(uint index) {
-    uint word = index;
-    return asint(SharedScratch[word]);
+void StorePathCullDepth(uint index, uint depth) {
+    SharedScratch[index * 3 + 2] = depth;
 }
 
-BinNode LoadBinList(uint index) {
-    uint word = index * 2;
-    BinNode value;
-    value.prev = asint(SharedScratch[word]);
-    value.structIndex = asint(SharedScratch[word + 1]);
-    return value;
-}
-
-uint2 LoadDanglingDepths(uint index) {
-    uint word = index * 2;
-    uint2 value;
-    value.x = SharedScratch[word];
-    value.y = SharedScratch[word + 1];
-    return value;
+void CullPathAtDepth(uint index, uint depth) {
+    InterlockedMin(SharedScratch[index * 3 + 2], depth);
 }
 
 intermediateStructureData LoadIntermediateStructures(uint index) {
-    uint word = index * 6;
+    uint word = index * 5;
     intermediateStructureData value;
     value.structure.structurePos.x = asfloat(SharedScratch[word]);
     value.structure.structurePos.y = asfloat(SharedScratch[word + 1]);
     value.structure.structurePos.z = asfloat(SharedScratch[word + 2]);
     value.structure.meta = SharedScratch[word + 3];
-    value.info.x = SharedScratch[word + 4];
-    value.info.y = SharedScratch[word + 5];
+    value.info = SharedScratch[word + 4];
     return value;
-}
-
-int LoadMaxDepths(uint index) {
-    uint word = index;
-    return asint(SharedScratch[word]);
-}
-
-void StoreBinHeads(uint index, int value) {
-    uint word = index;
-    SharedScratch[word] = asuint(value);
-}
-
-void StoreBinListPrev(uint index, int value) {
-    uint word = index * 2;
-    SharedScratch[word] = asuint(value);
-}
-
-void StoreBinListStructIndex(uint index, int value) {
-    uint word = index * 2;
-    SharedScratch[word + 1] = asuint(value);
 }
 
 void StoreCounters(uint index, int value) {
@@ -270,9 +228,12 @@ void StoreFinalStructures(uint index, structureData value) {
     SharedScratch[word + 3] = value.meta;
 }
 
-void StoreMaxDepths(uint index, int value) {
-    uint word = index;
-    SharedScratch[word] = asuint(value);
+structureData LoadFinalStructures(uint index) {
+    uint word = index * 4u;
+    structureData value;
+    value.structurePos = asfloat(uint3(SharedScratch[word], SharedScratch[word + 1u], SharedScratch[word + 2u]));
+    value.meta = SharedScratch[word + 3u];
+    return value;
 }
 
 uint LoadWalkQueue(uint index) {

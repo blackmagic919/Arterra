@@ -16,6 +16,8 @@ uint LoadCounter(uint index) {
     return counter[index];
 }
 
+void StoreCounter(uint index, uint value) { counter[index] = value; }
+
 structureData LoadGenStructures(uint index) {
     return genStructures[index];
 }

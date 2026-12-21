@@ -10,6 +10,7 @@ using TerrainCollider = Arterra.GamePlay.Interaction.TerrainCollider;
 using Arterra.Editor;
 using Newtonsoft.Json;
 using System.Runtime.Serialization;
+using Arterra.Utils;
 
 
 namespace Arterra.Data.Material
@@ -30,7 +31,7 @@ namespace Arterra.Data.Material
         public virtual void OnPlaced(int3 coord, in MapData current, in MapData desired) {}
         public virtual void OnEntityTouchSolid(Entity.Entity entity){}
         public virtual void OnEntityTouchLiquid(Entity.Entity entity){}
-        public virtual object ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) => null;
+        public virtual void ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) { }
     }
     /// <summary> All settings related to the apperance and interaction of 
     /// materials in the game world. Different materials are allowed
@@ -131,9 +132,9 @@ namespace Arterra.Data.Material
         /// based on the specifications given within <paramref name="constructor"/> </summary>
         /// <param name="GCoord">The coordinate in grid space of the material which will be populated with meta data </param> 
         /// <param name="constructor">The <see cref="MetaConstructor"/> containing settings dictating how meta data should be generated</param>
-        /// <returns>A constructed meta-data instance that the material may expect to reference in the future.</returns>
-        public virtual object ConstructMetaData(int3 GCoord, MetaConstructor constructor) {
-            return constructor;
+        public virtual void ConstructMetaData(int3 GCoord, MetaConstructor constructor) {
+            if (constructor.ModelData.Enabled)
+                CPUMapManager.SetExistingMapMeta(GCoord, constructor.ModelData.Value);
         }
 
         /// <summary> A static utility function to swap a mapData's material with another material
@@ -337,11 +338,53 @@ namespace Arterra.Data.Material
             public string Material;
             /// <summary>The offset from the structure's origin to place the new material </summary>
             public int3 offset;
-            /// <summary>The table consistenting of items to supply as map data.</summary>
+            /// <summary>Items to supply as map metadata. DropItem indexes the structure's Names list.</summary>
             public Option<List<MultiLooter.LootInfo>> LootTable;
             public Optional<Models.ModelRenderInfo> ModelData;
             /// <summary> Other config information that may be used depending on the type of meta data the <see cref="Material"/> expects. </summary>
             public Option<List<string>> ConfigSettings;
+
+            [JsonIgnore] public int3 PlacementRotation { get; private set; }
+            [NonSerialized] private IReadOnlyList<string> itemNames;
+
+            public MetaConstructor Rotate(int3 rotation, int3 gridSize, IReadOnlyList<string> names) {
+                var placed = (MetaConstructor)MemberwiseClone();
+                int3x3 basis = CustomUtility.RotationLookupTable[rotation.y, rotation.x, rotation.z];
+                // StructureChunkGenerator measures rotated voxel coordinates from the minimum corner.
+                placed.offset = math.mul(basis, offset) - math.min(math.mul(basis, gridSize - 1), 0);
+                if (ModelData.Enabled)
+                    placed.ModelData.Value = ModelData.Value.Rotate(rotation);
+                placed.PlacementRotation = rotation;
+                placed.itemNames = names;
+                return placed;
+            }
+
+            internal Item.IItem RollLoot(ref Unity.Mathematics.Random random) {
+                if (LootTable.value == null) return null;
+
+                foreach (var loot in LootTable.value) {
+                    if (random.NextFloat() >= loot.DropChance) continue;
+
+                    int index = loot.DropItem;
+                    if (itemNames != null) {
+                        if ((uint)index >= (uint)itemNames.Count) continue;
+                        string name = itemNames[index];
+                        if (string.IsNullOrEmpty(name) || !ItemInfo.Contains(name)) continue;
+                        index = ItemInfo.RetrieveIndex(name);
+                    }
+
+                    if (!ItemInfo.Contains(index)) continue;
+                    var item = ItemInfo.Retrieve(index).Item;
+                    if (item == null) continue;
+                    int amount = (int)math.round(random.NextFloat() * item.UnitSize * loot.DropMultiplier * 2);
+                    amount = math.min(amount, item.StackLimit);
+                    if (amount <= 0) continue;
+
+                    item.Create(index, amount);
+                    return item;
+                }
+                return null;
+            }
         }
 
         /// <summary> An optional handler for materials which are capable of dropping

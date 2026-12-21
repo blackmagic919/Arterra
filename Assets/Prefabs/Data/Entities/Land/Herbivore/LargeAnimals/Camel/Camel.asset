@@ -141,7 +141,7 @@ MonoBehaviour:
           y: 3
           z: 2
       BehaviorList:
-        value: 05000000000000000300000006000000ea030000ed03000001000000e8030000e9030000eb030000ec030000102700001a2700002427000038270000422700004c27000056270000602700006a270000742700007e270000fa03000088270000ee030000ef0300001f2700000400000033270000f00300000200000007000000
+        value: 05000000000000000300000006000000ea030000ed03000001000000e8030000e9030000eb030000ec030000102700001a2700002427000038270000422700004c27000056270000602700006a270000742700007e270000fa03000088270000ee030000ef0300001f2700000400000033270000f0030000020000000700000000040000
       Settings:
         value:
           value:
@@ -250,7 +250,10 @@ MonoBehaviour:
           - value:
               value:
                 rid: 5295427406491025489
-      _prevBehaviorCount: 32
+          - value:
+              value:
+                rid: 5295427406491025491
+      _prevBehaviorCount: 33
   references:
     version: 2
     RefIds:
@@ -734,7 +737,7 @@ MonoBehaviour:
             effect:
               sound: 3172
               chance: 1
-          - trigger: 2
+          - trigger: 39
             effect:
               sound: 3171
               chance: 1
@@ -796,6 +799,7 @@ MonoBehaviour:
               sound: 4003
               chance: 1
         triggerMode: 2
+        AliveOnly: 1
     - rid: 5295427406491025490
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -803,3 +807,13 @@ MonoBehaviour:
         OrganicDecay: 1
         InteractEvents:
           value: []
+    - rid: 5295427406491025491
+      type: {class: SourceDamageVulnerabilitySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        Sources:
+          value:
+          - Type: 0
+            MaterialName: Cactus
+            EntityName:
+            DamageMultiplier: 0
+            KnockbackMultiplier: 1

@@ -1,0 +1,269 @@
+#pragma kernel RestoreCachedSockets
+#pragma kernel ReplayCachedPlacements
+#pragma kernel PrepareJigsawSlots
+#pragma kernel StageWalkedPaths
+#pragma kernel StageJigsawCells
+#pragma kernel TranscribeFailedPlacements
+#pragma kernel TranscribeFinalPlacements
+#pragma kernel RestoreCachedSocketsTyped DTYPE_BINDINGS
+#pragma kernel ReplayCachedPlacementsTyped DTYPE_BINDINGS
+#pragma kernel PrepareJigsawSlotsTyped DTYPE_BINDINGS
+#pragma kernel StageWalkedPathsTyped DTYPE_BINDINGS
+#pragma kernel StageJigsawCellsTyped DTYPE_BINDINGS
+#pragma kernel TranscribeFailedPlacementsTyped DTYPE_BINDINGS
+#pragma kernel TranscribeFinalPlacementsTyped DTYPE_BINDINGS
+
+#if defined(DTYPE_BINDINGS)
+#define RestoreCachedSockets RestoreCachedSocketsTyped
+#define ReplayCachedPlacements ReplayCachedPlacementsTyped
+#define PrepareJigsawSlots PrepareJigsawSlotsTyped
+#define StageWalkedPaths StageWalkedPathsTyped
+#define StageJigsawCells StageJigsawCellsTyped
+#define TranscribeFailedPlacements TranscribeFailedPlacementsTyped
+#define TranscribeFinalPlacements TranscribeFinalPlacementsTyped
+#endif
+
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/StructurePathHelpers.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawWalkBins.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawCacheRead.hlsl"
+
+static const uint numThreads = 64;
+static const uint UNCACHED_WALKED_SOCKET = 0xFFFFFFFEu;
+uint bCOUNT_paths;
+uint bCOUNT_dict;
+uint bSTART_dict;
+uint bSTART_paths;
+uint bSTART_anchors;
+uint bSTART_stepStates;
+uint bSTART_anchorConnections;
+uint bCOUNT_cachedWalk;
+uint bCOUNT_cacheWalkSources;
+uint bSTART_cacheWalkSources;
+uint bCOUNT_intermediate;
+uint bSTART_intermediate;
+uint bCOUNT_final;
+uint bSTART_final;
+uint cacheFinalOwnersStart;
+uint structureCapacity;
+uint anchorCellCount;
+uint replayForEmission;
+
+uint SocketIndex(uint anchorIndex, uint face) { return anchorIndex * CACHE_SOCKET_COUNT + face; }
+
+void ReserveCachedSocket(uint index, uint face, bool connected) {
+    uint previous;
+    OrGraphWord(cacheSocketPathsStart + SocketIndex(index, face), INVALID_PATH, previous);
+    if (connected)
+        InterlockedOrAnchorConnections(bSTART_anchorConnections + index, FaceBit(face));
+}
+
+[numthreads(numThreads, 1, 1)]
+void RestoreCachedSockets(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= anchorCellCount || id.y >= CACHE_SOCKET_COUNT) return;
+    uint slot = JigsawCacheSlot(id.x);
+    if (slot == INVALID_PATH) return;
+    JigsawCacheRecord header = LoadJigsawCacheRecord(slot + 1u);
+    uint flags = asuint(header.position.y);
+    if (id.y == 0u) {
+        uint anchorFlags = flags & (SOCKET_USED_MASK << CACHED_CAP_SHIFT);
+        if (header.position.z >= CACHED_ANCHOR_CULLED)
+            anchorFlags |= CACHED_ANCHOR;
+        if (anchorFlags != 0u)
+            InterlockedOrAnchorConnections(bSTART_anchorConnections + id.x, anchorFlags);
+    }
+    if ((flags & FaceBit(id.y)) != 0u)
+        ReserveCachedSocket(id.x, id.y, false);
+
+    if (id.y >= header.value) return;
+    JigsawCacheRecord connection = LoadJigsawCacheRecord(slot + CACHE_CONNECTION_START + id.y);
+    bool connected = (connection.value & CACHE_CONNECTION_SUCCEEDED) != 0u;
+    ReserveCachedSocket(id.x, CachedConnectionFace(connection), connected);
+    uint peer = LocalCacheCell(connection.position);
+    if (peer != INVALID_PATH)
+        ReserveCachedSocket(peer, CachedPeerFace(connection), connected);
+}
+
+[numthreads(numThreads, 1, 1)]
+void ReplayCachedPlacements(uint3 id : SV_DispatchThreadID) {
+    if (id.y >= anchorCellCount) return;
+    uint slot = JigsawCacheSlot(id.y);
+    if (slot == INVALID_PATH) return;
+    uint survivors = LoadJigsawCacheValue(slot + 2u);
+    bool failed = id.x >= survivors;
+    uint index = id.x;
+    if (failed) {
+        uint failureIndex = id.x - survivors;
+        if (replayForEmission != 0u || failureIndex >= LoadJigsawCacheValue(slot + 3u)) return;
+        index = cachedSurvivorCapacity + failureIndex;
+    }
+
+    uint owner = LoadJigsawCacheOwner(JigsawCacheOwner(slot, index));
+    if (owner != CACHE_LOCAL_PLACEMENT) {
+        JigsawCacheRecord connection = LoadJigsawCacheRecord(slot + CACHE_CONNECTION_START + owner);
+        uint peer = LocalCacheCell(connection.position);
+        if (peer != INVALID_PATH && peer < id.y) {
+            uint peerSlot = JigsawCacheSlot(peer);
+            if (peerSlot != INVALID_PATH) {
+                uint flags = asuint(LoadJigsawCacheRecord(peerSlot + 1u).position.y);
+                if ((flags & (FaceBit(CachedPeerFace(connection)) << CACHE_CONNECTION_FACE_SHIFT)) != 0u)
+                    return;
+            }
+        }
+    }
+
+    JigsawCacheRecord placement = LoadJigsawCacheRecord(slot + CACHE_PLACEMENT_START + index);
+    int3 position = placement.position - cachePlanOrigin;
+    int3 maxBounds = StructureBoundsMax(position, GetStructureIndex(placement.value), placement.value);
+    if (!IntersectsAABB(position, maxBounds, oCellOffset, oCellOffset + numVoxelsPerChunk)) return;
+    int output;
+    if (replayForEmission != 0u) {
+        if (!ReserveStructureRange(bCOUNT_intermediate, 1, (int)structureCapacity, output)) return;
+        intermediateStructureData entry;
+        entry.structure.structurePos = position;
+        entry.structure.meta = placement.value;
+        entry.info = CACHED_STRUCTURE;
+        StoreIntermediateStructure(bSTART_intermediate + (uint)output, entry);
+    } else {
+        InterlockedAddCountersWithOriginal(bCOUNT_cachedWalk, 1, output);
+        InsertWalkBlocker(cachedWalkNodeBase + (uint)output, position, maxBounds,
+            (placement.value & STRUCTURE_ALLOW_INTERSECTIONS) != 0u);
+    }
+}
+
+[numthreads(numThreads, 1, 1)]
+void PrepareJigsawSlots(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= anchorCellCount) return;
+    uint4 request = _JigsawCacheRequests[id.x];
+    if (request.w == 0u) return;
+    uint slot = JigsawSlotAddress(request.x);
+    if (request.y != 0u && !JigsawSlotOverflows(slot)) return;
+    StoreJigsawCacheRecord(slot + 1u, MakeJigsawCacheRecord(0, 0u));
+    StoreJigsawCacheValue(slot + 2u, 0u);
+    StoreJigsawCacheValue(slot + 3u, 0u);
+}
+
+bool CanPublishPath(uint2 sockets) {
+    uint4 a = _JigsawCacheRequests[sockets.x / CACHE_SOCKET_COUNT];
+    uint4 b = _JigsawCacheRequests[sockets.y / CACHE_SOCKET_COUNT];
+    return a.w != 0u && b.w != 0u && (a.z | b.z) != 0u;
+}
+
+uint SlotForSocket(uint socket) {
+    return JigsawSlotAddress(_JigsawCacheRequests[socket / CACHE_SOCKET_COUNT].x);
+}
+
+void StageConnection(uint socket, uint peer, bool connected) {
+    uint slot = SlotForSocket(socket);
+    uint connection;
+    AddJigsawCacheCount(slot + 1u, connection);
+    if (connection >= CACHE_SOCKET_COUNT) {
+        StoreGraphWord(cacheSocketPathsStart + socket, UNCACHED_WALKED_SOCKET);
+        return;
+    }
+    uint face = socket % CACHE_SOCKET_COUNT;
+    uint descriptor = face | ((peer % CACHE_SOCKET_COUNT) << 3u) | (connected ? CACHE_CONNECTION_SUCCEEDED : 0u);
+    StoreJigsawCacheRecord(slot + CACHE_CONNECTION_START + connection,
+        MakeJigsawCacheRecord(CacheCellCoord(peer / CACHE_SOCKET_COUNT), descriptor));
+    OrJigsawCacheFlags(slot + 1u, FaceBit(face) << CACHE_CONNECTION_FACE_SHIFT);
+    StoreGraphWord(cacheSocketPathsStart + socket, connection + 1u);
+}
+
+[numthreads(numThreads, 1, 1)]
+void StageWalkedPaths(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)LoadCounters(bCOUNT_paths)) return;
+    uint2 sockets = LoadPathSockets(bSTART_paths + id.x);
+    if (!CanPublishPath(sockets)) {
+        StoreGraphWord(cacheSocketPathsStart + sockets.x, UNCACHED_WALKED_SOCKET);
+        StoreGraphWord(cacheSocketPathsStart + sockets.y, UNCACHED_WALKED_SOCKET);
+        return;
+    }
+    bool connected = LoadWalkState(bSTART_stepStates + id.x).connected != 0u;
+    StageConnection(sockets.x, sockets.y, connected);
+    StageConnection(sockets.y, sockets.x, connected);
+}
+
+[numthreads(numThreads, 1, 1)]
+void StageJigsawCells(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)LoadCounters(bCOUNT_dict)) return;
+    uint index = (uint)LoadAnchorDict(bSTART_dict + id.x);
+    uint4 request = _JigsawCacheRequests[index];
+    if (request.w == 0u) return;
+    uint slot = JigsawSlotAddress(request.x);
+    JigsawCacheRecord header = LoadJigsawCacheRecord(slot + 1u);
+    if (request.z == 0u && header.value == 0u) return;
+
+    if (header.position.z == 0) {
+        anchor self = LoadAnchors(bSTART_anchors + index);
+        StoreJigsawCacheRecord(slot, MakeJigsawCacheRecord(self.pos + cachePlanOrigin, asuint(self.system)));
+        header.position.x = self.state;
+        header.position.z = CACHED_ANCHOR_MIRROR;
+    }
+    if (request.z != 0u) {
+        uint flags = SOCKET_USED_MASK << CACHED_CAP_SHIFT;
+        for (uint face = 0u; face < CACHE_SOCKET_COUNT; face++) {
+            if (LoadGraphWord(cacheSocketPathsStart + SocketIndex(index, face)) == 0u)
+                flags |= FaceBit(face);
+        }
+        header.position.y |= asint(flags);
+        header.position.z = max(header.position.z, (int)CACHED_ANCHOR_CULLED);
+    }
+    StoreJigsawCacheRecord(slot + 1u, header);
+}
+
+void AppendCachedPlacement(uint slot, uint owner, int3 position, uint meta, bool failed) {
+    uint index;
+    AddJigsawCacheCount(slot + (failed ? 3u : 2u), index);
+    if (index >= (failed ? cachedFailureCapacity : cachedSurvivorCapacity)) return;
+    if (failed)
+        index += cachedSurvivorCapacity;
+    StoreJigsawCacheRecord(slot + CACHE_PLACEMENT_START + index, MakeJigsawCacheRecord(position + cachePlanOrigin, meta));
+    StoreJigsawCacheOwner(JigsawCacheOwner(slot, index), owner);
+}
+
+void AppendPathPlacement(uint socket, int3 position, uint meta, bool failed) {
+    uint connection = LoadGraphWord(cacheSocketPathsStart + socket);
+    if (connection == 0u || connection > CACHE_SOCKET_COUNT) return;
+    AppendCachedPlacement(SlotForSocket(socket), connection - 1u, position, meta, failed);
+}
+
+[numthreads(numThreads, 1, 1)]
+void TranscribeFailedPlacements(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)LoadCounters(bCOUNT_cacheWalkSources)) return;
+    uint step = LoadGraphWord(bSTART_cacheWalkSources + id.x);
+    uint path = step / walkRoundCount;
+    uint stateIndex = bSTART_stepStates + path;
+    if (LoadWalkState(stateIndex).connected != 0u) return;
+    uint2 sockets = LoadPathSockets(bSTART_paths + path);
+    WalkBinNode node = LoadWalkBinNode(bSTART_walkBinNodes + walkStepNodeBase + step);
+    TransDeltas move = LoadTransition(LoadWalkMove(stateIndex, step % walkRoundCount));
+    uint2 meta = UnpackStct(asuint(move.structMeta));
+    uint placement = PackJigsawPlacementMeta(_SystemStructures[meta.y].structureIndex, meta.x, move.socketFlags);
+    AppendPathPlacement(sockets.x, node.minBounds, placement, true);
+    AppendPathPlacement(sockets.y, node.minBounds, placement, true);
+}
+
+[numthreads(numThreads, 1, 1)]
+void TranscribeFinalPlacements(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= (uint)LoadCounters(bCOUNT_final)) return;
+    uint owner = LoadGraphWord(cacheFinalOwnersStart + id.x);
+    if (owner == 0u) return;
+    structureData placement = LoadFinalStructures(bSTART_final + id.x);
+    int3 position = (int3)placement.structurePos;
+    if ((owner & CACHE_FINAL_PATH) != 0u) {
+        uint2 sockets = LoadPathSockets(bSTART_paths + (owner & ~CACHE_FINAL_PATH) - 1u);
+        AppendPathPlacement(sockets.x, position, placement.meta, false);
+        AppendPathPlacement(sockets.y, position, placement.meta, false);
+    } else {
+        uint index = (owner - 1u) / (CACHE_SOCKET_COUNT + 1u);
+        uint face = (owner - 1u) % (CACHE_SOCKET_COUNT + 1u);
+        uint4 request = _JigsawCacheRequests[index];
+        if (request.z == 0u) return;
+        uint slot = JigsawSlotAddress(request.x);
+        if (face == CACHE_SOCKET_COUNT) {
+            JigsawCacheRecord header = LoadJigsawCacheRecord(slot + 1u);
+            header.position.z = CACHED_ANCHOR_PLACED;
+            StoreJigsawCacheRecord(slot + 1u, header);
+        }
+        AppendCachedPlacement(slot, CACHE_LOCAL_PLACEMENT, position, placement.meta, false);
+    }
+}

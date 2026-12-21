@@ -34,6 +34,10 @@ MonoBehaviour:
     - M:Glass
     - M:Limestone
     - M:Sandstone
+    - M:Chest
+    - CookedFish
+    - String
+    - FishingRod
   MapData:
     Enabled: 1
     Value:
@@ -2343,7 +2347,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -2368,8 +2372,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147680255
     - data: 2147680255
@@ -2394,7 +2398,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -2419,8 +2423,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147745791
     - data: 2147745791
@@ -2445,7 +2449,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -2799,7 +2803,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -2824,8 +2828,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147680255
     - data: 2147680255
@@ -2850,7 +2854,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -2875,8 +2879,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147745791
     - data: 2147745791
@@ -2901,7 +2905,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -3255,7 +3259,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -3280,8 +3284,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147680255
     - data: 2147680255
@@ -3306,7 +3310,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -3331,8 +3335,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147745791
     - data: 2147745791
@@ -3357,7 +3361,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -3370,7 +3374,7 @@ MonoBehaviour:
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
+    - data: 2148073471
     - data: 2147680255
     - data: 0
     - data: 2147483648
@@ -3826,7 +3830,7 @@ MonoBehaviour:
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
+    - data: 2148073471
     - data: 2147614719
     - data: 0
     - data: 0
@@ -5513,8 +5517,45 @@ MonoBehaviour:
     Enabled: 0
     Value: []
   MapMetaData:
-    Enabled: 0
-    Value: []
+    Enabled: 1
+    Value:
+    - Material: Chest
+      offset:
+        x: 8
+        y: 5
+        z: 21
+      LootTable:
+        value:
+        - DropItem: 9
+          DropChance: 0.12
+          DropMultiplier: 1
+        - DropItem: 10
+          DropChance: 0.075
+          DropMultiplier: 1.5
+        - DropItem: 11
+          DropChance: 0.035
+          DropMultiplier: 1
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 2
+      ConfigSettings:
+        value:
+        - 0,0,0
+    - Material: Chest
+      offset:
+        x: 7
+        y: 5
+        z: 21
+      LootTable:
+        value: []
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 258
+      ConfigSettings:
+        value:
+        - 1,0,0
   Modifications:
     Enabled: 0
     Value: []

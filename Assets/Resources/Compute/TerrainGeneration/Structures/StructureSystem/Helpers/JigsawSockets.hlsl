@@ -70,6 +70,14 @@ bool CanJoinPorts(uint port, uint face, uint otherPort, uint otherFace) {
         || CanConnectPorts(otherPort, otherFace, port, face);
 }
 
+WalkTip GetSocketTip(int3 origin, uint structureIndex, uint2 meta, uint face) {
+    WalkTip tip;
+    tip.port = GetBasePortIndex(meta.y, GetBaseFaceFromObjectFace(face, meta.x));
+    tip.position = GetSocketPosition(origin, structureIndex, meta.x, tip.port);
+    tip.face = face;
+    return tip;
+}
+
 bool LoadTip(anchor source, uint face, out WalkTip tip) {
     tip = (WalkTip)0;
     if (source.state == -1)

@@ -70,9 +70,15 @@ public class Creator
 
         int3 sampleMin = regionMin ?? offset;
         int3 sampleMax = regionMax ?? (offset + chunkSize * skip);
+        bool useCache = GraphicsContext == GraphicsContextId.Generation;
+        if (useCache) {
+            GPUStructureManager.PrepareRegular(StructureLoDSampler,
+                sampleMin - skip / 2, sampleMax + skip / 2, offset, IsoLevel);
+            GPUStructureManager.RestoreRegular();
+        }
         SampleStructureLoD(Config.CURRENT.Generation.Structures.value.maxLoD,
-            sampleMin - skip / 2, sampleMax + skip / 2, offset);
-        IdentifyStructures(offset, IsoLevel);
+            sampleMin - skip / 2, sampleMax + skip / 2, offset, useCache);
+        IdentifyStructures(offset, IsoLevel, useCache);
 
         this.StructureDataIndex = gpuContext.Memory.AllocateMemory(
             gpuContext.Work.Scratch,
@@ -186,6 +192,10 @@ public class Creator
         gpuContext.SetFloat(StructureLoDSampler, "LoDFalloff", structures.LoDFalloff);
         ComputeBindings.BindShared(gpuContext, StructureLoDSampler, structureLodKernel, gpuContext.Work.Scratch,
             "structures", "counter");
+        if (GPUStructureManager.Initialized)
+            GPUStructureManager.BindRegularSampler(gpuContext, StructureLoDSampler, structureLodKernel);
+        if (graphicsContext == GraphicsContextId.Generation)
+            GPUStructureManager.PresetRegularTranscriber(structureDataTranscriber, offsets);
         gpuContext.SetInt(StructureLoDSampler, "bSTART", offsets.sampleStart);
         gpuContext.SetInt(StructureLoDSampler, "bCOUNTER", offsets.sampleCounter);
 
@@ -204,6 +214,7 @@ public class Creator
         gpuContext.SetInt(StructureIdentifier, "bSTART_check", offsets.checkStart);
         gpuContext.SetInt(StructureIdentifier, "bSTART_struct", offsets.structureStart);
         gpuContext.SetInt(StructureIdentifier, "bSTART_prune", offsets.prunedStart);
+        gpuContext.SetInt(StructureIdentifier, "regularCacheLoDStart", offsets.regularCacheLoDStart);
 
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_plan", offsets.sampleCounter);
         gpuContext.SetInt(StructureIdentifier, "bCOUNT_check", offsets.checkCounter);
@@ -275,8 +286,9 @@ public class Creator
     }
 
     /// <summary>Samples the fixed structure grid over inclusive grid-space bounds.</summary>
-    public void SampleStructureLoD(int maxLoD, int3 gridMin, int3 gridMax, int3 planOrigin) {
+    public void SampleStructureLoD(int maxLoD, int3 gridMin, int3 gridMax, int3 planOrigin, bool useCache = false) {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
+        if (!useCache) gpuContext.SetInt(StructureLoDSampler, "readRegularCache", 0);
         int gridSize = Config.CURRENT.Generation.Structures.value.EffectiveGridSize;
         int reach = (maxLoD + 1) * gridSize - 1;
         int3 size = GridCell(gridMax, gridSize) - GridCell(gridMin - reach, gridSize) + 1;
@@ -303,12 +315,13 @@ public class Creator
     /// second step </see> of structure generation and allows for varied and localized structure generation. </summary>
     /// <param name="offset">The offset in grid space of the origin of the chunk</param>
     /// <param name="IsoLevel">The density of the surface of the terrain. See <see cref="Configuration.Quality.Terrain.IsoLevel"/> for more info.</param>
-    public void IdentifyStructures(int3 offset, float IsoLevel)
+    public void IdentifyStructures(int3 offset, float IsoLevel, bool useCache = false)
     {
         GraphicsResourceContext gpuContext = GetGraphicsContext();
         gpuContext.SetFloat(StructureIdentifier, ShaderIDProps.IsoLevel, IsoLevel);
         gpuContext.SetInts(StructureIdentifier, "planOrigin", offset.x, offset.y, offset.z);
         gpuContext.Work.SetSampleData(StructureIdentifier, (float3)offset, 1);
+        gpuContext.SetBool(StructureIdentifier, "recordRegularLoD", useCache && GPUStructureManager.RecordsRegular);
 
         int kernel = ComputeBindings.FindKernel(StructureIdentifier, "Identify");
         ComputeBuffer args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.sampleCounter, kernel);
@@ -317,6 +330,7 @@ public class Creator
         kernel = ComputeBindings.FindKernel(StructureIdentifier, "Check");
         args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.checkCounter, kernel);
         gpuContext.DispatchIndirect(StructureIdentifier, kernel, args);//byte offset
+        if (useCache) GPUStructureManager.TranscribeRegular();
 
         kernel = ComputeBindings.FindKernel(StructureIdentifier, "Prune");
         args = gpuContext.Args.CountToArgs(StructureIdentifier, gpuContext.Work.Scratch, offsets.structureCounter, kernel);
@@ -488,6 +502,8 @@ public class Creator
         public int structureStart;
         /// <summary> The location of the checks of all structures within the chunk, used in <see cref="IdentifyStructures(int3, float)"/>. </summary>
         public int checkStart;
+        internal int regularCacheStartCounter;
+        internal int regularCacheLoDStart;
         /// <summary> The maximum number of saved structure points from both planners. </summary>
         public readonly int structureCapacity;
         private int offsetStart; private int offsetEnd;
@@ -515,8 +531,9 @@ public class Creator
             checkCounter = bufferStart + 2; prunedCounter = bufferStart + 3;
             genPointCounter = bufferStart + 4; genPointWriteCounter = bufferStart + 5;
             tempCounter = bufferStart + 6;
+            regularCacheStartCounter = bufferStart + 7;
 
-            structureStart = Mathf.CeilToInt((float)(bufferStart + 7)/ STRUCTURE_STRIDE_WORD);
+            structureStart = Mathf.CeilToInt((float)(bufferStart + 8)/ STRUCTURE_STRIDE_WORD);
             int StructureEndInd_W = checked((structureStart + structureCapacity) * STRUCTURE_STRIDE_WORD);
 
             prunedStart = Mathf.CeilToInt((float)StructureEndInd_W / STRUCTURE_STRIDE_WORD);
@@ -528,7 +545,8 @@ public class Creator
             //These two regions can be reused
             checkStart = Mathf.CeilToInt((float)math.max(PrunedEndInd_W, SampleEndInd_W) / CHECK_STRIDE_WORD);
             int CheckEndInd_W = checked((checkStart + maxStructurePoints * maxChecks) * CHECK_STRIDE_WORD);
-            this.offsetEnd = math.max(CheckEndInd_W, SampleEndInd_W);
+            regularCacheLoDStart = math.max(CheckEndInd_W, SampleEndInd_W);
+            this.offsetEnd = checked(regularCacheLoDStart + structureCapacity);
         }
     }
 
@@ -578,17 +596,22 @@ public class Creator
         }
 
         void SpawnMeta() {
-            foreach(var spawn in structure.MapMetaData.Value) {
-                int index = Config.CURRENT.Generation.Materials.value.MaterialDictionary.RetrieveIndex(spawn.Material);
-                float3x3 rot =  CustomUtility.RotationLookupTable[genInfo.rotY,genInfo.rotX,genInfo.rotZ];
-                int3 GCoord = genInfo.position + (int3)math.mul(rot, spawn.offset);
+            var materials = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
+            int3 rotation = new((int)genInfo.rotX, (int)genInfo.rotY, (int)genInfo.rotZ);
+            int3 gridSize = (int3)structure.settings.value.GridSize;
+            foreach (var spawn in structure.MapMetaData.Value) {
+                if (spawn == null || string.IsNullOrEmpty(spawn.Material) || !materials.Contains(spawn.Material)) continue;
+                var placement = spawn.Rotate(rotation, gridSize, structure.Names.value);
+                int3 GCoord = genInfo.position + placement.offset;
 
                 if (math.any(GCoord < 0) || math.any(GCoord >= mapSize))
                     continue; //Will be generated by adjacent chunk
                 GCoord += CCoord * mapSize;
 
-                var auth = Config.CURRENT.Generation.Materials.value.MaterialDictionary.Retrieve(index);
-                CPUMapManager.SetExistingMapMeta(GCoord, auth.ConstructMetaData(GCoord, spawn));
+                int material = materials.RetrieveIndex(spawn.Material);
+                var sample = CPUMapManager.SampleMap(GCoord);
+                if (sample.IsNull || sample.material != material) continue;
+                materials.Retrieve(material).ConstructMetaData(GCoord, placement);
             }
         }
     }

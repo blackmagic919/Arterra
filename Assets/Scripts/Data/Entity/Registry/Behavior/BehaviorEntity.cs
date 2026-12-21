@@ -110,6 +110,7 @@ namespace Arterra.Data.Entity.Behavior {
         LimitedFlight = BehaviorTypes.Creature + 21,
         ContactDrive = BehaviorTypes.Creature + 22,
         DriveAnimation = BehaviorTypes.Creature + 23,
+        SourceDamageVulnerability = BehaviorTypes.Creature + 24,
 
         ChaseEnemy = BehaviorTypes.Hostile + 0,
         LeadHead = BehaviorTypes.Hostile + 1,
@@ -192,6 +193,7 @@ namespace Arterra.Data.Entity.Behavior {
             { Behaviors.TransitionPathfinding, () => new TransitionPathfinderBehavior()},
             { Behaviors.Reproduction, () => new ReproductionBehavior()},
             { Behaviors.Vitality, () => new VitalityBehavior()},
+            { Behaviors.SourceDamageVulnerability, () => new SrcDmgVulnBehavior()},
             { Behaviors.Feedable, () => new FeedableBehavior()},
             { Behaviors.Relations, () => new RelationsBehavior()},
             { Behaviors.DefendFriend, () => new DefendFriendBehavior()},
@@ -272,6 +274,7 @@ namespace Arterra.Data.Entity.Behavior {
                 typeof(HuntBehaviorSettings),
                 typeof(FindPlantBehaviorSettings),
                 typeof(PhysicalitySetting),
+                typeof(SourceDamageVulnerabilitySettings),
                 typeof(AttackStats),
                 typeof(AnimatedSettings),
                 typeof(GeneticsSettings),
@@ -569,6 +572,9 @@ namespace Arterra.Data.Entity.Behavior {
                 if ((Is(out PlayerBehavior root) || settings.BehaviorList.value.Contains(global::Arterra.Data.Entity.Behavior.Behaviors.PlayerChat))
                     && !Is(out PlayerChatBehavior chat))
                     AddBehavior(new PlayerChatBehavior());
+                if (settings.BehaviorList.value.Contains(global::Arterra.Data.Entity.Behavior.Behaviors.SourceDamageVulnerability)
+                    && !Is(out SrcDmgVulnBehavior _))
+                    AddBehavior(new SrcDmgVulnBehavior());
                 this.controller = new AnimalController(Controller, this);
                 GCoord = default;
 

@@ -26,6 +26,8 @@ static const uint STRUCTURE_GEN_POINT = STRUCTURE_ENTITIES | STRUCTURE_MAP_META_
 inline uint3 GetRot(uint meta) { return uint3((meta >> 2) & 0x3u, meta & 0x3u, (meta >> 4) & 0x3u); }
 inline uint PackRot(uint3 rot) { return (rot.y & 0x3u) | ((rot.x & 0x3u) << 2) | ((rot.z & 0x3u) << 4); }
 // Preserve the rotation and index fields used by jigsaw placement priority.
+// Bit six survives jigsaw caching. Asset and rotation decoding ignore it.
+static const uint STRUCTURE_ALLOW_INTERSECTIONS = 1u << 6u;
 inline uint PackStctMeta(uint index, uint rotMeta) { return (index << 7) | (rotMeta & 0x3Fu); }
 inline uint GetStructureIndex(uint meta) { return meta >> 7; }
 

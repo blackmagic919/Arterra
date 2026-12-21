@@ -23,6 +23,8 @@
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawTerrainChecks.hlsl"
 #include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawCacheRead.hlsl"
+
 static const uint CANDIDATE_INDEX_BITS = 29u;
 static const uint CANDIDATE_INDEX_MASK = (1u << CANDIDATE_INDEX_BITS) - 1u;
 
@@ -201,23 +203,29 @@ void ElectAnchors(uint3 id : SV_DispatchThreadID) {
     InterlockedMaxAnchorWord(bSTART_anchorWinners + cell, priority);
 }
 
+anchor SelectCachedOrElectedAnchor(uint cell) {
+    uint cached = JigsawCacheSlot(cell);
+    if (cached != INVALID_PATH)
+        return CachedAnchor(cached);
+    uint winner = LoadAnchorWord(bSTART_anchorWinners + cell);
+    if (winner != 0u)
+        return LoadAnchors(bSTART_anchorCandidates + (winner & CANDIDATE_INDEX_MASK));
+    anchor empty;
+    empty.pos = 0;
+    empty.system = -1;
+    empty.state = -1;
+    return empty;
+}
+
 [numthreads(128, 1, 1)]
 void WriteAnchors(uint3 id : SV_DispatchThreadID) {
     if (id.x >= anchorCellCount)
         return;
 
-    uint winner = LoadAnchorWord(bSTART_anchorWinners + id.x);
-    if (winner == 0u) {
-        anchor empty;
-        empty.pos = 0;
-        empty.system = -1;
-        empty.state = -1;
-        StoreAnchors(bSTART_anchors + id.x, empty);
-        return;
-    }
-
-    anchor candidate = LoadAnchors(bSTART_anchorCandidates + (winner & CANDIDATE_INDEX_MASK));
+    anchor candidate = SelectCachedOrElectedAnchor(id.x);
     StoreAnchors(bSTART_anchors + id.x, candidate);
+    if (candidate.state == -1)
+        return;
     int slot;
     InterlockedAddCountersWithOriginal(bCOUNT_dict, 1, slot);
     StoreAnchorDict(bSTART_dict + (uint)slot, (int)id.x);

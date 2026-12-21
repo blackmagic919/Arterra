@@ -77,7 +77,8 @@ float3 GetRawNoise2DGradient(float2 gridPosition, uint samplerIndex){
     float3 result = 0;
     for(uint i = _NoiseIndexes[samplerIndex].x; i < _NoiseIndexes[samplerIndex + 1].x; i++){
         float scale = frequency / settings.noiseScale;
-        float2 sample = (gridPosition + _NoiseOffsets[i].xy) / settings.noiseScale * frequency;
+        // Keep surface generation and structure checks on the same noise coordinates.
+        precise float2 sample = (gridPosition + _NoiseOffsets[i].xy) / settings.noiseScale * frequency;
         float3 octave = snoise2D_grad(sample);
         result += float3(octave.x, octave.yz * scale) * amplitude;
         maxHeight += amplitude;
@@ -150,7 +151,7 @@ float GetRawNoise2D(float2 id, uint samplerIndex, float2 sOffset){
     
     for(uint i = _NoiseIndexes[samplerIndex].x; i < _NoiseIndexes[samplerIndex + 1].x; i++)
     {
-        float2 sample = (gridPosition + _NoiseOffsets[i].xy) / settings.noiseScale * frequency;
+        precise float2 sample = (gridPosition + _NoiseOffsets[i].xy) / settings.noiseScale * frequency;
         float perlinValue = snoise2D(sample);
         noiseHeight += perlinValue * amplitude;
         maxHeight += amplitude;
@@ -187,12 +188,15 @@ float4 SampleDerivNoise3D(float3 position){
 float2 GetDomainWarpOffset2D(float2 id, uint majorWarp, uint minorWarp, out float2x2 warpJacobian){
     precise float2 position = id * skipInc + sOffset.xz;
     float3 majorX = GetNoise2DGradient(position, majorWarp) * 4.0;
-    float3 majorY = GetNoise2DGradient(position + float2(5.2, 1.3), majorWarp) * 4.0;
+    precise float2 majorPosition = position + float2(5.2, 1.3);
+    float3 majorY = GetNoise2DGradient(majorPosition, majorWarp) * 4.0;
     float2 q = float2(majorX.x, majorY.x);
     float2x2 innerJacobian = float2x2(1 + majorX.y, majorX.z,
                                      majorY.y, 1 + majorY.z);
-    float3 minorX = GetNoise2DGradient(position + q + float2(1.7, 9.2), minorWarp);
-    float3 minorY = GetNoise2DGradient(position + q + float2(8.3, 2.8), minorWarp);
+    precise float2 minorXPosition = position + q + float2(1.7, 9.2);
+    precise float2 minorYPosition = position + q + float2(8.3, 2.8);
+    float3 minorX = GetNoise2DGradient(minorXPosition, minorWarp);
+    float3 minorY = GetNoise2DGradient(minorYPosition, minorWarp);
     float2 dx = mul(minorX.yz, innerJacobian);
     float2 dy = mul(minorY.yz, innerJacobian);
     warpJacobian = float2x2(dx.x, dx.y, dy.x, dy.y);
@@ -217,7 +221,7 @@ float3 GetErodedNoise2DGradient(float2 id, float erosion, float2 warpOffset, flo
     float3 noiseHeight = 0;
     float2 heightGradient = 0;
     for(uint i = _NoiseIndexes[samplerIndex].x; i < _NoiseIndexes[samplerIndex + 1].x; i++) {
-        float2 sample = (gridPosition + _NoiseOffsets[i].xy) / settings.noiseScale * frequency + warpOffset;
+        precise float2 sample = (gridPosition + _NoiseOffsets[i].xy) / settings.noiseScale * frequency + warpOffset;
         float3 simplexValue = SampleDerivNoise2D(sample);
 
         // sample = position * scale + warp(position). Apply its Jacobian,

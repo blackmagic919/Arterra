@@ -71,9 +71,9 @@ namespace Arterra.Engine.Rendering
 
             DirtyShadowSubChunks = new ComputeBuffer(SubChunkCount + 1, sizeof(uint) * 2, ComputeBufferType.Structured);
             DirtyObjectSubChunks = new ComputeBuffer(SubChunkCount + 1, sizeof(uint) * 2, ComputeBufferType.Structured);
-            SubChunkUpdateBuffer = new ComputeBuffer(Settings.MaxObjectSubChunkUpdatesPerTick + Settings.MaxShadowSubChunkUpdatesPerTick + 1, sizeof(uint) * 2, ComputeBufferType.Structured);
             DirtyQueueOffsets = new BakeQueueOffsets(0, SubChunkCount);
             TickUpdateOffsets = new UpdateQueueOffsets(0, Settings.MaxShadowSubChunkUpdatesPerTick, Settings.MaxObjectSubChunkUpdatesPerTick);
+            SubChunkUpdateBuffer = new ComputeBuffer(TickUpdateOffsets.bufferEnd, sizeof(uint) * 2, ComputeBufferType.Structured);
             gpuContext.SetBufferData(DirtyShadowSubChunks, new uint2[] { 0 }, 0, DirtyQueueOffsets.QueueCount, 1);
             gpuContext.SetBufferData(DirtyObjectSubChunks, new uint2[] { 0 }, 0, DirtyQueueOffsets.QueueCount, 1);
 
@@ -205,6 +205,7 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetInts(ChunkLightPrimer, "CCoord", new int[] { CCoord.x, CCoord.y, CCoord.z });
             gpuContext.SetInt(ChunkLightPrimer, "numLightUnits", Mathf.CeilToInt(numSubChunks / 4.0f));
             gpuContext.SetInt(ChunkLightPrimer, "nChunkAddress", (int)nAddress);
+            gpuContext.SetInt(ChunkLightPrimer, "SkipInc", wSkipInc);
 
             int kernel = ChunkLightPrimer.FindKernel("CopyHash");
             ChunkLightPrimer.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out _, out _);
@@ -212,7 +213,6 @@ namespace Arterra.Engine.Rendering
             gpuContext.Dispatch(ChunkLightPrimer, kernel, numThreads, 1, 1);
 
             kernel = ChunkLightPrimer.FindKernel("CleanChunk");
-            gpuContext.SetInt(ChunkLightPrimer, "SkipInc", wSkipInc);
             ChunkLightPrimer.GetKernelThreadGroupSizes(kernel, out threadGroupSize, out _, out _);
             numThreads = Mathf.CeilToInt(mapChunkSize / (float)threadGroupSize);
             gpuContext.Dispatch(ChunkLightPrimer, kernel, numThreads, numThreads, (numThreads + 1) / 2);
@@ -244,7 +244,7 @@ namespace Arterra.Engine.Rendering
             gpuContext.DispatchIndirect(ShadowShader, kernel, args);
 
             kernel = ObjectLightShader.FindKernel("BakeLights");
-            args = gpuContext.Args.CountToArgs(ObjectLightShader, SubChunkUpdateBuffer, TickUpdateOffsets.ObjectCount, kernel);
+            args = gpuContext.Args.CountToArgs(ObjectLightShader, SubChunkUpdateBuffer, TickUpdateOffsets.ObjectCount * 2, kernel);
             gpuContext.DispatchIndirect(ObjectLightShader, kernel, args);
 
             //int2[] count = new int2[4];

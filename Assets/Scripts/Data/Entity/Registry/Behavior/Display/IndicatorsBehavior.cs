@@ -149,8 +149,24 @@ public static class Indicators {
 }
 
 namespace Arterra.Data.Entity.Behavior {
+public readonly struct EntityHit {
+    public readonly float Damage;
+    public readonly float3 Knockback;
+    public readonly bool WasDead;
+
+    [JsonConstructor]
+    public EntityHit(float damage, float3 knockback, bool wasDead) {
+        Damage = damage;
+        Knockback = knockback;
+        WasDead = wasDead;
+    }
+}
+
 //ToDo: Support multiple paths for animator
 public class InidcatorsBehavior : SpeciesBehavior {
+    private const float DamageFeedbackCooldownSeconds = 0.5f;
+    private const float MinFeedbackDamage = 0.1f;
+    private const float MinFeedbackHealthFraction = 0.01f;
     private static Statistics Stats => Config.CURRENT.GamePlay.Statistics;
     private VitalityBehavior vit;
     private MapInteractBehavior map;
@@ -166,6 +182,30 @@ public class InidcatorsBehavior : SpeciesBehavior {
     private BehaviorEntity.Animal self;
     private bool InWater;
     private float damageDelay;
+    private double nextDamageFeedbackTime;
+
+    public override void Initialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, float3 GCoord) =>
+        BindDamageFeedback(self);
+
+    public override void Deserialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, ref int3 GCoord) =>
+        BindDamageFeedback(self);
+
+    private void BindDamageFeedback(BehaviorEntity.Animal self) {
+        this.self = self;
+        if (!self.Is(out vit) || !self.IsAuthority) return;
+
+        // Check for corpse hits before Vitality handles the damage request.
+        self.eventCtrl.AddEventHandler(GameEvent.Apply_Damage, OnApplyDamage, EventHandlePriority.CommutativePrimier);
+        self.eventCtrl.AddEventHandler(GameEvent.Entity_Damaged, OnDamaged, EventHandlePriority.OverrideFinal);
+    }
+
+    public override void Disable(BehaviorEntity.Animal self) {
+        self.eventCtrl.RemoveEventHandler(GameEvent.Apply_Damage, OnApplyDamage);
+        self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Damaged, OnDamaged);
+        nextDamageFeedbackTime = 0;
+        this.self = null;
+    }
+
     private void OnEnterWater(object srcId, object _, object density) {
         if (InWater) return;
         InWater = true;
@@ -181,14 +221,38 @@ public class InidcatorsBehavior : SpeciesBehavior {
         AddHandlerEvent(() => Indicators.PlayWaterSplash(self, weight));
     }
 
+    private void OnApplyDamage(object srcId, object atkrId, object cxt) {
+        if (!vit.IsDead || cxt is not (float damage, float3 knockback)) return;
+        QueueHitFeedback(srcId, atkrId, damage, knockback, wasDead: true);
+    }
+
+    private void OnDamaged(object srcId, object atkrId, object cxt) {
+        if (cxt is not RefTuple<(float, float3)> result) return;
+        var (damage, knockback) = result.Value;
+        QueueHitFeedback(srcId, atkrId, damage, knockback, wasDead: false);
+    }
+
+    private void QueueHitFeedback(object srcId, object atkrId, float damage, float3 knockback, bool wasDead) {
+        if (!(damage > 0f || math.any(knockback != 0f))) return;
+        float minimum = math.max(MinFeedbackDamage, vit.MaxHealth * MinFeedbackHealthFraction);
+        if (!wasDead && !(damage >= minimum)) return;
+        var hit = new EntityHit(damage, knockback, wasDead);
+        AddHandlerEvent(() => {
+            if (self == null || !self.active) return;
+            double now = Time.timeAsDouble;
+            if (now < nextDamageFeedbackTime) return;
+            nextDamageFeedbackTime = now + DamageFeedbackCooldownSeconds;
+            self.eventCtrl.RaiseEvent(GameEvent.Entity_Hit, srcId, atkrId, hit);
+        });
+    }
+
     private void OnHit(object srcId, object atkrId, object cxt) {
-        if (cxt is not EntityHit hit) return;
-        if (!hit.WasDead && hit.Damage > 0f) damageDelay = vit?.stats.InvincTime ?? 0f;
-        if (!hit.HasFeedback(vit) || srcId is not Guid sourceId
+        if (cxt is not EntityHit hit || srcId is not Guid sourceId
             || !TryGetEntity(sourceId, out Entity selfE)) return;
         float strength = hit.Damage / (vit?.MaxHealth ?? 1f);
         AddHandlerEvent(() => {
-            if (!selfE.VisualActive || !selfE.active) return;
+            if (self == null || !selfE.VisualActive || !selfE.active) return;
+            if (!hit.WasDead) damageDelay = vit?.stats.InvincTime ?? 0f;
             Indicators.DisplayDamageParticle(selfE.position, hit.Knockback);
             Indicators.PlayDamageTick(selfE, strength);
         });
@@ -233,11 +297,8 @@ public class InidcatorsBehavior : SpeciesBehavior {
     private void OnRemoveBehavior(object source, object behavior, object context) => SetupEffectWindow();
 
     public override void InitializeVisual(BehaviorEntity.Animal self) {
-            var setting = self.settings;
-        if (!self.Is(out vit)) vit = null;
         if (!self.Is(out map)) map = null;
         this.controller = self.controller.gameObject;
-        this.self = self;
 
         SetStatDisplay(Stats.DisplayEntityStats);
         HookEvents();
@@ -284,7 +345,6 @@ public class InidcatorsBehavior : SpeciesBehavior {
         Effects?.Clear();
         active = false;
         damageDelay = 0;
-        this.self = null;
     }
     
 

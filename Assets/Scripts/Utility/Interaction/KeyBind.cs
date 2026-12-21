@@ -99,7 +99,8 @@ namespace Arterra.Configuration.Gameplay {
         }
 
         /// <summary>Evaluate AND-of-OR groups for both frames, then apply the handler's policy.</summary>
-        public bool IsTriggered(Func<KeyCode, bool> IsBlocked, ActionBind.Policy policy, out float axis) {
+        public bool IsTriggered(Func<KeyCode, bool> IsBlocked, ActionBind.Policy policy, out float axis,
+            bool requireUnblockedKeys = false) {
             axis = 0;
             if (Bindings == null || Bindings.Count == 0) return false;
 
@@ -107,12 +108,15 @@ namespace Arterra.Configuration.Gameplay {
             bool hasHeldKey = false, hasUnblockedKey = false;
             for (int i = Bindings.Count - 1; i >= 0; i--) { //back to front because cond precedes bool
                 Binding bind = Bindings[i];
-                if (bind.PollType == BindPoll.Hold) {
+                bool isHold = bind.PollType == BindPoll.Hold;
+                bool isBlocked = isHold && IsBlocked(bind.Key);
+                if (isHold) {
                     hasHeldKey = true;
-                    hasUnblockedKey |= !IsBlocked(bind.Key);
+                    hasUnblockedKey |= !isBlocked;
                 }
 
-                group |= PollTypes[(int)bind.PollType](bind.Key, ref axis);
+                if (!requireUnblockedKeys || !isBlocked)
+                    group |= PollTypes[(int)bind.PollType](bind.Key, ref axis);
                 if (bind.IsAlias) continue;
 
                 result &= group;
@@ -262,7 +266,7 @@ namespace Arterra.GamePlay.Interaction {
                         continue;
 
                     KeyBind KeyBind = Binder.Retrieve(BoundAction.Binding);
-                    if (KeyBind.IsTriggered(IsKeyBlocked, BoundAction.policy, out float axis)) {
+                    if (KeyBind.IsTriggered(IsKeyBlocked, BoundAction.policy, out float axis, BoundAction.requireUnblockedKeys)) {
                         if (BoundAction.policy == ActionBind.Policy.Down) {
                             if (LastTrigger.TryGetValue(BoundAction.Binding, out var t)) {
                                 if (Time.time - t.trigTime > TriggerResetTime) t.trigCount = 0;
@@ -468,11 +472,14 @@ namespace Arterra.GamePlay.Interaction {
         public Action<float> action;
         public Exclusion exclusion;
         public Policy policy;
-        public ActionBind(string Binding, Action<float> action, Exclusion exclusion = Exclusion.None, Policy policy = Policy.Default) {
+        public bool requireUnblockedKeys;
+        public ActionBind(string Binding, Action<float> action, Exclusion exclusion = Exclusion.None, Policy policy = Policy.Default,
+            bool requireUnblockedKeys = false) {
             this.Binding = Binding;
             this.action = action;
             this.exclusion = exclusion;
             this.policy = policy;
+            this.requireUnblockedKeys = requireUnblockedKeys;
         }
         public enum Exclusion {
             None = 0,

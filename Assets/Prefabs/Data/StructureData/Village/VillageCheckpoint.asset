@@ -33,6 +33,12 @@ MonoBehaviour:
     - M:Plank
     - M:Glass
     - M:Torch
+    - M:Chest
+    - Torch
+    - Bread
+    - FlintAndSteel
+    - StoneArrow
+    - Leather:Solid
   MapData:
     Enabled: 1
     Value:
@@ -1273,7 +1279,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 0
+    - data: 2147799248
     - data: 2147811327
     - data: 2147811327
     - data: 2147876863
@@ -1284,7 +1290,7 @@ MonoBehaviour:
     - data: 2147876863
     - data: 2147811327
     - data: 2147811327
-    - data: 0
+    - data: 2147799248
     - data: 0
     - data: 0
     - data: 0
@@ -1697,8 +1703,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 0
-    - data: 0
+    - data: 2148007935
+    - data: 2148007935
     - data: 0
     - data: 0
     - data: 2147811327
@@ -2832,7 +2838,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147762240
+    - data: 16448
     - data: 2147784085
     - data: 2147805930
     - data: 2147614719
@@ -2849,14 +2855,14 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147805930
     - data: 2147784085
-    - data: 2147762240
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147751189
-    - data: 2147773034
+    - data: 5397
+    - data: 27242
     - data: 2147794879
     - data: 2147614719
     - data: 2147614719
@@ -2869,8 +2875,8 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147614719
     - data: 2147794879
-    - data: 2147773034
-    - data: 2147751189
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -2879,7 +2885,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147762240
+    - data: 16448
     - data: 2147784085
     - data: 2147805930
     - data: 2147614719
@@ -2890,7 +2896,7 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147805930
     - data: 2147784085
-    - data: 2147762240
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -2902,16 +2908,16 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147751189
-    - data: 2147773034
+    - data: 5397
+    - data: 27242
     - data: 2147794879
     - data: 2147614719
     - data: 2147614719
     - data: 2147614719
     - data: 2147614719
     - data: 2147794879
-    - data: 2147773034
-    - data: 2147751189
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -2926,12 +2932,12 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147762240
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147762240
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -3294,7 +3300,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147762240
+    - data: 16448
     - data: 2147784085
     - data: 2147805930
     - data: 2147614719
@@ -3311,14 +3317,14 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147805930
     - data: 2147784085
-    - data: 2147762240
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147751189
-    - data: 2147773034
+    - data: 5397
+    - data: 27242
     - data: 2147794879
     - data: 2147614719
     - data: 2147614719
@@ -3331,8 +3337,8 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147614719
     - data: 2147794879
-    - data: 2147773034
-    - data: 2147751189
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -3341,7 +3347,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147762240
+    - data: 16448
     - data: 2147784085
     - data: 2147805930
     - data: 2147614719
@@ -3352,7 +3358,7 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147805930
     - data: 2147784085
-    - data: 2147762240
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -3364,16 +3370,16 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147751189
-    - data: 2147773034
+    - data: 5397
+    - data: 27242
     - data: 2147794879
     - data: 2147614719
     - data: 2147614719
     - data: 2147614719
     - data: 2147614719
     - data: 2147794879
-    - data: 2147773034
-    - data: 2147751189
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -3388,12 +3394,12 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147762240
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147762240
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -3756,7 +3762,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147762240
+    - data: 16448
     - data: 2147784085
     - data: 2147805930
     - data: 2147614719
@@ -3773,14 +3779,14 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147805930
     - data: 2147784085
-    - data: 2147762240
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147751189
-    - data: 2147773034
+    - data: 5397
+    - data: 27242
     - data: 2147794879
     - data: 2147614719
     - data: 2147614719
@@ -3793,8 +3799,8 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147614719
     - data: 2147794879
-    - data: 2147773034
-    - data: 2147751189
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -3803,7 +3809,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147762240
+    - data: 16448
     - data: 2147784085
     - data: 2147805930
     - data: 2147614719
@@ -3814,7 +3820,7 @@ MonoBehaviour:
     - data: 2147614719
     - data: 2147805930
     - data: 2147784085
-    - data: 2147762240
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -3826,16 +3832,16 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147751189
-    - data: 2147773034
+    - data: 5397
+    - data: 27242
     - data: 2147794879
     - data: 2147614719
     - data: 2147614719
     - data: 2147614719
     - data: 2147614719
     - data: 2147794879
-    - data: 2147773034
-    - data: 2147751189
+    - data: 27242
+    - data: 5397
     - data: 0
     - data: 0
     - data: 0
@@ -3850,12 +3856,12 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147762240
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147762240
+    - data: 16448
     - data: 0
     - data: 0
     - data: 0
@@ -5236,8 +5242,8 @@ MonoBehaviour:
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
+    - data: 2148007935
+    - data: 2148007935
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -5431,7 +5437,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 0
+    - data: 2147799248
     - data: 2147811327
     - data: 2147811327
     - data: 2147876863
@@ -5442,7 +5448,7 @@ MonoBehaviour:
     - data: 2147876863
     - data: 2147811327
     - data: 2147811327
-    - data: 0
+    - data: 2147799248
     - data: 0
     - data: 0
     - data: 0
@@ -6508,8 +6514,82 @@ MonoBehaviour:
     Enabled: 0
     Value: []
   MapMetaData:
-    Enabled: 0
-    Value: []
+    Enabled: 1
+    Value:
+    - Material: Chest
+      offset:
+        x: 11
+        y: 5
+        z: 8
+      LootTable:
+        value:
+        - DropItem: 8
+          DropChance: 0.11
+          DropMultiplier: 1.5
+        - DropItem: 9
+          DropChance: 0.09
+          DropMultiplier: 1
+        - DropItem: 10
+          DropChance: 0.04
+          DropMultiplier: 1
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 3
+      ConfigSettings:
+        value:
+        - 0,0,0
+    - Material: Chest
+      offset:
+        x: 11
+        y: 5
+        z: 9
+      LootTable:
+        value: []
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 259
+      ConfigSettings:
+        value:
+        - 0,0,-1
+    - Material: Chest
+      offset:
+        x: 3
+        y: 12
+        z: 12
+      LootTable:
+        value:
+        - DropItem: 11
+          DropChance: 0.1
+          DropMultiplier: 1.5
+        - DropItem: 12
+          DropChance: 0.08
+          DropMultiplier: 1
+        - DropItem: 8
+          DropChance: 0.055
+          DropMultiplier: 1
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 1
+      ConfigSettings:
+        value:
+        - 0,0,0
+    - Material: Chest
+      offset:
+        x: 3
+        y: 12
+        z: 11
+      LootTable:
+        value: []
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 257
+      ConfigSettings:
+        value:
+        - 0,0,1
   Modifications:
     Enabled: 0
     Value: []

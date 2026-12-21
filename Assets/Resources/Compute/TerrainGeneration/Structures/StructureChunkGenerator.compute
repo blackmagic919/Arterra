@@ -228,7 +228,7 @@ void ApplyModifications(uint3 id : SV_DispatchThreadID) {
     int3 firstSample, endSample;
     if (!GetPlacementSamples(origin, worldSize, firstSample, endSample)) return;
 
-    uint structureSeed = Random(modificationOrigin + origin) ^ Random(structure.meta);
+    uint structureSeed = Random(modificationOrigin + origin) ^ Random(structure.meta & ~STRUCTURE_ALLOW_INTERSECTIONS);
     uint ruleStart = _StructureIndexes[structureIndex].z;
     uint ruleEnd = _StructureIndexes[structureIndex + 1u].z;
     uint3 size = uint3(endSample - firstSample);

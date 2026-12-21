@@ -14,8 +14,12 @@ namespace Arterra.Data.Structure.Jigsaw {
         /// this list of the name of the material in the external registry. </summary>
         public Option<List<string>> Names;
         public Option<List<JigsawStructure>> Structures;
+        public Option<List<SocketClass>> SocketClassOptions = new List<SocketClass>();
         public float edgeFrequency;
         public bool cullIsolatedAnchors = false;
+        // Preserve authored branch settings while linear capping is active.
+        [HideInInspector] public int branchDepth = 2;
+        [HideInInspector] public int branchPieceBudget = 8;
 
         [SerializeField, HideInInspector] private int reachabilityRadius;
         [SerializeField, HideInInspector] private uint reachabilitySignature;
@@ -32,6 +36,18 @@ namespace Arterra.Data.Structure.Jigsaw {
             reachabilityRadius = radius;
             reachabilitySignature = signature;
             reachabilityBitmap = bitmap;
+        }
+
+        [Serializable]
+        public struct SocketClass {
+            public string Name;
+            public SocketFlags Flags;
+        }
+
+        [Flags]
+        public enum SocketFlags : uint {
+            None = 0,
+            AllowIntersections = 1u << 0
         }
 
         [Serializable]
@@ -61,11 +77,12 @@ namespace Arterra.Data.Structure.Jigsaw {
         };
 
         public struct SystemStructure {
-            public static int size => 4 * sizeof(uint);
+            public static int size => 5 * sizeof(uint);
             public uint structureIndex;
             public uint basePorts;
             public uint socketAtlasStart;
             public uint anchorWeightEnd;
+            public uint socketFlags;
         };
     }
 }

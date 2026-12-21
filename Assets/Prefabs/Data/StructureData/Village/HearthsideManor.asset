@@ -34,6 +34,11 @@ MonoBehaviour:
     - M:Glass
     - M:Limestone
     - M:Sandstone
+    - M:Chest
+    - Bread
+    - CookedRedMeat
+    - Leather:Solid
+    - M:Furnace
   MapData:
     Enabled: 1
     Value:
@@ -1809,7 +1814,7 @@ MonoBehaviour:
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
+    - data: 2147735768
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -2880,27 +2885,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147811327
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147876863
-    - data: 0
-    - data: 0
-    - data: 2147811327
-    - data: 2147811327
-    - data: 2147483648
+    - data: 2147799248
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -2920,7 +2905,27 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147811327
+    - data: 2147799248
     - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147876863
+    - data: 0
+    - data: 0
+    - data: 2147811327
+    - data: 2147811327
+    - data: 2147799248
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -2940,7 +2945,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147811327
-    - data: 2147483648
+    - data: 2147799248
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -2960,7 +2965,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147811327
-    - data: 2147483648
+    - data: 2147799248
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -3260,7 +3265,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147680255
     - data: 2147614719
-    - data: 2147483648
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -3280,7 +3285,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147680255
     - data: 2148007935
-    - data: 2147483648
+    - data: 2147995856
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -3300,27 +3305,7 @@ MonoBehaviour:
     - data: 0
     - data: 2148007935
     - data: 2147680255
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
-    - data: 2147614719
-    - data: 0
-    - data: 0
-    - data: 2147680255
-    - data: 2147680255
-    - data: 2147483648
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -3340,7 +3325,27 @@ MonoBehaviour:
     - data: 0
     - data: 2147680255
     - data: 2147680255
+    - data: 2147668176
     - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147483648
+    - data: 2147614719
+    - data: 0
+    - data: 0
+    - data: 2147680255
+    - data: 2147680255
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -3360,6 +3365,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147680255
     - data: 2147614719
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -3368,8 +3374,7 @@ MonoBehaviour:
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
+    - data: 2147735768
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -4219,7 +4224,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -4240,8 +4245,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147680255
     - data: 2147680255
@@ -4262,7 +4267,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -4283,8 +4288,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147745791
     - data: 2147745791
@@ -4305,7 +4310,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -4739,7 +4744,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -4760,8 +4765,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147680255
     - data: 2147680255
@@ -4782,7 +4787,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -4803,8 +4808,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147745791
     - data: 2147745791
@@ -4825,7 +4830,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -4834,7 +4839,7 @@ MonoBehaviour:
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
+    - data: 2148335615
     - data: 2147614719
     - data: 0
     - data: 2147483648
@@ -5259,7 +5264,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -5280,8 +5285,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147680255
     - data: 2147680255
@@ -5302,7 +5307,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147718549
     - data: 2147740394
     - data: 2147680255
@@ -5323,8 +5328,8 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 202005
-    - data: 2147707498
+    - data: 5397
+    - data: 27242
     - data: 2147729343
     - data: 2147745791
     - data: 2147745791
@@ -5345,7 +5350,7 @@ MonoBehaviour:
     - data: 0
     - data: 0
     - data: 0
-    - data: 2147696704
+    - data: 16448
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -5354,7 +5359,7 @@ MonoBehaviour:
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
+    - data: 2148335615
     - data: 2147614719
     - data: 0
     - data: 2147483648
@@ -5860,6 +5865,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147680255
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -5873,14 +5879,13 @@ MonoBehaviour:
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
+    - data: 2148335615
     - data: 2147680255
     - data: 0
     - data: 0
     - data: 2147811327
     - data: 2147680255
-    - data: 2147483648
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -5900,7 +5905,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147680255
-    - data: 2147483648
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -5920,7 +5925,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147680255
     - data: 2147614719
-    - data: 2147483648
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -5940,7 +5945,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147680255
     - data: 2147680255
-    - data: 2147483648
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -5960,7 +5965,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147614719
     - data: 2147680255
-    - data: 2147483648
+    - data: 2147668176
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -6520,7 +6525,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147811327
-    - data: 2147483648
+    - data: 2147799248
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -6540,7 +6545,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147811327
-    - data: 2147483648
+    - data: 2147799248
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -6560,7 +6565,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147811327
-    - data: 2147483648
+    - data: 2147799248
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -6580,7 +6585,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147811327
-    - data: 2147483648
+    - data: 2147799248
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -6600,7 +6605,7 @@ MonoBehaviour:
     - data: 0
     - data: 2147811327
     - data: 2147811327
-    - data: 2147483648
+    - data: 2147799248
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
@@ -8091,8 +8096,8 @@ MonoBehaviour:
     - data: 2147483648
     - data: 2147483648
     - data: 2147483648
-    - data: 2147483648
-    - data: 2147483648
+    - data: 2148073471
+    - data: 2148073471
     - data: 2147483648
     - data: 2147483648
     - data: 2147745791
@@ -9401,8 +9406,87 @@ MonoBehaviour:
     Enabled: 0
     Value: []
   MapMetaData:
-    Enabled: 0
-    Value: []
+    Enabled: 1
+    Value:
+    - Material: Chest
+      offset:
+        x: 15
+        y: 12
+        z: 14
+      LootTable:
+        value:
+        - DropItem: 9
+          DropChance: 0.105
+          DropMultiplier: 2
+        - DropItem: 10
+          DropChance: 0.085
+          DropMultiplier: 1
+        - DropItem: 11
+          DropChance: 0.065
+          DropMultiplier: 1
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 3
+      ConfigSettings:
+        value:
+        - 0,0,0
+    - Material: Chest
+      offset:
+        x: 15
+        y: 12
+        z: 15
+      LootTable:
+        value: []
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 259
+      ConfigSettings:
+        value:
+        - 0,0,-1
+    - Material: Furnace
+      offset:
+        x: 11
+        y: 5
+        z: 17
+      LootTable:
+        value: []
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 2
+      ConfigSettings:
+        value:
+        - -1,0,0
+    - Material: Furnace
+      offset:
+        x: 10
+        y: 5
+        z: 17
+      LootTable:
+        value: []
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 258
+      ConfigSettings:
+        value:
+        - 0,0,0
+    - Material: Furnace
+      offset:
+        x: 9
+        y: 5
+        z: 17
+      LootTable:
+        value: []
+      ModelData:
+        Enabled: 1
+        Value:
+          Data: 514
+      ConfigSettings:
+        value:
+        - 1,0,0
   Modifications:
     Enabled: 0
     Value: []

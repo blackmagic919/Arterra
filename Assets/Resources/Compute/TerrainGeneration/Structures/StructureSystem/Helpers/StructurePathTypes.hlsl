@@ -10,8 +10,13 @@ static const uint STRUCT_INFO_DEPTH_MASK = 0x3Fu;
 static const uint STRUCT_INFO_CAP_BIT = 1u << 6u;
 static const uint STRUCT_INFO_PATH_SHIFT = 7u;
 static const uint STRUCT_INFO_PATH_MASK = 0xFFFFFFu << STRUCT_INFO_PATH_SHIFT;
-static const uint STRUCT_INFO_PARENT_DEPTH_MASK = 0x3Fu;
 static const uint INVALID_OWNER_ID = 0xFFFFFFu;
+static const uint CACHED_STRUCTURE = 1u << 31u;
+static const uint CACHE_FINAL_PATH = 1u << 31u;
+static const uint CULLED_ANCHOR = 1u << 12u;
+static const uint CACHED_ANCHOR = 1u << 13u;
+static const uint CACHED_CAP_SHIFT = 6u;
+static const uint SOCKET_ALLOW_INTERSECTIONS = 1u;
 int numVoxelsPerChunk;
 int oCellOffset;
 
@@ -37,7 +42,8 @@ struct PortSocketOption {
 
 struct SocketPortTransitions {
     int2 range;
-    int2 capStructures;
+    int2 capPlacements;
+    int2 walkPlacements;
 };
 
 struct TransDeltas {
@@ -46,6 +52,7 @@ struct TransDeltas {
     int structMeta;
     int nextPort;
     uint faceInfo;
+    uint socketFlags;
 };
 
 uint walkRoundCount;
@@ -95,10 +102,6 @@ uint TransitionExitFace(TransDeltas move) {
     return (move.faceInfo >> 3) & 7u;
 }
 
-uint PlacementExitCount(TransDeltas move) {
-    return move.faceInfo >> 6;
-}
-
 struct checkData {
     float3 position;
     uint bounds;
@@ -109,7 +112,13 @@ struct SystemStructure {
     uint basePorts;
     uint socketAtlasStart;
     uint anchorWeightEnd;
+    uint socketFlags;
 };
+
+uint PackJigsawPlacementMeta(uint index, uint rotation, uint socketFlags) {
+    uint flags = (socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u ? STRUCTURE_ALLOW_INTERSECTIONS : 0u;
+    return PackStctMeta(index, rotation) | flags;
+}
 
 struct anchor {
     int3 pos;
@@ -119,12 +128,18 @@ struct anchor {
 
 struct intermediateStructureData {
     structureData structure;
-    uint2 info;
+    uint info;
 };
 
-struct BinNode {
-    int prev;
-    int structIndex;
+struct SocketCapSource {
+    uint positionAndFace;
+    uint owner;
+    uint sourceIndex; // Anchor cell for an anchor cap, committed step for a path cap.
+};
+
+struct SocketCap {
+    uint portOrCullDepth;
+    SocketCapSource source;
 };
 
 struct WalkBinNode {
@@ -135,35 +150,25 @@ struct WalkBinNode {
 
 inline uint ConcatStct(uint rot, uint index) { return (rot << 24) | (index & 0xFFFFFFu); }
 inline uint2 UnpackStct(uint stct) { return uint2((stct >> 24) & 0x3Fu, stct & 0xFFFFFFu); }
-inline uint2 PackStructInfo(uint depth, bool isCap, uint ownerPathId, uint parentDepth)
-{
-    uint path = min(ownerPathId, INVALID_OWNER_ID);
-
-    uint x = (depth & STRUCT_INFO_DEPTH_MASK)
-        | ((path & 0xFFFFFFu) << STRUCT_INFO_PATH_SHIFT)
+inline uint PackStructInfo(uint depth, bool isCap, uint ownerId) {
+    uint owner = min(ownerId, INVALID_OWNER_ID);
+    return (depth & STRUCT_INFO_DEPTH_MASK)
+        | (owner << STRUCT_INFO_PATH_SHIFT)
         | (isCap ? STRUCT_INFO_CAP_BIT : 0u);
-
-    uint y = (parentDepth & STRUCT_INFO_PARENT_DEPTH_MASK);
-
-    return uint2(x, y);
 }
 
-inline uint StructInfoDepth(uint2 info) { return info.x & STRUCT_INFO_DEPTH_MASK; }
-inline bool StructInfoIsCap(uint2 info) { return (info.x & STRUCT_INFO_CAP_BIT) != 0u; }
-inline uint StructInfoOwnerPath(uint2 info) { return (info.x & STRUCT_INFO_PATH_MASK) >> STRUCT_INFO_PATH_SHIFT; }
-inline uint StructInfoParentDepth(uint2 info) { return info.y & STRUCT_INFO_PARENT_DEPTH_MASK; }
+inline uint StructInfoDepth(uint info) { return info & STRUCT_INFO_DEPTH_MASK; }
+inline bool StructInfoIsCap(uint info) { return (info & STRUCT_INFO_CAP_BIT) != 0u; }
+inline uint StructInfoOwnerPath(uint info) { return (info & STRUCT_INFO_PATH_MASK) >> STRUCT_INFO_PATH_SHIFT; }
 
-inline uint PackCapOwner(uint ownerPathId, uint parentDepth, bool hasParent)
+inline uint PackCapOwner(uint ownerPathId, uint parentDepth)
 {
     uint owner = min(ownerPathId, INVALID_OWNER_ID);
-    return (owner & 0xFFFFFFu)
-        | ((parentDepth & 0x3Fu) << 24u)
-        | (hasParent ? (1u << 30u) : 0u);
+    return owner | ((parentDepth & STRUCT_INFO_DEPTH_MASK) << 24u);
 }
 
 inline uint CapOwnerPath(uint packed) { return packed & 0xFFFFFFu; }
-inline uint CapOwnerParentDepth(uint packed) { return (packed >> 24u) & 0x3Fu; }
-inline bool CapOwnerHasParent(uint packed) { return ((packed >> 30u) & 0x1u) != 0u; }
+inline uint CapOwnerParentDepth(uint packed) { return (packed >> 24u) & STRUCT_INFO_DEPTH_MASK; }
 
 int3 DecodeBatchCoord(uint flat, int sideLength)
 {
@@ -175,19 +180,26 @@ uint EncodeCoordFace(uint flatCoord, uint objectFace)
     return (flatCoord & CAP_COORD_MASK) | ((objectFace & 0x7u) << 29);
 }
 
-void DecodeSocketCap(uint2 packed, out uint portIndex, out int3 localCoord, out uint objectFace) {
-    portIndex = packed.x;
-    objectFace = (packed.y >> 29) & 0x7u;
-    localCoord = DecodeBatchCoord(packed.y & CAP_COORD_MASK, numVoxelsPerChunk) + oCellOffset;
+uint SocketCapFace(SocketCapSource source) {
+    return source.positionAndFace >> 29u;
 }
 
-uint3 MakeSocketCapMeta(uint portIndex, int3 socketPos, uint objectFace, uint ownerPathId, uint parentDepth, bool hasParent) {
-    socketPos -= oCellOffset;
-    return uint3(
-        portIndex,
-        EncodeCoordFace(indexFromCoordManual(socketPos, numVoxelsPerChunk), objectFace),
-        PackCapOwner(ownerPathId, parentDepth, hasParent)
-    );
+WalkTip DecodeSocketCap(SocketCap cap) {
+    WalkTip tip;
+    tip.port = cap.portOrCullDepth;
+    tip.face = SocketCapFace(cap.source);
+    tip.position = DecodeBatchCoord(cap.source.positionAndFace & CAP_COORD_MASK, numVoxelsPerChunk) + oCellOffset;
+    return tip;
+}
+
+SocketCap MakeSocketCap(WalkTip tip, uint ownerPathId, uint parentDepth, uint sourceIndex) {
+    SocketCap cap;
+    cap.portOrCullDepth = tip.port;
+    uint position = indexFromCoordManual(tip.position - oCellOffset, numVoxelsPerChunk);
+    cap.source.positionAndFace = EncodeCoordFace(position, tip.face);
+    cap.source.owner = PackCapOwner(ownerPathId, parentDepth);
+    cap.source.sourceIndex = sourceIndex;
+    return cap;
 }
 
 #endif

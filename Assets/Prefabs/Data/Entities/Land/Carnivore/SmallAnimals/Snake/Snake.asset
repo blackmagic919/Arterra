@@ -554,7 +554,7 @@ MonoBehaviour:
             effect:
               sound: 3132
               chance: 1
-          - trigger: 2
+          - trigger: 39
             effect:
               sound: 3131
               chance: 1
@@ -611,6 +611,7 @@ MonoBehaviour:
               sound: 4003
               chance: 1
         triggerMode: 2
+        AliveOnly: 1
     - rid: 5295427382668427378
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

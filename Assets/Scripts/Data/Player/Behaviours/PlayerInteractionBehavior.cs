@@ -39,7 +39,7 @@ namespace Arterra.Data.Entity.Behavior {
         /// <summary>
         /// Radius used by cylinder casts around the view ray when removing terrain.
         /// </summary>
-        public float CylinderRadius = 1f;
+        public float CylinderRadius = 0.25f;
         /// <summary> Collection speed when looting dead entities. </summary>
         public float PickupRate = 1.5f;
         public float AttackDamage = 2f;
@@ -82,7 +82,7 @@ namespace Arterra.Data.Entity.Behavior {
         private Catalogue<ItemAuthoring> itemInfo => Config.CURRENT.Generation.Items;
         private int TerraformRadius => Modifier.GetInt(mod, MSettings.TerraformRadius, settings.TerraformRadius);
         private int ReachDistance => Modifier.GetInt(mod, MSettings.ReachDistance, settings?.ReachDistance ?? 8f);
-        private int CylinderRadius => Modifier.GetInt(mod, MSettings.CylinderRadius, settings.CylinderRadius);
+        private float CylinderRadius => Modifier.Get(mod, MSettings.CylinderRadius, settings.CylinderRadius);
         private float PickupRate => Modifier.Get(mod, MSettings.PickupRate, settings.PickupRate);
         private float AttackDamage => Modifier.GetInt(mod, MSettings.AttackDamage, settings.AttackDamage);
         private float AttackFrequency => Modifier.GetInt(mod, MSettings.AttackCooldown, settings.AttackFrequency);
@@ -193,6 +193,7 @@ namespace Arterra.Data.Entity.Behavior {
         private string AttackEntityName => $"PlayerInteraction:ATK::{self.info.rtEntityId}";
         private string PlaceTerrainName => $"PlayerInteraction:PL::{self.info.rtEntityId}";
         private string RemoveTerrainName => $"PlayerInteraction:RM::{self.info.rtEntityId}";
+        private string RemoveNoInteractName => $"PlayerInteraction:RMNI::{self.info.rtEntityId}";
         private void BindInput() {
             if (hasBindings) return;
             hasBindings = true;
@@ -204,8 +205,11 @@ namespace Arterra.Data.Entity.Behavior {
             InputPoller.AddBinding(new ActionBind("Place", _ => self.eventCtrl.RaiseEvent(
                 GameEvent.Apply_PlaceTerrain, self.info.rtEntityId, null, PlayerHandler.Inventory.SelectedIndex)), PlaceTerrainName, "5.0::GamePlay");
             InputPoller.AddBinding(new ActionBind("Remove", _ => self.eventCtrl.RaiseEvent(
-                GameEvent.Apply_RemoveTerrain, self.info.rtEntityId, null,
-                Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))), RemoveTerrainName, "5.0::GamePlay");
+                GameEvent.Apply_RemoveTerrain, self.info.rtEntityId, null, false)), RemoveTerrainName, "5.0::GamePlay");
+            InputPoller.AddBinding(new ActionBind("RemoveNoInteract", _ => {
+                InputPoller.SuspendKeybindPropogation("Remove", ActionBind.Exclusion.ExcludeLayerByName);
+                self.eventCtrl.RaiseEvent(GameEvent.Apply_RemoveTerrain, self.info.rtEntityId, null, true);
+            }, requireUnblockedKeys: true), RemoveNoInteractName, "5.0::GamePlay");
         }
 
         private void UnbindInput() {
@@ -216,6 +220,7 @@ namespace Arterra.Data.Entity.Behavior {
             InputPoller.RemoveBinding(AttackEntityName, "5.0::GamePlay");
             InputPoller.RemoveBinding(PlaceTerrainName, "5.0::GamePlay");
             InputPoller.RemoveBinding(RemoveTerrainName, "5.0::GamePlay");
+            InputPoller.RemoveBinding(RemoveNoInteractName, "5.0::GamePlay");
         }
 
         private void OnDeath(object source, object target, object context) => self.RemoveBehavior(Id);

@@ -32,6 +32,7 @@ uint bCOUNT_dict;
 uint bSTART_dict;
 uint bSTART_paths;
 uint bSTART_anchors;
+uint bSTART_anchorConnections;
 uint bCOUNT_stepQueues;
 uint2 bSTART_stepQueues;
 uint bSTART_stepRoutes;
@@ -44,20 +45,26 @@ uint stepPathStart;
 uint stepPathsPerBatch;
 uint stepCandidatesPerTip;
 uint walkRound;
+uint recordCacheWalkSources;
+uint bCOUNT_cacheWalkSources;
+uint bSTART_cacheWalkSources;
+
+StructuredBuffer<uint> _WalkPlacementLut;
 
 [numthreads(PATHS_PER_GROUP, 1, 1)]
 void BinWalkAnchors(uint3 id : SV_DispatchThreadID) {
     if (id.x >= (uint)LoadCounters(bCOUNT_dict))
         return;
 
-    anchor entry = LoadAnchors(bSTART_anchors + LoadAnchorDict(bSTART_dict + id.x));
-    if (entry.state == -1)
+    uint index = (uint)LoadAnchorDict(bSTART_dict + id.x);
+    anchor entry = LoadAnchors(bSTART_anchors + index);
+    if (entry.state == -1 || (LoadAnchorConnections(bSTART_anchorConnections + index) & CACHED_ANCHOR) != 0u)
         return;
 
     uint2 meta = UnpackStct((uint)entry.state);
-    uint structureIndex = _SystemStructures[meta.y].structureIndex;
-    int3 maxBounds = StructureBoundsMax(entry.pos, structureIndex, meta.x);
-    InsertWalkBlocker(id.x, entry.pos, maxBounds);
+    SystemStructure structure = _SystemStructures[meta.y];
+    int3 maxBounds = StructureBoundsMax(entry.pos, structure.structureIndex, meta.x);
+    InsertWalkBlocker(id.x, entry.pos, maxBounds, (structure.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u);
 }
 
 struct StepChoice {
@@ -137,37 +144,36 @@ uint ProposeTipMoves(WalkRoute route, uint step, uint tipOrder, uint pathSlot, o
         if (option.chance <= 0.0)
             continue;
 
-        int2 range = _SocketPortAtlas[GetSocketAtlasIndex(tip.port, option.socketSystemId, OppositeFace(tip.face))].range;
-        uint count = (uint)(range.y - range.x);
-        if (count == 0u)
+        SocketPortTransitions bucket = _SocketPortAtlas[GetSocketAtlasIndex(tip.port, option.socketSystemId, OppositeFace(tip.face))];
+        uint count = (uint)(bucket.range.y - bucket.range.x);
+        uint optionOrder = ordinal;
+        ordinal += count;
+        if (bucket.walkPlacements.x == bucket.walkPlacements.y)
             continue;
 
         uint firstInOrder = Random(seed ^ ((uint)optionIndex * 0x85EBCA6Bu)) % count;
         [loop]
-        for (uint row = 0u; row < count;) {
-            uint index = (uint)range.x + row;
-            TransDeltas move = _TransitionDeltasAtlas[index];
-            uint exitCount = PlacementExitCount(move);
-
-            // All exits on this placement share one terrain verdict.
+        for (int placement = bucket.walkPlacements.x; placement < bucket.walkPlacements.y; placement++) {
+            uint firstExit = _WalkPlacementLut[placement];
+            uint endExit = _WalkPlacementLut[placement + 1];
             StepChoice best = NO_CHOICE;
             [loop]
-            for (uint exitIndex = 0u; exitIndex < exitCount; exitIndex++) {
-                if (exitIndex != 0u)
-                    move = _TransitionDeltasAtlas[index + exitIndex];
+            for (uint exitIndex = firstExit; exitIndex < endExit; exitIndex++) {
+                uint index = _WalkPlacementLut[exitIndex];
+                TransDeltas move = _TransitionDeltasAtlas[index];
                 uint rank = GetMoveRank(move, other, route.reachabilityWords, gap, gapSquared);
                 if (rank == 0u || rank > maxRank)
                     continue;
 
-                uint offset = row + exitIndex;
+                // Keep the original atlas row order for seeded tie breaks.
+                uint offset = index - (uint)bucket.range.x;
                 uint order = offset >= firstInOrder ? offset - firstInOrder : offset + count - firstInOrder;
-                uint2 key = uint2(rank * 2u + tipOrder, ordinal + order);
+                uint2 key = uint2(rank * 2u + tipOrder, optionOrder + order);
                 if (StepKeyBefore(key, best.key)) {
-                    best.token = (index + exitIndex) | (fromStart ? 0u : END_TIP);
+                    best.token = index | (fromStart ? 0u : END_TIP);
                     best.key = key;
                 }
             }
-            row += max(exitCount, 1u);
             if (best.token != INVALID_PATH) {
                 uint candidate = candidateStart + candidateCount++;
                 StoreStepCandidate(candidate, best);
@@ -177,14 +183,13 @@ uint ProposeTipMoves(WalkRoute route, uint step, uint tipOrder, uint pathSlot, o
                 }
             }
         }
-        ordinal += count;
     }
     return bestCandidate;
 }
 
 bool PrepareFirstStep(uint path, out WalkState state, out WalkRoute route) {
     state = (WalkState)0;
-    if (!LoadRoute(LoadAnchorPaths(bSTART_paths + path), bSTART_anchors, route))
+    if (!LoadRoute(LoadPathSockets(bSTART_paths + path), bSTART_anchors, route))
         return false;
 
     int3 gap = route.end.position - route.start.position;
@@ -199,7 +204,8 @@ bool PrepareFirstStep(uint path, out WalkState state, out WalkRoute route) {
 }
 
 bool IsStepPath(uint pathSlot) {
-    return pathSlot < stepPathsPerBatch && stepPathStart + pathSlot < GetStepCount();
+    uint index = stepPathStart + pathSlot;
+    return pathSlot < stepPathsPerBatch && index < GetStepCount();
 }
 
 [numthreads(PATHS_PER_GROUP * 2, 1, 1)]
@@ -255,7 +261,7 @@ bool CandidateFits(uint path, uint token) {
     uint structureIndex = _SystemStructures[meta.y].structureIndex;
     int3 origin = tip + move.originDelta;
     int3 maxBounds = StructureBoundsMax(origin, structureIndex, meta.x);
-    if (IntersectsWalkBlocker(origin, maxBounds, walkRound))
+    if (IntersectsWalkBlocker(origin, maxBounds, walkRound, (move.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u))
         return false;
 
     return StructureFitsTerrain(structureIndex, meta.x, origin, false);
@@ -353,13 +359,6 @@ void ResolveSteps(uint3 id : SV_DispatchThreadID) {
     bool endTip = (token & END_TIP) != 0u;
     TransDeltas move = LoadTransition(token);
     int3 tipPosition = LoadRouteTipPosition(routeIndex, endTip);
-    if (walkRound + 1u < walkRoundCount) {
-        uint2 meta = UnpackStct((uint)move.structMeta);
-        uint structureIndex = _SystemStructures[meta.y].structureIndex;
-        int3 origin = tipPosition + move.originDelta;
-        int3 maxBounds = StructureBoundsMax(origin, structureIndex, meta.x);
-        InsertWalkBlocker(walkStepNodeBase + path * walkRoundCount + walkRound, origin, maxBounds);
-    }
 
     WalkTip newTip;
     newTip.position = tipPosition + move.deltaPosition;
@@ -368,6 +367,20 @@ void ResolveSteps(uint3 id : SV_DispatchThreadID) {
     state.steps++;
     state.connected = all(newTip.position == LoadRouteTipPosition(routeIndex, !endTip)) ? 1u : 0u;
     StoreWalkState(stateIndex, state);
+
+    if (walkRound + 1u < walkRoundCount || state.connected != 0u) {
+        uint2 meta = UnpackStct((uint)move.structMeta);
+        uint structureIndex = _SystemStructures[meta.y].structureIndex;
+        int3 origin = tipPosition + move.originDelta;
+        int3 maxBounds = StructureBoundsMax(origin, structureIndex, meta.x);
+        uint step = path * walkRoundCount + walkRound;
+        InsertWalkBlocker(walkStepNodeBase + step, origin, maxBounds, (move.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u);
+        if (recordCacheWalkSources != 0u && state.connected == 0u) {
+            int index;
+            InterlockedAddCountersWithOriginal(bCOUNT_cacheWalkSources, 1, index);
+            StoreGraphWord(bSTART_cacheWalkSources + (uint)index, step);
+        }
+    }
 
     if (state.connected == 0u && walkRound + 1u < walkRoundCount) {
         StoreRouteTip(routeIndex, endTip, newTip);

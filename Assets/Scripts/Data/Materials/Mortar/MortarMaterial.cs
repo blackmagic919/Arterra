@@ -35,12 +35,13 @@ namespace Arterra.Data.Material
         /// <summary>The event that is triggered when this mortar is opened.</summary>
         public Core.Events.GameEvent OpenEvent = Core.Events.GameEvent.Action_OpenMortar;
 
-        /// <summary>Returns a mortar inventory created using the meta constructor.</summary>
+        /// <summary>Installs a mortar inventory created using the meta constructor.</summary>
         /// <param name="GCoord">The coordinate in grid space of the material</param>
         /// <param name="constructor">The constructor used to populate the inventory</param>
-        /// <returns>The container instance</returns>
-        public override object ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) {
-            return new MortarInventory(constructor, GCoord, MaxSlotCount);
+        public override void ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) {
+            if (!InstallGeneratedLayoutPart(GCoord, constructor)) return;
+            if (!CPUMapManager.TryGetExistingMapMeta<MortarInventory>(GCoord, out _))
+                CPUMapManager.SetExistingMapMeta(GCoord, new MortarInventory(constructor, GCoord, MaxSlotCount));
         }
 
 

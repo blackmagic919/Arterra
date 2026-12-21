@@ -70,6 +70,8 @@ uint bCOUNT_struct;
 uint bCOUNT_prune;
 uint bCOUNT_genPoints;
 int3 planOrigin;
+uint recordRegularLoD;
+uint regularCacheLoDStart;
 
 inline uint MinimumLoD(uint config) { return (config >> 8) & 0xFFFFFF; }
 
@@ -173,6 +175,8 @@ void Identify (uint3 id : SV_DispatchThreadID)
     int appendInd = 0;
     InterlockedAddCounterWithOriginal(bCOUNT_struct, 1, appendInd);
     StoreGenStructures(appendInd + bSTART_struct, newStructure);
+    if (recordRegularLoD != 0u)
+        StoreCounter(regularCacheLoDStart + appendInd, structPlan.LoD);
 
 //ADD STRUCTURE CHECKS
     checkInfo newCheck;

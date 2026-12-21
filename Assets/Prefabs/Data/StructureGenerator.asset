@@ -17,11 +17,30 @@ MonoBehaviour:
     Category:
       value: {fileID: 11400000, guid: f71cd5b8be4af46c486a99300f1c99cc, type: 2}
     Reg:
-    - {fileID: 11400000, guid: b5d3b5ed7563846e89ac5467aa741d7c, type: 2}
-    - {fileID: 11400000, guid: 160465e217ed94cc595e957e30600e6d, type: 2}
-    - {fileID: 11400000, guid: 43385c520a7b040a9b6194055b521a5a, type: 2}
-    - {fileID: 11400000, guid: beb3f8eb2e6ff4d32bfaee2b76da917a, type: 2}
-    - {fileID: 11400000, guid: 32730c3ba16a3408d98700c87d63c9e1, type: 2}
+    - {fileID: 11400000, guid: 071f344b5dd944258964ef403a12798b, type: 2}
+    - {fileID: 11400000, guid: aa41a2af7ee3f4d46856d16ff788ba3c, type: 2}
+    - {fileID: 11400000, guid: d73e560cd3b634b92a87e589019f6bd3, type: 2}
+    - {fileID: 11400000, guid: ab6b7c70178a743568b6fe9b1e0028aa, type: 2}
+    - {fileID: 11400000, guid: bcf12c4c29d29498c84894465f55366a, type: 2}
+    - {fileID: 11400000, guid: 57bf045f476105d8c6793022d8e6bf6f, type: 2}
+    - {fileID: 11400000, guid: 2609c77fd39eb30c15dee72d9ba93369, type: 2}
+    - {fileID: 11400000, guid: 58f25614bc382a16bb57db8b5ec1c5d2, type: 2}
+    - {fileID: 11400000, guid: bc34fbe15f7e7f64472d0583a60a5e65, type: 2}
+    - {fileID: 11400000, guid: 790a0135b954edf0f4b69f12dfbad748, type: 2}
+    - {fileID: 11400000, guid: 3e68cf228ebbdfc0a338cfe7905e9dd4, type: 2}
+    - {fileID: 11400000, guid: 0a7d9b7b350898fc22645849ac972568, type: 2}
+    - {fileID: 11400000, guid: 6ef9dd840ee9de4cad52655fecff5a9c, type: 2}
+    - {fileID: 11400000, guid: aaa6baa10c61d4a15af53df1f5e30906, type: 2}
+    - {fileID: 11400000, guid: 476fe981c901902c4374a048900a19bb, type: 2}
+    - {fileID: 11400000, guid: 16c5ee3f30dd129ab557fe6f25357f76, type: 2}
+    - {fileID: 11400000, guid: 6e11290a78131d5036642a3647fc0229, type: 2}
+    - {fileID: 11400000, guid: c0a081b53e12c27c699d2b6294522ada, type: 2}
+    - {fileID: 11400000, guid: 940f5b2acf115f7cab73b0c8b2ef70ad, type: 2}
+    - {fileID: 11400000, guid: e5e09279b8b44765ce5f31c9141f243e, type: 2}
+    - {fileID: 11400000, guid: 08a4253d64c68788c6f58ae99dd250b5, type: 2}
+    - {fileID: 11400000, guid: 9fe0087a45b45b10b32ce69978d81c20, type: 2}
+    - {fileID: 11400000, guid: 8e5fae2c79e559d7a6d96cff646fd253, type: 2}
+    - {fileID: 11400000, guid: 5aabe74f054d51a9a66d0aa15488f209, type: 2}
     - {fileID: 11400000, guid: 575ec4788d2b8409eb23782e52022587, type: 2}
     - {fileID: 11400000, guid: 4887ab4ee05214307857a6289daf06df, type: 2}
     - {fileID: 11400000, guid: ade3b2a21e89549b49cc05714426e8a2, type: 2}
@@ -71,13 +90,14 @@ MonoBehaviour:
       value: {fileID: 11400000, guid: 70af2a768fe9549acacedeb6142ba52b, type: 2}
     Reg:
     - {fileID: 11400000, guid: 609f1eeab046b4211afcb6b8a0cc7dc1, type: 2}
+    - {fileID: 11400000, guid: 23628358eda3548ef904f58c5c3ab70e, type: 2}
   StructureSystemSettings:
     value:
       CellSizeFactor: 5
       MaxConnectionDist: 64
       AnchorSamplesPerCell: 16
       WalkRounds: 8
-      AdditionalSurfacePenetrationDepth: 4
+      AdditionalSurfacePenetrationDepth: 6
       coarseSSystemNoise: StructureCoarse
       fineSSystemNoise: StructureFine
       MaxSystemLoD: 2

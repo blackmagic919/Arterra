@@ -1,17 +1,11 @@
-#pragma kernel InitStructurePruneState
-#pragma kernel InitDepthTables
 #pragma kernel BuildStructureBins
 #pragma kernel CalculateMinDepths
 #pragma kernel EmitFinalStructures
-#pragma kernel InitStructurePruneStateTyped DTYPE_BINDINGS
-#pragma kernel InitDepthTablesTyped DTYPE_BINDINGS
 #pragma kernel BuildStructureBinsTyped DTYPE_BINDINGS
 #pragma kernel CalculateMinDepthsTyped DTYPE_BINDINGS
 #pragma kernel EmitFinalStructuresTyped DTYPE_BINDINGS
 
 #if defined(DTYPE_BINDINGS)
-#define InitStructurePruneState InitStructurePruneStateTyped
-#define InitDepthTables InitDepthTablesTyped
 #define BuildStructureBins BuildStructureBinsTyped
 #define CalculateMinDepths CalculateMinDepthsTyped
 #define EmitFinalStructures EmitFinalStructuresTyped
@@ -21,37 +15,59 @@
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawBounds.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
 #include "Assets/Resources/Compute/Bindings/Dynamic/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 
-const static int THREADS_3D = 8;
 const static int THREADS_1D = 64;
-const static int NO_LINES = -1;
-const static int MAX_DEPTH_VALUE = 0x7FFFFFFF;
 
-uint bCOUNT_paths;
 uint bCOUNT_intermediate;
 uint bCOUNT_final;
-uint bCOUNT_binList;
-uint bSTART_capCounts;
+uint bSTART_caps;
 
 uint bSTART_intermediate;
 uint bSTART_final;
 uint bSTART_binHeads;
-uint bSTART_binList;
-uint bSTART_maxDepths;
-uint bSTART_danglingDepths;
+uint bSTART_binLinks;
+uint bSTART_paths;
+uint bSTART_anchorConnections;
+uint cacheFinalOwnersStart;
+uint transcribeJigsawWinners;
 
 int numBinsPerAxis;
-int binSize;
-int binListCapacity;
-int capCapacity;
+uint binShift;
+int binHalfExtent;
 int3 planOrigin;
 
 uint StructurePriority(structureData structure) {
     int3 basePos = int3(floor(structure.structurePos));
     int3 worldPos = planOrigin + basePos;
-    uint seed = Random(worldPos) ^ Random((int)structure.meta);
+    uint seed = Random(worldPos) ^ Random((int)(structure.meta & ~STRUCTURE_ALLOW_INTERSECTIONS));
     return Random(seed);
+}
+
+bool PathBefore(uint first, uint second) {
+    // Flattened socket indices preserve world XYZ and face order across planning windows.
+    uint2 a = LoadPathSockets(bSTART_paths + first);
+    uint2 b = LoadPathSockets(bSTART_paths + second);
+    return a.x < b.x || (a.x == b.x && a.y < b.y);
+}
+
+bool CapSourceBefore(uint first, uint second) {
+    SocketCapSource a = LoadSocketCapSource(bSTART_caps + first);
+    SocketCapSource b = LoadSocketCapSource(bSTART_caps + second);
+    uint aPath = CapOwnerPath(a.owner);
+    uint bPath = CapOwnerPath(b.owner);
+    bool aIsAnchor = aPath == INVALID_OWNER_ID;
+    bool bIsAnchor = bPath == INVALID_OWNER_ID;
+    if (aIsAnchor != bIsAnchor)
+        return aIsAnchor;
+
+    if (!aIsAnchor && aPath != bPath)
+        return PathBefore(aPath, bPath);
+
+    if (a.sourceIndex != b.sourceIndex)
+        return a.sourceIndex < b.sourceIndex;
+    return SocketCapFace(a) < SocketCapFace(b);
 }
 
 void GetBounds(structureData structure, out int3 minBounds, out int3 maxBounds) {
@@ -65,56 +81,12 @@ bool IntersectsChunkBounds(int3 minBounds, int3 maxBounds) {
     return IntersectsAABB(minBounds, maxBounds, chunkMin, chunkMax);
 }
 
-void GetBinBounds(int3 minBounds, int3 maxBounds, out int3 binMin, out int3 binMax) {
-    int3 minLocal = minBounds - oCellOffset;
-    int3 maxLocal = maxBounds - 1 - oCellOffset;
-    binMin = clamp(minLocal / binSize, 0, numBinsPerAxis - 1);
-    binMax = clamp(maxLocal / binSize, 0, numBinsPerAxis - 1);
+int3 BinCoord(int3 position) {
+    return StructureBinCoord(position, binShift, numBinsPerAxis);
 }
 
-void AddStructureToBin(int binIndex, int structIndex) {
-    int newIndex;
-    InterlockedAddCountersWithOriginal(bCOUNT_binList, 1, newIndex);
-    if (newIndex >= binListCapacity)
-        return;
-
-    int oldValue = LoadBinHeads(bSTART_binHeads + binIndex);
-    int replaced;
-    [loop]
-    while (true) {
-        InterlockedCompareExchangeBinHeadsWithOriginal(bSTART_binHeads + binIndex, oldValue, newIndex, replaced);
-        if (replaced == oldValue)
-            break;
-        oldValue = replaced;
-    }
-
-    StoreBinListPrev(bSTART_binList + newIndex, oldValue);
-    StoreBinListStructIndex(bSTART_binList + newIndex, structIndex);
-}
-
-[numthreads(THREADS_3D, THREADS_3D, THREADS_3D)]
-void InitStructurePruneState(uint3 id : SV_DispatchThreadID)
-{
-    if (any(id >= numBinsPerAxis))
-        return;
-
-    uint binIndex = indexFromCoordManual(id, (uint)numBinsPerAxis);
-    StoreBinHeads(bSTART_binHeads + binIndex, NO_LINES);
-
-    if (all(id == 0u)) {
-        StoreCounters(bCOUNT_binList, 0);
-        StoreCounters(bCOUNT_final, 0);
-    }
-}
-
-[numthreads(THREADS_1D, 1, 1)]
-void InitDepthTables(uint3 id : SV_DispatchThreadID)
-{
-    uint pathCount = (uint)max(LoadCounters(bCOUNT_paths), 0);
-    if (id.x >= pathCount)
-        return;
-
-    StoreMaxDepths(bSTART_maxDepths + id.x, MAX_DEPTH_VALUE);
+uint BinHead(int3 coord) {
+    return bSTART_binHeads + indexFromCoordManual((uint3)coord, (uint)numBinsPerAxis);
 }
 
 [numthreads(THREADS_1D, 1, 1)]
@@ -131,16 +103,10 @@ void BuildStructureBins(uint3 id : SV_DispatchThreadID)
     if (!IntersectsChunkBounds(minBounds, maxBounds))
         return;
 
-    int3 binMin;
-    int3 binMax;
-    GetBinBounds(minBounds, maxBounds, binMin, binMax);
-    for (int x = binMin.x; x <= binMax.x; x++)
-    for (int y = binMin.y; y <= binMax.y; y++)
-    for (int z = binMin.z; z <= binMax.z; z++) {
-        uint3 binCoord = uint3(x, y, z);
-        int binIndex = (int)indexFromCoordManual(binCoord, (uint)numBinsPerAxis);
-        AddStructureToBin(binIndex, (int)id.x);
-    }
+    // The intermediate index is the node ID. Every piece is inserted once.
+    uint previous;
+    ExchangeGraphWord(BinHead(BinCoord(StructureBoundsCenter(minBounds, maxBounds))), id.x + 1u, previous);
+    StoreGraphWord(bSTART_binLinks + id.x, previous);
 }
 
 [numthreads(THREADS_1D, 1, 1)]
@@ -151,22 +117,14 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
         return;
 
     intermediateStructureData selfEntry = LoadIntermediateStructures(bSTART_intermediate + id.x);
-    uint2 info = selfEntry.info;
+    uint info = selfEntry.info;
     uint depth = StructInfoDepth(info);
     uint ownerPath = StructInfoOwnerPath(info);
-    if (depth == 0u || ownerPath == INVALID_OWNER_ID)
+    if ((info & CACHED_STRUCTURE) != 0u || ownerPath == INVALID_OWNER_ID)
         return;
 
-    uint pathCount = (uint)max(LoadCounters(bCOUNT_paths), 0);
-    uint capCount = min((uint)max(LoadCounters(bSTART_capCounts), 0), (uint)capCapacity);
     bool isCap = StructInfoIsCap(info);
-    if (isCap) {
-        if (ownerPath >= capCount)
-            return;
-    } else {
-        if (ownerPath >= pathCount)
-            return;
-    }
+    bool isAnchor = depth == 0u && !isCap;
 
     int3 selfMin;
     int3 selfMax;
@@ -176,32 +134,54 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
 
     uint selfPriority = StructurePriority(selfEntry.structure);
 
-    int3 binMin;
-    int3 binMax;
-    GetBinBounds(selfMin, selfMax, binMin, binMax);
+    // An overlapping piece's center is at most half its extent outside this AABB.
+    int3 binMin = BinCoord(selfMin - binHalfExtent);
+    int3 binMax = BinCoord(selfMax - 1 + binHalfExtent);
     for (int x = binMin.x; x <= binMax.x; x++)
     for (int y = binMin.y; y <= binMax.y; y++)
     for (int z = binMin.z; z <= binMax.z; z++) {
-        uint3 binCoord = uint3(x, y, z);
-        int binIndex = (int)indexFromCoordManual(binCoord, (uint)numBinsPerAxis);
-        int nodeIndex = LoadBinHeads(bSTART_binHeads + binIndex);
-        int stepCount = 0;
+        uint link = LoadGraphWord(BinHead(int3(x, y, z)));
+        [loop]
+        while (link != 0u) {
+            uint otherIndex = link - 1u;
+            link = LoadGraphWord(bSTART_binLinks + otherIndex);
 
-        while (nodeIndex != NO_LINES && stepCount < binListCapacity) {
-            BinNode node = LoadBinList(bSTART_binList + nodeIndex);
-            int otherIndex = node.structIndex;
-            nodeIndex = node.prev;
-            stepCount++;
-
-            if (otherIndex == (int)id.x)
+            if (otherIndex == id.x)
                 continue;
 
             intermediateStructureData otherEntry = LoadIntermediateStructures(bSTART_intermediate + otherIndex);
-            uint2 otherInfo = otherEntry.info;
+            if ((selfEntry.structure.meta & otherEntry.structure.meta & STRUCTURE_ALLOW_INTERSECTIONS) != 0u)
+                continue;
+
+            uint otherInfo = otherEntry.info;
             uint otherDepth = StructInfoDepth(otherInfo);
             bool otherIsCap = StructInfoIsCap(otherInfo);
-            // Anchors are fixed and only count as blockers for cap pieces.
-            if (otherDepth == 0u && !isCap)
+            // Every candidate remains a blocker until all path and cap limits are calculated.
+            // Fixed anchors have depth zero and win any intersection with a path or cap.
+            bool loses = (otherInfo & CACHED_STRUCTURE) != 0u;
+            if (!loses && isAnchor)
+                continue;
+            if (!loses) {
+                if (isCap != otherIsCap) {
+                    loses = isCap && !otherIsCap;
+                } else if (depth > otherDepth) {
+                    loses = true;
+                } else if (depth == otherDepth) {
+                    uint otherPriority = StructurePriority(otherEntry.structure);
+                    loses = selfPriority < otherPriority;
+                    if (selfPriority == otherPriority) {
+                        uint otherOwner = StructInfoOwnerPath(otherInfo);
+                        if (otherOwner == ownerPath)
+                            loses = true; // Both pieces share a cull limit.
+                        else if (isCap)
+                            loses = CapSourceBefore(otherOwner, ownerPath);
+                        else
+                            loses = PathBefore(otherOwner, ownerPath);
+                    }
+                }
+            }
+
+            if (!loses)
                 continue;
 
             int3 otherMin;
@@ -210,28 +190,36 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
             if (!IntersectsAABB(selfMin, selfMax, otherMin, otherMax))
                 continue;
 
-            bool loses = false;
-            if (isCap != otherIsCap) {
-                loses = isCap && !otherIsCap;
-            } else if (depth > otherDepth) {
-                loses = true;
-            } else if (depth == otherDepth) {
-                structureData otherStructure = otherEntry.structure;
-                uint otherPriority = StructurePriority(otherStructure);
-                loses = selfPriority < otherPriority;
-            }
-
-            if (!loses)
-                continue;
-
-            if (isCap) {
-                InterlockedMinDanglingDepthsX(bSTART_danglingDepths + ownerPath, depth);
+            if (isAnchor) {
+                InterlockedOrAnchorConnections(bSTART_anchorConnections + ownerPath, CULLED_ANCHOR);
+            } else if (isCap) {
+                CullCapAtDepth(bSTART_caps + ownerPath, depth);
             } else {
-                InterlockedMinMaxDepths(bSTART_maxDepths + ownerPath, (int)depth);
+                CullPathAtDepth(bSTART_paths + ownerPath, depth);
             }
             return;
         }
     }
+}
+
+bool SurvivesAnchor(uint index) {
+    return (LoadAnchorConnections(bSTART_anchorConnections + index) & CULLED_ANCHOR) == 0u;
+}
+
+bool SurvivesPathAnchors(uint path) {
+    uint2 endpoints = LoadPathSockets(bSTART_paths + path) / SOCKETS_PER_ANCHOR;
+    return SurvivesAnchor(endpoints.x) && SurvivesAnchor(endpoints.y);
+}
+
+bool SurvivesCap(uint depth, SocketCap cap) {
+    if (depth >= cap.portOrCullDepth)
+        return false;
+
+    uint path = CapOwnerPath(cap.source.owner);
+    if (path == INVALID_OWNER_ID)
+        return SurvivesAnchor(cap.source.sourceIndex);
+
+    return CapOwnerParentDepth(cap.source.owner) < LoadPathCullDepth(bSTART_paths + path) && SurvivesPathAnchors(path);
 }
 
 [numthreads(THREADS_1D, 1, 1)]
@@ -243,7 +231,7 @@ void EmitFinalStructures(uint3 id : SV_DispatchThreadID)
 
     intermediateStructureData entry = LoadIntermediateStructures(bSTART_intermediate + id.x);
     structureData structure = entry.structure;
-    uint2 info = entry.info;
+    uint info = entry.info;
     uint ownerPath = StructInfoOwnerPath(info);
     uint depth = StructInfoDepth(info);
 
@@ -253,41 +241,27 @@ void EmitFinalStructures(uint3 id : SV_DispatchThreadID)
     if (!IntersectsChunkBounds(minBounds, maxBounds))
         return;
 
-    uint pathCount = (uint)max(LoadCounters(bCOUNT_paths), 0);
-    uint capCount = min((uint)max(LoadCounters(bSTART_capCounts), 0), (uint)capCapacity);
-    bool keep = true;
-
-    if (ownerPath != INVALID_OWNER_ID) {
+    uint cacheOwner = 0u;
+    if ((info & CACHED_STRUCTURE) == 0u && ownerPath != INVALID_OWNER_ID) {
         if (StructInfoIsCap(info)) {
-            if (ownerPath >= capCount)
-                return;
-
-            uint2 capInfo = LoadDanglingDepths(bSTART_danglingDepths + ownerPath);
-            int capDepth = (int)capInfo.x;
-            uint parentPath = capInfo.y;
-            keep = depth < (uint)max(capDepth, 0);
-
-            if (keep && parentPath != INVALID_OWNER_ID) {
-                if (parentPath < pathCount) {
-                    int parentDepth = LoadMaxDepths(bSTART_maxDepths + parentPath);
-                    keep = StructInfoParentDepth(info) < (uint)max(parentDepth, 0);
-                } else {
-                    keep = false;
-                }
-            }
+            SocketCap cap = LoadSocketCaps(bSTART_caps + ownerPath);
+            if (!SurvivesCap(depth, cap)) return;
+            uint parent = CapOwnerPath(cap.source.owner);
+            cacheOwner = parent == INVALID_OWNER_ID
+                ? 1u + cap.source.sourceIndex * (SOCKETS_PER_ANCHOR + 1u) + SocketCapFace(cap.source)
+                : CACHE_FINAL_PATH | (parent + 1u);
+        } else if (depth == 0u) {
+            if (!SurvivesAnchor(ownerPath)) return;
+            cacheOwner = 1u + ownerPath * (SOCKETS_PER_ANCHOR + 1u) + SOCKETS_PER_ANCHOR;
         } else {
-            if (ownerPath >= pathCount)
-                return;
-
-            int maxDepth = LoadMaxDepths(bSTART_maxDepths + ownerPath);
-            keep = depth < (uint)max(maxDepth, 0);
+            if (depth >= LoadPathCullDepth(bSTART_paths + ownerPath) || !SurvivesPathAnchors(ownerPath)) return;
+            cacheOwner = CACHE_FINAL_PATH | (ownerPath + 1u);
         }
     }
-
-    if (!keep)
-        return;
 
     int appendIndex;
     InterlockedAddCountersWithOriginal(bCOUNT_final, 1, appendIndex);
     StoreFinalStructures(bSTART_final + appendIndex, structure);
+    if (transcribeJigsawWinners != 0u)
+        StoreGraphWord(cacheFinalOwnersStart + (uint)appendIndex, cacheOwner);
 }
