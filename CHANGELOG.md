@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-21
+
 ## Fixed
 - Baked lighting not working on windows
 - Dynamic Bindings not working for upcasting
