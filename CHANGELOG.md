@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 ## Added
 - Villages and village generation
 - Falloff of sun scatter samples away from camera to concentrate foreground detail
