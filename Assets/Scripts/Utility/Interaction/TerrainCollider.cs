@@ -406,8 +406,10 @@ namespace Arterra.GamePlay.Interaction {
         }
 
 
+        private const float MinNormalSq = 1E-10f;
+
         public static float3 CancelVel(in float3 vel, in float3 norm) {
-            if (math.lengthsq(norm) < 1E-10f) return vel;
+            if (math.lengthsq(norm) < MinNormalSq) return vel;
             float3 dir = math.normalize(-norm);
             //So surface animals don't get stuck when only edge/face collision
             if (dir.y == 0) dir -= VerticalCollisionBias;
@@ -416,21 +418,41 @@ namespace Arterra.GamePlay.Interaction {
             return vel - magnitude * dir;
         }
 
-        private bool TryResolveTerrainCollision(Entity self, ref float maxFriction, ref byte contactMask, bool resolveSolid = true) {
+        private bool firstSweepAfterLoad;
+
+        [System.Runtime.Serialization.OnDeserialized]
+        private void OnDeserialized(System.Runtime.Serialization.StreamingContext _) => firstSweepAfterLoad = true;
+
+        internal static float3 TerrainContactVelocity(float3 velocity, float3 displacement, double? restoredTravel, out float impactY) {
+            float3 next = CancelVel(velocity, displacement);
+            // Tiny, purely upward corrections can support a body indefinitely. Only a restored
+            // body already on that support can carry old gravity drift instead of landing speed.
+            if (velocity.y < 0 && displacement.y > 0 && math.all(displacement.xz == 0)
+                && math.lengthsq(displacement) < MinNormalSq) {
+                next.y = 0;
+                impactY = restoredTravel is double travel && travel * travel < MinNormalSq ? 0 : -velocity.y;
+                return next;
+            }
+            impactY = next.y - velocity.y;
+            return next;
+        }
+
+        private bool TryResolveTerrainCollision(Entity self, ref float maxFriction, ref byte contactMask, double startY) {
             byte contact = TerrainInteractor.SampleContact((float3)transform.position, transform.size, out float friction, self);
             contactMask |= contact;
             maxFriction = math.max(maxFriction, friction);
 
-            if (!resolveSolid || !TerrainInteractor.TouchSolid(contact))
+            if (!TerrainInteractor.TouchSolid(contact))
                 return false;
 
             if (!SampleCollision((float3)transform.position, transform.size, out float3 displacement))
                 if (!SampleBlockCollision((float3)transform.position, transform.size, out displacement))
                     return false;
 
+            double? restoredTravel = firstSweepAfterLoad ? startY - transform.position.y : null;
             transform.position += displacement;
-            float3 nVelocity = CancelVel(transform.velocity, displacement);
-            self?.eventCtrl.RaiseEvent(GameEvent.Entity_HitGround, self.info.rtEntityId, null, (UseGravity, nVelocity.y - transform.velocity.y));
+            float3 nVelocity = TerrainContactVelocity(transform.velocity, displacement, restoredTravel, out float impactY);
+            self?.eventCtrl.RaiseEvent(GameEvent.Entity_HitGround, self.info.rtEntityId, null, (UseGravity, impactY));
             transform.velocity = nVelocity;
             return true;
         }
@@ -462,7 +484,7 @@ namespace Arterra.GamePlay.Interaction {
 
                 float tProbe = math.clamp(tCross * 0.95f, 0, 1);
                 transform.position = startPosition + deltaPosition * tProbe;
-                if (TryResolveTerrainCollision(self, ref maxFriction, ref contactMask))
+                if (TryResolveTerrainCollision(self, ref maxFriction, ref contactMask, startPosition.y))
                     return true; // first collision wins
 
                 if (math.abs(tMax.x - tCross) <= tEpsilon) tMax.x += tDelta.x;
@@ -471,7 +493,7 @@ namespace Arterra.GamePlay.Interaction {
             }
 
             transform.position = startPosition + deltaPosition;
-            return TryResolveTerrainCollision(self, ref maxFriction, ref contactMask);
+            return TryResolveTerrainCollision(self, ref maxFriction, ref contactMask, startPosition.y);
 
             static float3 GetLeadingCorner(float3 originGS, float3 boundsGS, float3 moveDelta) {
                 float3 min = math.min(originGS, originGS + boundsGS);
@@ -509,6 +531,7 @@ namespace Arterra.GamePlay.Interaction {
 
             if (tangible) SweepMoveVoxelBoundaries(deltaPosition, self, ref maxFriction, ref contactMask);
             else transform.position += deltaPosition;
+            firstSweepAfterLoad = false;
             
             float friction = TerrainInteractor.IsTouching(contactMask) ? maxFriction : baseFriction;
             float damping = FrictionDamping(friction, timeStep);
