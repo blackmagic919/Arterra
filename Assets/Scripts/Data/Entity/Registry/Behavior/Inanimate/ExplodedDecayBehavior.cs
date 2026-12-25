@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Arterra.Configuration;
-using Arterra.Data.Item;
+using Arterra.Core.Events;
 using Arterra.Editor;
 using Newtonsoft.Json;
 using Unity.Mathematics;
-using UnityEngine;
 
 namespace Arterra.Data.Entity.Behavior {
     [Serializable]
@@ -25,9 +23,7 @@ namespace Arterra.Data.Entity.Behavior {
         [JsonIgnore]
         public ExplodedDecaySettings settings;
 
-        private BehaviorEntity.Animal self;
-        private VitalityBehavior vitality;
-        private Decomposition decomposition;
+        private IVitality vitality;
         private bool exploded;
 
         public override void AddBehaviorDependencies(Dictionary<Behaviors, int> heirarchy) {
@@ -38,69 +34,28 @@ namespace Arterra.Data.Entity.Behavior {
             heirarchy.TryAdd(typeof(ExplodedDecaySettings), new ExplodedDecaySettings());
         }
 
-        public override void Initialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, float3 GCoord) {
-            if (!setting.Is(out settings))
-                throw new Exception("Entity: ExplodedDecayBehavior requires AnimalSettings to have ExplodedDecaySettings");
-            if (!self.Is(out vitality))
-                throw new Exception("Entity: ExplodedDecayBehavior requires AnimalInstance to have VitalityBehavior");
-            setting.Is(out decomposition);
+        public override void Initialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, float3 coord) =>
+            Bind(self, setting);
 
-            this.self = self;
-            exploded = false;
-        }
+        public override void Deserialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, ref int3 coord) =>
+            Bind(self, setting);
 
-        public override void Deserialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, ref int3 GCoord) {
-            if (!setting.Is(out settings))
-                throw new Exception("Entity: ExplodedDecayBehavior requires AnimalSettings to have ExplodedDecaySettings");
-            if (!self.Is(out vitality))
-                throw new Exception("Entity: ExplodedDecayBehavior requires AnimalInstance to have VitalityBehavior");
-            setting.Is(out decomposition);
-
-            this.self = self;
-            if (!vitality.IsDead) exploded = false;
+        private void Bind(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting) {
+            if (!setting.Is(out settings) || !self.Is(out vitality))
+                throw new InvalidOperationException("Exploded Decay requires settings and Vitality.");
         }
 
         public override void Update(BehaviorEntity.Animal self) {
             if (self.context != BehaviorEntity.UpdateContext.Simulation) return;
-
             if (!vitality.IsDead) {
                 exploded = false;
                 return;
             }
             if (exploded) return;
+
             exploded = true;
-
-            float3 dropPosition = self.position;
+            self.eventCtrl.RaiseEvent(GameEvent.Entity_DropLoot, self.info.rtEntityId, null, settings.DropEntity, local: true);
             EntityManager.ReleaseEntity(self.info.rtEntityId);
-            DropAllDecompositionEntries(dropPosition);
-        }
-
-        public override void Disable(BehaviorEntity.Animal self) {
-            this.self = null;
-        }
-
-        private void DropAllDecompositionEntries(float3 position) {
-            if (decomposition == null || decomposition.LootTable.value == null) return;
-
-            var entityReg = Config.CURRENT.Generation.Entities;
-            if (!entityReg.Contains(settings.DropEntity)) return;
-            int dropEntityIndex = entityReg.RetrieveIndex(settings.DropEntity);
-
-            var itemReg = Config.CURRENT.Generation.Items;
-            foreach (var loot in decomposition.LootTable.value) {
-                if (!itemReg.Contains(loot.ItemName)) continue;
-
-                int itemIndex = itemReg.RetrieveIndex(loot.ItemName);
-                IItem droppedItem = itemReg.Retrieve(itemIndex).Item;
-
-                int amountRaw = Mathf.Max(1, Mathf.FloorToInt(loot.DropAmount * droppedItem.UnitSize));
-                amountRaw = math.min(amountRaw, droppedItem.StackLimit);
-                droppedItem.Create(itemIndex, amountRaw);
-
-                Entity droppedEntity = entityReg.Retrieve(dropEntityIndex).Entity;
-                droppedEntity.RegisterConstructor(droppedItem);
-                EntityManager.CreateEntity(position, (uint)dropEntityIndex, droppedEntity);
-            }
         }
     }
 }

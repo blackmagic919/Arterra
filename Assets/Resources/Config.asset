@@ -88,6 +88,7 @@ MonoBehaviour:
           - {fileID: 11400000, guid: 52f246b24b21341a897750091c9a4bcb, type: 2}
           - {fileID: 11400000, guid: d124f377bd2cb4aa5bd990d1f6f7abec, type: 2}
           - {fileID: 11400000, guid: f43ba0e016f9048f19d53360ecd7d0c6, type: 2}
+          - {fileID: 11400000, guid: 51ee7d14eefb4d39a1081ce2560a35a1, type: 2}
           - {fileID: 11400000, guid: e4d7966289e5e4d3592416715aca0ce4, type: 2}
           - {fileID: 11400000, guid: 0520076baadd4223a84867fa0673d4f8, type: 2}
           - {fileID: 11400000, guid: 2fcf83b298d6d4ad69fa82f5c6b1a940, type: 2}
@@ -105,7 +106,7 @@ MonoBehaviour:
                   y: 2
                   z: 1
               BehaviorList:
-                value: 050000000600000003000000ed03000001000000fa030000690000006a0000006b0000006c00000066000000650000006800000067000000020000006d0000006e0000006f00000064000000f3030000
+                value: 050000000600000003000000ed03000001000000fa030000690000006a0000006b0000006c00000066000000650000006800000067000000020000006d0000006e0000006f00000064000000f30300000a000000
               Settings:
                 value:
                   value:
@@ -115,9 +116,6 @@ MonoBehaviour:
                   - value:
                       value:
                         rid: 1481107629540114716
-                  - value:
-                      value:
-                        rid: 1481107629540114717
                   - value:
                       value:
                         rid: 1481107629540114718
@@ -148,7 +146,10 @@ MonoBehaviour:
                   - value:
                       value:
                         rid: 5778504564777156723
-              _prevBehaviorCount: 20
+                  - value:
+                      value:
+                        rid: 8300000000000000000
+              _prevBehaviorCount: 21
         Gamemodes:
           value:
             Flight: 0
@@ -544,6 +545,7 @@ MonoBehaviour:
           - {fileID: 11400000, guid: 92473897db14d4da8b03b32b42795caf, type: 2}
           - {fileID: 11400000, guid: d1792c10980fa48e0bf08aa9487634dd, type: 2}
           - {fileID: 11400000, guid: 99e262d2880e44ce8941235ba38fdf88, type: 2}
+          - {fileID: 11400000, guid: e92172ed0e72479ea91e73261c4d5ec9, type: 2}
           - {fileID: 11400000, guid: a4c2c1088d7014561a762498ec205ec9, type: 2}
           - {fileID: 11400000, guid: 799801124b62142afb39063d7fdef2d0, type: 2}
           - {fileID: 11400000, guid: d6b9381607c524d0e8e9440fc45d6e5b, type: 2}
@@ -602,6 +604,8 @@ MonoBehaviour:
           - {fileID: 11400000, guid: b88ada38ac05747f59adaf213e589d3a, type: 2}
           - {fileID: 11400000, guid: 8719d4c2d028f4680b483fc854e5d506, type: 2}
           - {fileID: 11400000, guid: 6a22e163f44bd41cd9498bae280b3286, type: 2}
+          - {fileID: 11400000, guid: 304b71b0c7ca4e8f88bdda8f979d84e1, type: 2}
+          - {fileID: 11400000, guid: e1fb7eed41474270822cc83d231cdea2, type: 2}
         Entities:
           Category:
             value: {fileID: 11400000, guid: 351f5fc1dca604a80a7275a23a9046fb, type: 2}
@@ -625,6 +629,7 @@ MonoBehaviour:
           - {fileID: 11400000, guid: 8fc0102aeef3540a883c8568e258b07f, type: 2}
           - {fileID: 11400000, guid: 605e3a68db6cf47a0825603f4d1f6662, type: 2}
           - {fileID: 11400000, guid: 50ecf733d2d814ae5891dd479079a761, type: 2}
+          - {fileID: 11400000, guid: a1495070bf154f58a523a0c40e593929, type: 2}
           - {fileID: 11400000, guid: 2331b9836ab514e738c71a6df92c2366, type: 2}
           - {fileID: 11400000, guid: a4fc36c6843954556ba35ac63f52585d, type: 2}
           - {fileID: 11400000, guid: ee6451e3540894f6e9d1c969f4d0f308, type: 2}
@@ -659,6 +664,10 @@ MonoBehaviour:
           - {fileID: 11400000, guid: c7060d0b13520428cacb37fbd9ccc6fb, type: 2}
           - {fileID: 11400000, guid: 870e24d83eb9580fa6f92388e2d5f5f2, type: 2}
           - {fileID: 11400000, guid: fa068e762a66cb74baa6fec4c39e7823, type: 2}
+          - {fileID: 11400000, guid: 65144187a5a242918b628021ce4e1188, type: 2}
+          - {fileID: 11400000, guid: b414f499c5164388bb28c2723ef22efd, type: 2}
+          - {fileID: 11400000, guid: 259143f56bfb47aeb39efdff891172b7, type: 2}
+          - {fileID: 11400000, guid: f1c2fb89d2704fcd88df6de7ab84bd08, type: 2}
         Textures:
           Category:
             value: {fileID: 11400000, guid: 1029725a4bcd94359824a099055020ea, type: 2}
@@ -812,6 +821,7 @@ MonoBehaviour:
           - {fileID: 11400000, guid: 61b9df3bf1359422c85171d90f907e7e, type: 2}
           - {fileID: 11400000, guid: 07174b258e9504e37955d98bff9168e4, type: 2}
           - {fileID: 11400000, guid: 9be77c19144c546f1988de9750a5bef4, type: 2}
+          - {fileID: 11400000, guid: 3c4754b4c78d40a591b35792bc393e56, type: 2}
           - {fileID: 11400000, guid: 0bb667c8999684e82837aa87ee1decb3, type: 2}
           - {fileID: 11400000, guid: d06b2b0ad3d794abba77b8b97103f80f, type: 2}
           - {fileID: 11400000, guid: 48870a258de52429fa3920a43f657eb5, type: 2}
@@ -859,6 +869,8 @@ MonoBehaviour:
           - {fileID: 11400000, guid: 5e9a45033d73c44a2bb7f5da0869c90d, type: 2}
           - {fileID: 11400000, guid: 226cc2d2d657749308c3f33c9f7e209b, type: 2}
           - {fileID: 11400000, guid: 6d119bcfb14454152934d1483b07f76b, type: 2}
+          - {fileID: 11400000, guid: c9d73a2a71604e69b0289bd5ae9bd9eb, type: 2}
+          - {fileID: 11400000, guid: 8e9ae9ce4e0c4350b2e95d36a8f07936, type: 2}
         Models:
           Category:
             value: {fileID: 11400000, guid: 5c1a39d4c22f4fe9a58e3123bb450b2b, type: 2}
@@ -887,20 +899,11 @@ MonoBehaviour:
         MaxHealth: 20
         NaturalRegen: 0.01
         InvincTime: 0.25
-    - rid: 1481107629540114717
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
-      data:
-        LootTable:
-          value:
-          - ItemName: Meat
-            DropAmount: 22.5
-            DropStdDev: 0.4
     - rid: 1481107629540114718
       type: {class: MapInteractorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
-        interactType: 0
-        HoldBreathTime: 10
-        Bouyancy: -1
+        FloatWhileAlive: 1
+        Buoyancy: -1
         UseFallDamage: 1
     - rid: 1481107629540114719
       type: {class: PlayerInventorySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
@@ -1071,3 +1074,7 @@ MonoBehaviour:
         ChatRefreshLength: 8
         RetentionLength: -1
         ReplayForNewConnections: 0
+    - rid: 8300000000000000000
+      type: {class: BreathingSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        HoldBreathTime: 10

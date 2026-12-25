@@ -407,8 +407,11 @@ namespace Arterra.GamePlay.Interaction {
 
 
         public static float3 CancelVel(in float3 vel, in float3 norm) {
-            if (math.lengthsq(norm) < 1E-10f) return vel;
-            float3 dir = math.normalize(-norm);
+            if (!math.all(math.isfinite(norm))) return vel;
+            float scale = math.cmax(math.abs(norm));
+            if (scale == 0f) return vel;
+
+            float3 dir = math.normalize(-norm / scale);
             //So surface animals don't get stuck when only edge/face collision
             if (dir.y == 0) dir -= VerticalCollisionBias;
             float magnitude = math.dot(vel, dir);
@@ -521,6 +524,7 @@ namespace Arterra.GamePlay.Interaction {
 
 
         public void EntityCollisionUpdate(Entity self, HashSet<Guid> ignores = null) {
+            if (transform.IgnoreEntityCollisions || self.transform.IgnoreEntityCollisions) return;
             bool soft = Configuration.Config.CURRENT.GamePlay.Environment.value.useSoftCollisions;
             Bounds bounds = new ((float3)transform.position + transform.size / 2, transform.size);
             EntityManager.ESTree.Query(bounds, cEntity => {
@@ -565,7 +569,7 @@ namespace Arterra.GamePlay.Interaction {
         }
 
         private static bool CanCollideWith(Entity self, Entity other) =>
-            other != null && other.ParticipatesInEntityCollisions && other.info.rtEntityId != self.info.rtEntityId;
+            other != null && other.info.rtEntityId != self.info.rtEntityId && !other.transform.IgnoreEntityCollisions;
 
         private static bool TryGetMinimumTranslation(Bounds first, Bounds second, out float3 mtv) {
             Vector3 delta = first.center - second.center;
@@ -613,11 +617,13 @@ namespace Arterra.GamePlay.Interaction {
                 }
             }
             public float3 size;
+            [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool IgnoreEntityCollisions;
             public Transform(double3 position, float3 velocity, float3 size, Quaternion rotation, string prefix) {
                 netPosition = new($"{prefix}|Position", writePerm: NetworkPermission.Owner, initialValue: position, waitForDelivery: false);
                 netRotation = new($"{prefix}|Rotation", writePerm: NetworkPermission.Owner, initialValue: rotation, waitForDelivery: false);
                 netVelocity = new($"{prefix}|Velocity", writePerm: NetworkPermission.Owner, initialValue: velocity);
                 this.size = size;
+                IgnoreEntityCollisions = false;
             }
 
             public void Register(Entity entity) {

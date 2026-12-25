@@ -17,7 +17,7 @@ MonoBehaviour:
     Reg:
       value: []
   Controller:
-    value: Prefabs/Animals/Boat
+    value: Prefabs/Models/Inanimate/Boat
   Profile:
     value: []
   _Setting:
@@ -33,7 +33,7 @@ MonoBehaviour:
           y: 1.5
           z: 2.5
       BehaviorList:
-        value: 05000000e803000004000000fe030000ed030000fb030000ff030000
+        value: 05000000e80300000400000001000000fe030000ed030000fb030000ff03000002040000
       Settings:
         value:
           value:
@@ -61,7 +61,10 @@ MonoBehaviour:
           - value:
               value:
                 rid: 8100000000000000007
-      _prevBehaviorCount: 7
+          - value:
+              value:
+                rid: 8300000000000000000
+      _prevBehaviorCount: 9
   references:
     version: 2
     RefIds:
@@ -89,7 +92,6 @@ MonoBehaviour:
         Acceleration: 150
         RotationSpeed: 180
         ContactDistance: 0.1
-        Buoyancy: 1
     - rid: 8100000000000000004
       type: {class: PhysicalitySetting, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -100,13 +102,13 @@ MonoBehaviour:
         NaturalRegen: 1
         InvincTime: 0.05
     - rid: 8100000000000000005
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      type: {class: LootSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
         LootTable:
           value:
           - ItemName: Boat
             DropAmount: 1
-            DropStdDev: 0.4
+            DropStdDev: 0
     - rid: 8100000000000000006
       type: {class: ExplodedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -120,3 +122,9 @@ MonoBehaviour:
         MinSpeed: 0.5
         MinSteeringAngle: -90
         MaxSteeringAngle: 90
+    - rid: 8300000000000000000
+      type: {class: MapInteractorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        Buoyancy: 1
+        FloatWhileAlive: 1
+        UseFallDamage: 0

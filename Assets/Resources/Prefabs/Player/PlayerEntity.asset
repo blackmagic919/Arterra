@@ -81,7 +81,7 @@ MonoBehaviour:
           y: 2
           z: 1
       BehaviorList:
-        value: 050000000600000003000000ed03000001000000fa030000690000006a0000006b0000006c00000066000000650000006800000067000000020000006d0000006e00000064000000f3030000
+        value: 050000000600000003000000ed03000001000000fa030000690000006a0000006b0000006c00000066000000650000006800000067000000020000006d0000006e00000064000000f30300000a000000
       Settings:
         value:
           value:
@@ -91,9 +91,6 @@ MonoBehaviour:
           - value:
               value:
                 rid: 7733755242390749347
-          - value:
-              value:
-                rid: 7733755242390749348
           - value:
               value:
                 rid: 7733755242390749349
@@ -121,7 +118,10 @@ MonoBehaviour:
           - value:
               value:
                 rid: 7733755242390749357
-      _prevBehaviorCount: 19
+          - value:
+              value:
+                rid: 8300000000000000000
+      _prevBehaviorCount: 20
   references:
     version: 2
     RefIds:
@@ -139,20 +139,11 @@ MonoBehaviour:
         MaxHealth: 20
         NaturalRegen: 0.01
         InvincTime: 0.25
-    - rid: 7733755242390749348
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
-      data:
-        LootTable:
-          value:
-          - ItemName: Meat
-            DropAmount: 22.5
-            DropStdDev: 0.4
     - rid: 7733755242390749349
       type: {class: MapInteractorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
-        interactType: 0
-        HoldBreathTime: 10
-        Bouyancy: -1
+        FloatWhileAlive: 1
+        Buoyancy: -1
         UseFallDamage: 1
     - rid: 7733755242390749350
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
@@ -316,3 +307,7 @@ MonoBehaviour:
         Strength: 1
         Duration: Infinity
         EffectIcon: DizzinessIcon
+    - rid: 8300000000000000000
+      type: {class: BreathingSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        HoldBreathTime: 10

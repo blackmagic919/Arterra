@@ -1,0 +1,154 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ee3f1559d5714294a36c8deb28652c1, type: 3}
+  m_Name: CircleFunnelTrap
+  m_EditorClassIdentifier: Assembly-CSharp::Arterra.Data.Entity.Behavior.BehaviorEntity
+  Name: CircleFunnelTrap
+  Tags:
+    Reg:
+      value: []
+  Controller:
+    value: Prefabs/Models/Inanimate/CircleFunnelTrap
+  Profile:
+    value: []
+  _Setting:
+    value:
+      profile:
+        bounds:
+          x: 0
+          y: 0
+          z: 0
+      collider:
+        size:
+          x: 3.15
+          y: 1.285
+          z: 3.2
+      BehaviorList:
+        value: 0500000006000000ed03000001040000fb0300000000000002040000
+      Settings:
+        value:
+          value:
+          - value:
+              value:
+                rid: 8100000000000000200
+          - value:
+              value:
+                rid: 8100000000000000201
+          - value:
+              value:
+                rid: 8100000000000000204
+          - value:
+              value:
+                rid: 8100000000000000206
+          - value:
+              value:
+                rid: 8100000000000000207
+          - value:
+              value:
+                rid: 8100000000000000205
+      _prevBehaviorCount: 7
+  references:
+    version: 2
+    RefIds:
+    - rid: 8100000000000000200
+      type: {class: ColliderUpdateSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        interactType: 1
+        UseGravity: 1
+    - rid: 8100000000000000201
+      type: {class: PhysicalitySetting, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        weight: 4
+        StartHealthPercent: 1
+        StartHealthVariance: 0
+        MaxHealth: 10
+        NaturalRegen: 0
+        InvincTime: 0.1
+    - rid: 8100000000000000204
+      type: {class: TrapSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        TrapTriggerEvents:
+          value: []
+        Prime:
+          Enabled: 1
+          Value:
+            Bait:
+              Enabled: 1
+              Value:
+                SuspendOffset:
+                  x: 0
+                  y: -0.25
+                  z: 0
+                Triggers:
+                  value:
+                  - EventId: 18
+                    Chance: 1
+        Filter:
+          Enabled: 1
+          Value:
+            Policy:
+              AllowList:
+                value:
+                - EntityType:
+                    tagValue: 6150
+                    registryValue: 
+                  Policy: 1
+                - EntityType:
+                    tagValue: 6156
+                    registryValue: 
+                  Policy: 0
+                - EntityType:
+                    tagValue: 6157
+                    registryValue: 
+                  Policy: 0
+            WeightRange:
+              x: 0
+              y: 5
+        Region:
+          TrapChance: 1
+          HoldPosition:
+            x: 0
+            y: -0.08
+            z: 0
+          HoldRadius: 0.3
+        Force:
+          Type: 0
+          HoldForce: 24
+        MaxVictims: 3
+    - rid: 8100000000000000205
+      type: {class: LootSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        LootTable:
+          value:
+          - ItemName: CircleFunnelTrap
+            DropAmount: 1
+            DropStdDev: 0
+    - rid: 8100000000000000206
+      type: {class: ExplodedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        DropEntity: EntityItem
+    - rid: 8100000000000000207
+      type: {class: AnimatedSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        AnimatorPath: Model
+        StateAnimations:
+          value: []
+        EventAnims:
+          value:
+          - trigger: 40
+            anim:
+              name: IsPrimed
+              paramEffect: 0
+          - trigger: 41
+            anim:
+              name: IsTriggered
+              paramEffect: 2

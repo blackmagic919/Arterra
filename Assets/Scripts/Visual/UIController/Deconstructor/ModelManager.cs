@@ -47,8 +47,6 @@ namespace Arterra.Editor {
             PresetData();
         }
 
-        ~ModelManager() { Release(); }
-
         public void Release() {
             for (int i = 0; i < 3; i++) { GameObject.DestroyImmediate(ModelMaterial[i]); }
             ReleaseHandles();
@@ -143,7 +141,7 @@ namespace Arterra.Editor {
             rp.matProps.SetInt("vertAddress", vertStart);
             rp.matProps.SetMatrix("_LocalToWorld", transform.localToWorldMatrix);
 
-            return new Arterra.Engine.Terrain.Readback.GeometryHandle(rp, default, 0, drawArgs, matInd);
+            return new Arterra.Engine.Terrain.Readback.GeometryHandle(rp, gpuContext, 0, drawArgs, matInd);
         }
 
         void PresetData() {

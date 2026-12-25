@@ -17,7 +17,7 @@ MonoBehaviour:
     Reg:
       value: []
   Controller:
-    value: Prefabs/Animals/HookedEItem
+    value: Prefabs/Models/Inanimate/HookedEItem
   Profile:
     value:
     - bounds:
@@ -57,7 +57,7 @@ MonoBehaviour:
           y: 0.5
           z: 0.5
       BehaviorList:
-        value: 05000000ed030000f9030000f4030000f5030000f6030000f7030000
+        value: 05000000ed030000f4030000f5030000f6030000f7030000
       Settings:
         value:
           value:
@@ -67,12 +67,6 @@ MonoBehaviour:
           - value:
               value:
                 rid: 5778504888424333426
-          - value:
-              value:
-                rid: 5778504888424333427
-          - value:
-              value:
-                rid: 5778504888424333428
           - value:
               value:
                 rid: 5778504888424333423
@@ -85,7 +79,7 @@ MonoBehaviour:
           - value:
               value:
                 rid: 5778504888424333463
-      _prevBehaviorCount: 7
+      _prevBehaviorCount: 6
   references:
     version: 2
     RefIds:
@@ -99,6 +93,7 @@ MonoBehaviour:
       data:
         DecayTime: 300
         MergeRadius: 2.5
+        DefaultItem: 
     - rid: 5778504888424333424
       type: {class: EntityItemDisplaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -121,22 +116,12 @@ MonoBehaviour:
         MaxHealth: 0
         NaturalRegen: 0
         InvincTime: 0.25
-    - rid: 5778504888424333427
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
-      data:
-        LootTable:
-          value: []
-    - rid: 5778504888424333428
-      type: {class: TestMergeSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
-      data:
-        MergeRadius: 2.5
-        Check: 0
-        ForceNoConsent: 1
     - rid: 5778504888424333463
       type: {class: ProjectileFlightSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
         MinDamagingSpeed: 5
         DamageMultiplier: 0.025
         KnockbackMultiplier: 0.5
+        UseFixedImpact: 0
         FrictionReduction: 1
         entityInteraction: 2

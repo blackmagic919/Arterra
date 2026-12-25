@@ -141,6 +141,7 @@ namespace Arterra.Data.Entity.Behavior {
         DryOutTime = Modifier.Physicality + 13,
         FlopStrength = Modifier.Physicality + 14,
         StarveRate = Modifier.Physicality + 15,
+        Buoyancy = Modifier.Physicality + 16,
 
 
         CallFriendRadius = Modifier.Decision + 0,

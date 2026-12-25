@@ -59,12 +59,11 @@ namespace Arterra.Data.Entity.Behavior{
         private MMove mmove; //optional
 
         private StateMachineManagerBehavior manager;
-        private MapInteractBehavior mInteract; 
+        private IBreathState breath;
         private PathFinderBehavior path;
         private bool foundSurface;
         private Modifier mod;
 
-        private float HoldBreathTime => Modifier.Get(mod, MSettings.HoldBreathTime, mInteract.settings.HoldBreathTime);
         private float SurfaceThresh => Modifier.Get(mod, MSettings.SurfaceThresh, settings.SurfaceThreshold);
         private float SurfaceAngleFalloff => Modifier.Get(mod, MSettings.SurfaceAngleFalloff, settings.SurfaceAngleFalloff);
         private float SurfaceAngleMax => Modifier.Get(mod, MSettings.SurfaceAngleMax, settings.SurfaceAngleMax);
@@ -106,9 +105,9 @@ namespace Arterra.Data.Entity.Behavior{
         }
 
         private bool IsSurfacing() {
-            if (mInteract.breath > 0) return false; //In air
+            if (breath == null || breath.Remaining > 0) return false; //In air
             if (SurfaceThresh == 0) return false; //Doesn't drown
-            if (mInteract.breath > SurfaceThresh * HoldBreathTime)
+            if (breath.Remaining > SurfaceThresh * breath.Capacity)
                 return false; //Still holding breath
             return true;
         }
@@ -157,8 +156,7 @@ namespace Arterra.Data.Entity.Behavior{
                 throw new System.Exception("Entity: SwimToSurface Behavior Requires AnimalInstance to have StateMachineManager");
             if (!self.Is(out path))
                 throw new System.Exception("Entity: SwimToSurface Behavior Requires AnimalInstance to have PathFinderBehavior");
-            if (!self.Is(out mInteract))
-                throw new System.Exception("Entity: SwimToSurface Behavior Requires AnimalSettings to have MapInteractBehavior");
+            self.Is(out breath);
             if (!self.Is(out mod)) mod = null;
             
             foundSurface = false;
@@ -176,8 +174,7 @@ namespace Arterra.Data.Entity.Behavior{
                 throw new System.Exception("Entity: SwimToSurface Behavior Requires AnimalInstance to have StateMachineManager");
             if (!self.Is(out path))
                 throw new System.Exception("Entity: SwimToSurface Behavior Requires AnimalInstance to have PathFinderBehavior");
-            if (!self.Is(out mInteract))
-                throw new System.Exception("Entity: SwimToSurface Behavior Requires AnimalSettings to have MapInteractBehavior");
+            self.Is(out breath);
             if (!self.Is(out mod)) mod = null;
             
             manager.RegisterTransition(settings.TaskName, TransitionTo);

@@ -17,7 +17,7 @@ MonoBehaviour:
     Reg:
       value: []
   Controller:
-    value: Prefabs/Animals/RockGolem
+    value: Prefabs/Models/Animals/RockGolem
   Profile:
     value:
     - bounds:
@@ -168,7 +168,7 @@ MonoBehaviour:
           y: 4.5
           z: 2.5
       BehaviorList:
-        value: 05000000000000000300000006000000ea030000ed03000001000000e8030000e9030000eb030000102700001a27000043270000602700006a270000742700007e270000fa030000882700008a13000002000000
+        value: 05000000000000000300000006000000ea030000ed03000001000000e8030000e9030000eb030000102700001a27000043270000602700006a270000742700007e270000fa030000882700008a13000002000000020400000a000000
       Settings:
         value:
           value:
@@ -235,7 +235,13 @@ MonoBehaviour:
           - value:
               value:
                 rid: 5295427349367226869
-      _prevBehaviorCount: 21
+          - value:
+              value:
+                rid: 8300000000000000000
+          - value:
+              value:
+                rid: 8300000000000000001
+      _prevBehaviorCount: 23
   references:
     version: 2
     RefIds:
@@ -251,9 +257,8 @@ MonoBehaviour:
     - rid: 3097083922518114516
       type: {class: MapInteractorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
-        interactType: 0
-        HoldBreathTime: 10
-        Bouyancy: 0
+        FloatWhileAlive: 1
+        Buoyancy: 0
         UseFallDamage: 1
     - rid: 3097083922518114517
       type: {class: StateMachineManagerSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
@@ -310,10 +315,6 @@ MonoBehaviour:
         TaskName: 40000
         OverridableStates: 30500
         OnFinishRunning: 100
-        Predators:
-          value:
-            AllowList:
-              value: []
     - rid: 3097083922518114533
       type: {class: FleeBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -338,7 +339,7 @@ MonoBehaviour:
         pathDistance: 32
         rotSpeed: 180
     - rid: 3097084037468258397
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      type: {class: LootSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
         LootTable:
           value:
@@ -490,3 +491,14 @@ MonoBehaviour:
         OrganicDecay: 0
         InteractEvents:
           value: []
+    - rid: 8300000000000000000
+      type: {class: BreathingSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        HoldBreathTime: 10
+    - rid: 8300000000000000001
+      type: {class: TargetPolicySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        Predators:
+          value:
+            AllowList:
+              value: []

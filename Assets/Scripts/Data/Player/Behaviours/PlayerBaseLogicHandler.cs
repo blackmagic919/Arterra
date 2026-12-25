@@ -14,7 +14,6 @@ namespace Arterra.Data.Entity.Behavior {
         private ColliderUpdateBehavior collider;
         private VitalityBehavior vitality;
         private PlayerInventoriesBehavior inventories;
-        private TimedDecayBehavior decay;
         [JsonProperty] private bool respawned;
 
         public override void AddBehaviorDependencies(Dictionary<Behaviors, int> hierarchy) {
@@ -27,8 +26,6 @@ namespace Arterra.Data.Entity.Behavior {
         public override void Deserialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, ref int3 GCoord) => Bind(self);
 
         private void Bind(BehaviorEntity.Animal self) {
-            if (!self.Is(out decay))
-                throw new Exception("Entity: PlayerBaseLogicHandler requires TimedDecayBehavior");
             if (!self.Is(out vitality))
                 throw new Exception("Entity: PlayerBaseLogicHandler requires VitalityBehavior");
             if (!self.Is(out inventories))
@@ -36,11 +33,15 @@ namespace Arterra.Data.Entity.Behavior {
             if (!self.Is(out collider)) collider = null;
             if (!self.Is(out indicator)) indicator = null;
             this.self = self;
-            vitality.UseDefaultLoot = false;
-            decay.IsDepleted = () => !inventories.HasItems;
-            decay.CanRelease = () => respawned;
+            if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_CheckDecay, CheckDecay);
             self.eventCtrl.AddEventHandler(GameEvent.Entity_Respawn, OnRespawn);
             OnStartup();
+        }
+
+        private void CheckDecay(object source, object target, object context) {
+            if (context is not RefTuple<(bool CanRelease, bool Depleted)> check) return;
+            check.Value.CanRelease &= respawned;
+            check.Value.Depleted |= !inventories.HasItems;
         }
 
         private void OnRespawn(object source, object target, object context) => respawned = true;
@@ -49,9 +50,7 @@ namespace Arterra.Data.Entity.Behavior {
             self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Death, OnDeath);
             self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Respawn, OnRespawn);
             RemoveHandles();
-            vitality.UseDefaultLoot = true;
-            decay.IsDepleted = null;
-            decay.CanRelease = null;
+            self.eventCtrl.RemoveEventHandler(GameEvent.Entity_CheckDecay, CheckDecay);
             this.self = null;
         }
 

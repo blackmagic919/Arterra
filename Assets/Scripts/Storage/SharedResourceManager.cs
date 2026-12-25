@@ -109,6 +109,7 @@ namespace Arterra.Core.Storage {
         }
 
         internal bool HasPendingPolls => active && Polls != null && Polls.Count != 0;
+        internal bool IsActive => active;
 
         public void AnswerPolls() {
             if (!active) return;

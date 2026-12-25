@@ -109,7 +109,7 @@ public class AsyncMeshReadback
         uint vertAddress = gpuContext.Memory.AllocateMemory(gpuContext.Work.Scratch, MESH_VERTEX_STRIDE_WORD, vertexCounter);
         TranscribeVertices((int)vertAddress, vertexCounter);
 
-        this.vertexHandle = new GeometryHandle{addressIndex = vertAddress, memory = gpuContext.Memory};
+        this.vertexHandle = new GeometryHandle(gpuContext, vertAddress);
     }
 
     /// <summary> Offloads(copies) triangles(index buffer) to long term GPU storage. This can be used to store triangles for
@@ -137,7 +137,7 @@ public class AsyncMeshReadback
         //All buffers that are created by helper functions must enqueue to a buffer handle for consistency
         //Thus to indicate that they aren't being handled, initialize persistant buffers here
         RenderParams rp = GetRenderParams((int)geoHeapMemoryAddress, (int)this.vertexHandle.addressIndex, matIndex);
-        triHandles[matIndex] = new GeometryHandle(rp, gpuContext.Memory, geoHeapMemoryAddress, drawArgsAddress, matIndex);
+        triHandles[matIndex] = new GeometryHandle(rp, gpuContext, geoHeapMemoryAddress, drawArgsAddress, matIndex);
         MainLateUpdateTasks?.Enqueue(triHandles[matIndex]);
     }
 
@@ -158,11 +158,7 @@ public class AsyncMeshReadback
         uint geoHeapMemoryAddress = gpuContext.Memory.AllocateMemory(gpuContext.Work.Scratch, TRI_STRIDE_WORD, triCounter);
         TranscribeTriangles((int)geoHeapMemoryAddress, triCounter, triStart);
 
-        triHandles[matIndex] = new GeometryHandle{
-            addressIndex = geoHeapMemoryAddress,
-            memory = gpuContext.Memory,
-            matIndex = matIndex
-        };
+        triHandles[matIndex] = new GeometryHandle(gpuContext, geoHeapMemoryAddress, matIndex);
     }
     public void CreateRenderParamsForMaterial(int triCounter, int matIndex, Material mat) {
         GraphicsResourceContext gpuContext = GraphicsRendering;
@@ -345,6 +341,7 @@ public enum ReadbackMaterial{
 /// by using vertex information stored in a <see cref="AsyncMeshReadback.vertexHandle"> seperate geometry handle </see>.  </summary>
 public class GeometryHandle : Core.ArterraRuntime.IUpdateSubscriber
 {
+    private readonly GraphicsResourceContext owner;
     private bool active = false;
     public bool Active {
         get => active;
@@ -354,7 +351,7 @@ public class GeometryHandle : Core.ArterraRuntime.IUpdateSubscriber
     public RenderParams rp = default;
     /// <summary> The memory handle of the buffer where the geometry is stored. Specifically, the geometry will be stored in
     /// <see cref="GenerationPreset.MemoryHandle._GPUMemorySource"/> of this memory handle. </summary>
-    public MemoryBufferHandler memory = default;
+    public MemoryBufferHandler memory => owner.Memory;
     /// <summary> The index of the material used for rendering the geometry indirectly. This index is used to reference the material in
     /// <see cref="Intrinsic.Readback.indirectTerrainMats"/>. </summary>
     public int matIndex = -1;
@@ -368,14 +365,14 @@ public class GeometryHandle : Core.ArterraRuntime.IUpdateSubscriber
     /// <summary> Creates a geometry handle for triangle geometry(index buffer) that will be rendered indirectly. As such,
     /// it needs to specify information on how to render it beyond just the location of the geometry itself. </summary>
     /// <param name="rp">The <see cref="rp">Render Parameters</see> describing how the geometry should be rendered </param>
-    /// <param name="memory">The <see cref="memory">Memory Handle</see> of the buffer that holds the copied geometry.</param>
+    /// <param name="owner">The graphics context that allocated the geometry and draw arguments.</param>
     /// <param name="addressIndex">The <see cref="addressIndex">><b>indirect</b> address</see> of the geometry within the memory handle.</param>
     /// <param name="argsAddress">The <see cref="argsAddress">location</see> of the rendering arguments to render the geometry. </param>
     /// <param name="matIndex">The material index of the material used to render the geometry, See <see cref="matIndex"/> for more info. </param>
-    public GeometryHandle(RenderParams rp, MemoryBufferHandler memory, uint addressIndex, uint argsAddress, int matIndex)
+    public GeometryHandle(RenderParams rp, GraphicsResourceContext owner, uint addressIndex, uint argsAddress, int matIndex)
     {
+        this.owner = owner;
         this.addressIndex = addressIndex;
-        this.memory = memory;
         this.rp = rp;
         this.matIndex = matIndex;
         this.argsAddress = argsAddress;
@@ -385,28 +382,20 @@ public class GeometryHandle : Core.ArterraRuntime.IUpdateSubscriber
     /// <summary> Creates a geometry handle for storing geometry. The geometry will not be rendered indirectly
     /// and thus does not need to specify any rendering parameters. Useful for vertex buffers which
     /// are only rendered through being referenced by triangles. </summary>
-    public GeometryHandle()
-    {
-        this.active = true;
-    }
-
-    /// <summary> Destructor Releases GeoHandle to prevent memory leaks </summary>
-    ~GeometryHandle(){
-        Release();
-    }
+    public GeometryHandle(GraphicsResourceContext owner, uint addressIndex, int matIndex = -1)
+        : this(default, owner, addressIndex, 0, matIndex) { }
 
     /// <summary> Releases the geometry handle, freeing any memory blocks it holds in <see cref="memory"> the memory handle</see>.
-    /// This should be called when the geometry is no longer needed to ensure that the GPU memory is released. </summary>
+    /// The owner must call this on the main thread when the geometry is no longer needed. </summary>
     public void Release(){
-        GraphicsResourceContext gpuContext = GraphicsRendering;
         if(!this.active) return;
         this.active = false;
+        if (!owner.IsActive) return;
 
-        //Release geometry memory
         if(this.addressIndex != 0)
-            gpuContext.Memory.ReleaseMemory(this.addressIndex);
+            owner.Memory.ReleaseMemory(this.addressIndex);
         if(this.argsAddress != 0)
-            gpuContext.Args.DrawArgs.Release(this.argsAddress);
+            owner.Args.DrawArgs.Release(this.argsAddress);
     }
 
         /// <summary> Updates the geometry handle to pass any indirect render commands it may have.
@@ -415,19 +404,15 @@ public class GeometryHandle : Core.ArterraRuntime.IUpdateSubscriber
         /// See <see cref="UpdateTask"/> for more information. </summary>
         /// <param name="mono">See <see cref="UpdateTask.Update(MonoBehaviour)"/> for more info. </param>
         public void Update(MonoBehaviour mono = null) {
-            if (!active)
+            if (!active || !owner.IsActive)
                 return;
 
             //Offset in bytes = address * 4 args per address * 4 bytes per arg
-            UnityEngine.Graphics.RenderPrimitivesIndirect(rp, MeshTopology.Triangles, GraphicsRendering.Args.DrawArgs.Get(), 1, (int)argsAddress);
+            UnityEngine.Graphics.RenderPrimitivesIndirect(rp, MeshTopology.Triangles, owner.Args.DrawArgs.Get(), 1, (int)argsAddress);
         }
 
         public void Render(CommandBuffer cmd) {
-            if (!active)
-                return;
-
-            //Offset in bytes = address * 4 args per address * 4 bytes per arg
-            UnityEngine.Graphics.RenderPrimitivesIndirect(rp, MeshTopology.Triangles, GraphicsRendering.Args.DrawArgs.Get(), 1, (int)argsAddress);
+            Update();
         }
 }
 

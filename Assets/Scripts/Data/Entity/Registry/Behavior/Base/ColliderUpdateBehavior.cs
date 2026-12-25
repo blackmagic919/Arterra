@@ -72,8 +72,13 @@ namespace Arterra.Data.Entity.Behavior {
             }
         }
 
-        public void SetInteractionType(ColliderUpdateSettings.InteractType type) => Interaction = type;
-        public void ResetInteractionType() => Interaction = settings.interactType;
+        public void SetInteractionType(ColliderUpdateSettings.InteractType type) {
+            Interaction = type;
+            collider.transform.IgnoreEntityCollisions = type is ColliderUpdateSettings.InteractType.NoEntity
+                or ColliderUpdateSettings.InteractType.None or ColliderUpdateSettings.InteractType.NoUpdate;
+        }
+
+        public void ResetInteractionType() => SetInteractionType(settings.interactType);
 
         public override void AddSettingsDependencies(Dictionary<Type, IBehaviorSetting> heirarchy) {
             heirarchy.TryAdd(typeof(ColliderUpdateSettings), new ColliderUpdateSettings());

@@ -70,6 +70,9 @@ namespace Arterra.Data.Entity.Behavior {
     /// Controls player interaction with world entities and map materials.
     /// </summary>
     public class PlayerInteractionBehavior : SpeciesBehavior {
+        private const string InteractInput = "Interact";
+        private const string InteractLayer = "4.5::Interaction";
+
         [JsonIgnore] public PlayerInteractionSettings settings;
 
         private bool hasBindings;
@@ -127,6 +130,7 @@ namespace Arterra.Data.Entity.Behavior {
 
         public override void Disable(BehaviorEntity.Animal self) {
             self.eventCtrl.RemoveEventHandler(GameEvent.Apply_Attack, AttackEntity);
+            self.eventCtrl.RemoveEventHandler(GameEvent.Apply_Interact, ApplyInteract);
             self.eventCtrl.RemoveEventHandler(GameEvent.Apply_PlaceTerrain, PlaceTerrain);
             self.eventCtrl.RemoveEventHandler(GameEvent.Apply_RemoveTerrain, RemoveTerrain);
             this.self = null;
@@ -140,6 +144,7 @@ namespace Arterra.Data.Entity.Behavior {
         private void BindServerEvents() {
             if (!self.IsAuthority) return;
             self.eventCtrl.AddEventHandler(GameEvent.Apply_Attack, AttackEntity);
+            self.eventCtrl.AddEventHandler(GameEvent.Apply_Interact, ApplyInteract);
             self.eventCtrl.AddEventHandler(GameEvent.Apply_PlaceTerrain, PlaceTerrain);
             self.eventCtrl.AddEventHandler(GameEvent.Apply_RemoveTerrain, RemoveTerrain);
         }
@@ -191,6 +196,7 @@ namespace Arterra.Data.Entity.Behavior {
         private bool CylinderTestSolidCurrent(out float3 hitPt) => CylinderTestSolid(self, ReachDistance, CylinderRadius, out hitPt);
 
         private string AttackEntityName => $"PlayerInteraction:ATK::{self.info.rtEntityId}";
+        private string InteractName => $"PlayerInteraction:INT::{self.info.rtEntityId}";
         private string PlaceTerrainName => $"PlayerInteraction:PL::{self.info.rtEntityId}";
         private string RemoveTerrainName => $"PlayerInteraction:RM::{self.info.rtEntityId}";
         private string RemoveNoInteractName => $"PlayerInteraction:RMNI::{self.info.rtEntityId}";
@@ -199,6 +205,7 @@ namespace Arterra.Data.Entity.Behavior {
             hasBindings = true;
 
             self.eventCtrl.AddEventHandler(GameEvent.Entity_Death, OnDeath);
+            InputPoller.AddBinding(new ActionBind(InteractInput, _ => RequestInteract()), InteractName, InteractLayer);
             InputPoller.AddBinding(new ActionBind("Attack", _ =>
                 self.eventCtrl.RaiseEvent(GameEvent.Apply_Attack, self.info.rtEntityId, null), policy: ActionBind.Policy.Down),
                 AttackEntityName, "5.0::GamePlay");
@@ -217,6 +224,7 @@ namespace Arterra.Data.Entity.Behavior {
             hasBindings = false;
             self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Death, OnDeath);
 
+            InputPoller.RemoveBinding(InteractName, InteractLayer);
             InputPoller.RemoveBinding(AttackEntityName, "5.0::GamePlay");
             InputPoller.RemoveBinding(PlaceTerrainName, "5.0::GamePlay");
             InputPoller.RemoveBinding(RemoveTerrainName, "5.0::GamePlay");
@@ -224,6 +232,34 @@ namespace Arterra.Data.Entity.Behavior {
         }
 
         private void OnDeath(object source, object target, object context) => self.RemoveBehavior(Id);
+
+        private void RequestInteract() {
+            if (!PlayerHandler.active || PlayerHandler.Inventory is not { } inventory ||
+                !TryGetInteractionTarget(out Entity target)) return;
+
+            InputPoller.SuspendKeybindPropogation(InteractInput, ActionBind.Exclusion.ExcludeAllByName);
+            InputPoller.SuspendKeybindPropogation(InteractInput, ActionBind.Exclusion.ExcludeAll);
+            self.eventCtrl.RaiseServerEvent(GameEvent.Apply_Interact, self.info.rtEntityId,
+                target.info.rtEntityId, inventory.SelectedIndex);
+        }
+
+        private void ApplyInteract(object source, object target, object context) {
+            if (self == null || !self.IsAuthority || source is not Guid actor || actor != self.info.rtEntityId ||
+                target is not Guid targetId || context is not int slot ||
+                !self.Is(out PlayerInventoriesBehavior inventories) || (uint)slot >= inventories.Primary.Capacity ||
+                !TryGetInteractionTarget(out Entity entity) || entity.info.rtEntityId != targetId) return;
+
+            inventories.SelectedIndex = slot;
+            EntityInteract(entity, inventories, slot);
+        }
+
+        private bool TryGetInteractionTarget(out Entity target) {
+            target = null;
+            if (self == null || !self.active) return false;
+            float3 end = RayTestSolidCurrent(out float3 hit) ? hit : self.head + self.Forward * ReachDistance;
+            return EntityManager.ESTree.FindClosestAlongRay(self.head, end, self.info.rtEntityId, out target, out _) &&
+                target.active && target.Is(out IVitality _);
+        }
 
         private void AttackEntity(object source, object target, object context) {
             if (self == null || !self.active || !PlayerHandler.active) return;
@@ -269,13 +305,7 @@ namespace Arterra.Data.Entity.Behavior {
                 rayHit = true;
             }
 
-            if (EntityManager.ESTree.FindClosestAlongRay(self.head, hitPt, self.info.rtEntityId, out var entity, out _)) {
-                EntityInteract(entity, inventories.Selected);
-                if (inventories.Selected?.AmountRaw == 0) inventories.Primary.RemoveEntry(slot);
-                return;
-            }
-
-            if (!rayHit) return;
+            if (!rayHit || EntityManager.ESTree.FindClosestAlongRay(self.head, hitPt, self.info.rtEntityId, out _, out _)) return;
             if (inventories.Selected == null) return;
             ItemAuthoring selMat = itemInfo.Retrieve(inventories.Selected.Index);
             if (selMat is not PlaceableItem setting) return;
@@ -453,25 +483,28 @@ namespace Arterra.Data.Entity.Behavior {
             return true;
         }
 
-        private void EntityInteract(Entity target, IItem held) {
-            if (!target.active) return;
-            if (!target.Is(out IVitality targEnt)) return;
+        private void EntityInteract(Entity target, PlayerInventoriesBehavior inventories, int slot) {
+            var player = self;
+            var inventory = inventories.Primary;
+            IItem held = inventory.PeekItem(slot);
+            EntityManager.AddHandlerEvent(() => {
+                if (self != player || !player.active || !target.active || !target.Is(out IVitality vitality)) return;
 
-            if (!targEnt.IsDead) {
-                target.eventCtrl.EnqueueEvent(
-                    GameEvent.Entity_Interact,
-                    target.info.rtEntityId,
-                    self.info.rtEntityId,
-                    held
-                );
-            } else {
-                target.eventCtrl.EnqueueEvent(
-                    GameEvent.Apply_Collect,
-                    self.info.rtEntityId,
-                    target.info.rtEntityId,
-                    PickupRate * self.DeltaTime
-                );
-            }
+                if (vitality.IsDead) {
+                    if (held is { AmountRaw: > 0 } && target.Is(out EntityItemBehavior drop) &&
+                        drop.BlockMatchingPickup && drop.Item?.Index == held.Index) return;
+                    target.eventCtrl.RaiseEvent(GameEvent.Apply_Collect,
+                        player.info.rtEntityId, target.info.rtEntityId, PickupRate * player.DeltaTime);
+                    return;
+                }
+
+                if ((uint)slot >= inventory.Capacity || !ReferenceEquals(inventory.PeekItem(slot), held)) return;
+                int amount = held?.AmountRaw ?? 0;
+                target.eventCtrl.RaiseEvent(GameEvent.Entity_Interact, target.info.rtEntityId, player.info.rtEntityId, held);
+                if (held == null || (uint)slot >= inventory.Capacity || !ReferenceEquals(inventory.PeekItem(slot), held)) return;
+                if (held.AmountRaw <= 0) inventory.RemoveEntry(slot);
+                else if (held.AmountRaw != amount) inventories.SetDirty(PlayerInventoriesBehavior.InventoryKind.Primary, slot);
+            });
         }
     }
 }

@@ -105,7 +105,7 @@ namespace Arterra.Engine.Rendering
             foreach (ShaderUpdateTask task in activeRenders)
             {
                 if (task == null || !task.Active) continue;
-                task.Release(GraphicsRendering.Memory);
+                task.Release();
             }
         }
 
@@ -160,14 +160,11 @@ namespace Arterra.Engine.Rendering
             {
                 uint2 info = shadInfo[i];
                 RenderParams rp = SetupShaderMaterials(i, gpuContext.Memory, info.x);
-                ShaderUpdateTask shader = new ShaderUpdateTask(info.x, info.y, rp);
+                ShaderUpdateTask shader = new ShaderUpdateTask(gpuContext, info.x, info.y, rp);
                 ArterraRuntime.MainLateUpdateTasks.Enqueue(shader);
                 activeRenders[i] = shader;
 
-                gpuContext.Memory.TestAllocIsEmpty((int)shader.address, address => {
-                    //Captured shader is in this scope so ok
-                    shader.Release(gpuContext.Memory);
-                });
+                gpuContext.Memory.TestAllocIsEmpty((int)shader.address, _ => shader.Release());
             }
         }
 
@@ -187,6 +184,7 @@ namespace Arterra.Engine.Rendering
 
         public class ShaderUpdateTask : Core.ArterraRuntime.IUpdateSubscriber
         {
+            private readonly GraphicsResourceContext owner;
             private bool active = false;
             public bool Active
             {
@@ -196,8 +194,9 @@ namespace Arterra.Engine.Rendering
             public uint address;
             public uint dispArgs;
             RenderParams rp;
-            public ShaderUpdateTask(uint address, uint dispArgs, RenderParams rp)
+            public ShaderUpdateTask(GraphicsResourceContext owner, uint address, uint dispArgs, RenderParams rp)
             {
+                this.owner = owner;
                 this.address = address;
                 this.dispArgs = dispArgs;
                 this.active = true;
@@ -206,20 +205,22 @@ namespace Arterra.Engine.Rendering
 
             public void Update(MonoBehaviour mono)
             {
+                if (!active || !owner.IsActive) return;
                 UnityEngine.Graphics.RenderPrimitivesIndirect(
                     rp, MeshTopology.Triangles,
-                    GraphicsRendering.Args.DrawArgs.Get(),
+                    owner.Args.DrawArgs.Get(),
                     1, (int)dispArgs
                 );
             }
 
-            public void Release(MemoryOccupancyBalancer memory)
+            public void Release()
             {
                 if (!active) return;
                 active = false;
+                if (!owner.IsActive) return;
 
-                memory.ReleaseMemory(address);
-                GraphicsRendering.Args.DrawArgs.Release(dispArgs);
+                owner.Memory.ReleaseMemory(address);
+                owner.Args.DrawArgs.Release(dispArgs);
             }
         }
     }

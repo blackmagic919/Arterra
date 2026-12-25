@@ -143,12 +143,11 @@ namespace Arterra.Data.Item {
                     return;
                 }
 
-                if (!FindTargetPoint(player, interact, out float3 hitPt, out int3 rotation, out int layout)) {
+                if (!TrySetTarget(player, interact)) {
                     display.ClearMesh();
                     return;
                 }
 
-                SetTarget(hitPt, rotation, layout);
                 display.ReflectMesh(DeserializeStruct(), Location, Rotation);
             }
 
@@ -156,32 +155,20 @@ namespace Arterra.Data.Item {
                 if (!cxt.TryGetHolder(out BehaviorEntity.Animal player)) return;
                 if (!player.Is(out PlayerInteractionBehavior interact)) return;
                 if (!IsLocked) {
-                    if (!FindTargetPoint(player, interact, out float3 hitPt, out int3 rotation, out int layout)) return;
-                    SetTarget(hitPt, rotation, layout);
+                    if (!TrySetTarget(player, interact)) return;
                     IsLocked = true;
                 }
 
                 cxt.RaiseEvent(GameEvent.Apply_PlaceStructure, (Location, Rotation, LayoutIndex));
             }
 
-            private void SetTarget(float3 hitPt, int3 rotation, int layout) {
-                MatInfo.Retrieve(item.settings.MaterialName).Is(out PlaceableStructureMat structure);
-                var placement = structure.GetLayout(layout);
-                LayoutIndex = layout;
-                Rotation = rotation;
-                Location = placement.GetOrigin((int3)math.round(hitPt), rotation);
-            }
-
-            private bool FindTargetPoint(BehaviorEntity.Animal player, PlayerInteractionBehavior interact,
-                out float3 hitPt, out int3 rotation, out int layout) {
-                layout = 0;
-                rotation = int3.zero;
-                if (!interact.RayTestSolid(out hitPt)) return false;
+            private bool TrySetTarget(BehaviorEntity.Animal player, PlayerInteractionBehavior interact) {
+                if (!interact.RayTestSolid(out float3 hitPt)) return false;
                 int material = MatInfo.RetrieveIndex(item.settings.MaterialName);
                 if (!MatInfo.Retrieve(material).Is(out PlaceableStructureMat structure)) return false;
 
-                int3 target = (int3)math.round(hitPt);
-                int3 targetRotation = structure.GetLayout(0).GetRotation(player.head - target);
+                int3 target = default;
+                int3 targetRotation = default;
                 int targetLayout = 0;
                 bool snapped = Terraforming.FindTerraformable(hitPt, PlayerInteractionSettings.GetSingleton().TerraformRadius, coord => {
                     MapData sample = CPUMapManager.SampleMap(coord);
@@ -192,11 +179,9 @@ namespace Arterra.Data.Item {
                     }
 
                     int3 keystone = coord;
-                    int3 candidateRotation = targetRotation;
-                    if (CPUMapManager.TryGetExistingMapMeta(coord, out StructurePartInfo part)) {
+                    bool hasPart = CPUMapManager.TryGetExistingMapMeta(coord, out StructurePartInfo part);
+                    if (hasPart)
                         keystone += part.Delta;
-                        candidateRotation = part.Rotation;
-                    }
 
                     PlaceableStructureMat owner = structure;
                     MapData keystoneSample = CPUMapManager.SampleMap(keystone);
@@ -206,31 +191,53 @@ namespace Arterra.Data.Item {
                     if (owner.VerifyStructurePlacement(coord)) return false;
 
                     target = keystone;
-                    targetRotation = candidateRotation;
+                    targetRotation = hasPart ? part.Rotation : structure.GetLayout(0).GetRotation(player.head - hitPt);
                     targetLayout = structure.GetPlacedLayout(coord);
                     return true;
                 }, out _);
 
-                if (!snapped) {
-                    if (!Terraforming.FindTerraformable(hitPt, PlayerInteractionSettings.GetSingleton().TerraformRadius, coord => {
-                        if (!structure.TryResolveLayout(coord, player.head - coord,
-                            out int3 candidateRotation, out int candidateLayout)) return false;
-                        target = coord;
-                        targetRotation = candidateRotation;
-                        targetLayout = candidateLayout;
-                        return true;
-                    }, out _)) return false;
-                }
+                if (!snapped && !TryResolveHitCell(structure, hitPt, player.head, out target, out targetRotation, out targetLayout))
+                    return false;
 
                 if (targetLayout < 0 || targetLayout >= structure.LayoutCount) return false;
                 var placement = structure.GetLayout(targetLayout);
                 int3 origin = placement.GetOrigin(target, targetRotation);
                 if (!structure.CanPlaceLayout(origin, targetRotation, targetLayout)) return false;
 
-                hitPt = target;
-                rotation = targetRotation;
-                layout = targetLayout;
+                Location = origin;
+                Rotation = targetRotation;
+                LayoutIndex = targetLayout;
                 return true;
+            }
+
+            private static bool TryResolveHitCell(PlaceableStructureMat structure, float3 hitPt, float3 playerHead,
+                out int3 target, out int3 rotation, out int layout) {
+                int3 cell = (int3)math.floor(hitPt);
+                target = default;
+                rotation = default;
+                layout = -1;
+                bool bestAboveGround = false;
+                float bestDistance = float.PositiveInfinity;
+
+                for (int i = 0; i < 8; i++) {
+                    int3 corner = cell + new int3((i >> 2) & 1, (i >> 1) & 1, i & 1);
+                    MapData sample = CPUMapManager.SampleMap(corner);
+                    if (sample.IsNull) continue;
+
+                    bool aboveGround = !sample.IsSolid;
+                    float distance = math.lengthsq(hitPt - corner);
+                    if (!aboveGround && bestAboveGround) continue;
+                    if (aboveGround == bestAboveGround && distance >= bestDistance) continue;
+                    if (!structure.TryResolveLayout(corner, playerHead - corner, out int3 candidateRotation, out int candidateLayout))
+                        continue;
+
+                    target = corner;
+                    rotation = candidateRotation;
+                    layout = candidateLayout;
+                    bestAboveGround = aboveGround;
+                    bestDistance = distance;
+                }
+                return layout >= 0;
             }
 
             public static void Apply(PlaceableStructureItem item, ItemContext context, object argument) {

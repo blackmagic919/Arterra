@@ -14,6 +14,7 @@ namespace Arterra.Data.Entity.Behavior {
         [JsonIgnore] public static string Name => "Animal Sounds";
         public Option<List<EventSound>> EventSounds;
         public Option<List<StateSound>> StateSounds;
+        public Option<List<RepeatSound>> RepeatingSounds;
         public TriggerMode triggerMode = TriggerMode.CutOff;
         public bool AliveOnly = true;
 
@@ -42,6 +43,14 @@ namespace Arterra.Data.Entity.Behavior {
             public float chance;
         }
 
+        [Serializable]
+        public struct RepeatSound {
+            public GameEvent Start;
+            public GameEvent Stop;
+            public AudioEvents Sound;
+            public string WeightParameter;
+        }
+
         public enum TriggerMode {
             Await,
             Multiple,
@@ -52,6 +61,7 @@ namespace Arterra.Data.Entity.Behavior {
             return new AnimalSoundBehaviorSettings {
                 EventSounds = EventSounds,
                 StateSounds = StateSounds,
+                RepeatingSounds = RepeatingSounds,
                 triggerMode = triggerMode,
                 AliveOnly = AliveOnly,
             };
@@ -103,21 +113,23 @@ namespace Arterra.Data.Entity.Behavior {
     public class AnimalSoundBehavior : SpeciesBehavior {
         [JsonIgnore] public AnimalSoundBehaviorSettings settings;
 
-        private VitalityBehavior vit;
+        private IVitality vit;
         private BehaviorEntity.Animal self;
         private StateMachineManagerBehavior manager;
-        private readonly Dictionary<GameEvent, RefEventHandler> eventHandlers = new();
+        private readonly List<(GameEvent Event, RefEventHandler Handler)> eventHandlers = new();
+        private readonly List<RepeatedPlayback> repeats = new();
+
+        private sealed class RepeatedPlayback {
+            public AnimalSoundBehaviorSettings.RepeatSound Rule;
+            public FMOD.Studio.EventInstance Sound;
+            public bool Active;
+            public bool Pending;
+        }
         private readonly Dictionary<EntitySMTasks, List<AnimalSoundBehaviorSettings.StateSound>> stateSoundRuntime = new();
         private readonly List<FMOD.Studio.EventInstance> playingSounds = new();
         private FMOD.Studio.EventInstance currentSound => playingSounds.Count == 0 ? default : playingSounds[playingSounds.Count - 1];
         private bool pendingSound;
         private float stateSoundTimer;
-
-        private EntitySMTasks lastState = EntitySMTasks.None;
-
-        public override void AddBehaviorDependencies(Dictionary<Behaviors, int> hierarchy) {
-            hierarchy.TryAdd(Behaviors.StateMachine, hierarchy.Count);
-        }
 
         public override void AddSettingsDependencies(Dictionary<Type, IBehaviorSetting> hierarchy) {
             hierarchy.TryAdd(typeof(AnimalSoundBehaviorSettings), new AnimalSoundBehaviorSettings());
@@ -127,32 +139,26 @@ namespace Arterra.Data.Entity.Behavior {
             var setting = self.settings;
             if (!setting.Is(out settings))
                 throw new Exception("Entity: AnimalSoundBehavior requires AnimalSettings to have AnimalSoundBehaviorSettings");
-            if (!self.Is(out manager))
-                throw new Exception("Entity: AnimalSoundBehavior requires AnimalInstance to have StateMachineManagerBehavior");
-            if (!self.Is(out vit)) vit = null;
+            self.Is(out manager);
+            self.Is(out vit);
 
             this.self = self;
-            lastState = manager.TaskIndex;
             pendingSound = false;
             playingSounds.Clear();
             stateSoundTimer = self.random.NextFloat() * 1E5f;
             BuildStateRuntimeCache();
             RegisterEventHandlers();
+            RegisterRepeats();
         }
 
 
 
         public override void Update(BehaviorEntity.Animal self) {
             if (self.context != BehaviorEntity.UpdateContext.Visual) return;
+            UpdateRepeats();
+            if (manager == null) return;
             stateSoundTimer += self.DeltaTime;
-
-            if (!stateSoundRuntime.TryGetValue(manager.TaskIndex, out List<AnimalSoundBehaviorSettings.StateSound> stateSounds)) {
-                return;
-            }
-
-            if (manager.TaskIndex != lastState) {
-                lastState = manager.TaskIndex;
-            }
+            if (!stateSoundRuntime.TryGetValue(manager.TaskIndex, out var stateSounds)) return;
 
             float previousTimer = math.max(stateSoundTimer - self.DeltaTime, 0f);
             
@@ -175,12 +181,16 @@ namespace Arterra.Data.Entity.Behavior {
         public override void DisposeVisual(BehaviorEntity.Animal self) {
             RemoveEventHandlers();
             ForceStopCurrentSound();
+            foreach (var repeat in repeats) {
+                repeat.Active = false;
+                if (repeat.Sound.isValid()) AudioManager.StopEvent(repeat.Sound, false);
+            }
+            repeats.Clear();
             stateSoundRuntime.Clear();
             this.self = null;
             manager = null;
             pendingSound = false;
             playingSounds.Clear();
-            lastState = EntitySMTasks.None;
         }
 
         private void RegisterEventHandlers() {
@@ -190,8 +200,47 @@ namespace Arterra.Data.Entity.Behavior {
                 LinkedList<AnimalSoundBehaviorSettings.SoundEffect> effects = pair.Value;
 
                 RefEventHandler handler = (_, _, __) => TryPlayEffects(effects);
-                eventHandlers[evt] = handler;
-                self.eventCtrl.AddEventHandler(evt, handler);
+                BindEvent(evt, handler);
+            }
+        }
+
+        private void RegisterRepeats() {
+            if (settings.RepeatingSounds.value == null) return;
+            foreach (var rule in settings.RepeatingSounds.value) {
+                if (rule.Start == GameEvent.None || rule.Stop == GameEvent.None ||
+                    rule.Start == rule.Stop || rule.Sound == AudioEvents.None) continue;
+                var repeat = new RepeatedPlayback { Rule = rule };
+                repeats.Add(repeat);
+                BindEvent(rule.Start, (_, _, _) => repeat.Active = true);
+                BindEvent(rule.Stop, (_, _, _) => repeat.Active = false);
+            }
+        }
+
+        private void BindEvent(GameEvent evt, RefEventHandler handler) {
+            eventHandlers.Add((evt, handler));
+            self.eventCtrl.AddEventHandler(evt, handler);
+        }
+
+        private void UpdateRepeats() {
+            if (settings.AliveOnly && vit?.IsDead == true) return;
+            var owner = self;
+            foreach (var repeat in repeats) {
+                if (!repeat.Active || repeat.Pending) continue;
+                if (repeat.Sound.isValid() &&
+                    repeat.Sound.getPlaybackState(out var state) == RESULT.OK &&
+                    state != FMOD.Studio.PLAYBACK_STATE.STOPPED) continue;
+
+                repeat.Pending = true;
+                EntityManager.AddHandlerEvent(() => {
+                    repeat.Pending = false;
+                    if (!repeat.Active || self != owner || !owner.active || !owner.VisualActive ||
+                        (settings.AliveOnly && vit?.IsDead == true)) return;
+                    repeat.Sound = Play(owner, repeat.Rule.Sound);
+                    if (repeat.Sound.isValid() && !string.IsNullOrEmpty(repeat.Rule.WeightParameter)) {
+                        float weight = math.clamp(1f - math.exp(-.1f * owner.weight), .001f, .999f);
+                        repeat.Sound.setParameterByName(repeat.Rule.WeightParameter, weight);
+                    }
+                });
             }
         }
 
@@ -214,7 +263,7 @@ namespace Arterra.Data.Entity.Behavior {
             }
 
             foreach (var pair in eventHandlers)
-                self.eventCtrl.RemoveEventHandler(pair.Key, pair.Value);
+                self.eventCtrl.RemoveEventHandler(pair.Event, pair.Handler);
 
             eventHandlers.Clear();
         }
@@ -260,11 +309,7 @@ namespace Arterra.Data.Entity.Behavior {
                     return;
                 }
 
-                FMOD.Studio.EventInstance e;
-                if (self.controller?.gameObject != null)
-                    e = AudioManager.CreateEventAttached(effect.sound, self.controller.gameObject);
-                else
-                    e = AudioManager.CreateEvent(effect.sound, self.position);
+                var e = Play(self, effect.sound);
 
                 playingSounds.RemoveAll(sound => !sound.isValid());
                 playingSounds.Add(e);
@@ -273,6 +318,11 @@ namespace Arterra.Data.Entity.Behavior {
 
             return true;
         }
+
+        private static FMOD.Studio.EventInstance Play(BehaviorEntity.Animal owner, AudioEvents sound) =>
+            owner.controller?.gameObject != null
+                ? AudioManager.CreateEventAttached(sound, owner.controller.gameObject)
+                : AudioManager.CreateEvent(sound, owner.position);
 
         private bool CanStartSound() {
             if (pendingSound) return false;

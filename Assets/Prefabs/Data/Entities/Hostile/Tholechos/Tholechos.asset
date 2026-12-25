@@ -17,7 +17,7 @@ MonoBehaviour:
     Reg:
       value: []
   Controller:
-    value: Prefabs/Animals/Tholechos
+    value: Prefabs/Models/Animals/Tholechos
   Profile:
     value:
     - bounds:
@@ -417,7 +417,7 @@ MonoBehaviour:
           y: 3.5
           z: 3.5
       BehaviorList:
-        value: 050000000000000003000000ed03000001000000e8030000e9030000eb030000102700001a27000043270000602700006a2700007e270000fa030000882700008f1300008b13000020270000
+        value: 050000000000000003000000ed03000001000000e8030000e9030000eb030000102700001a27000043270000602700006a2700007e270000fa030000882700008f1300008b13000020270000020400000a000000
       Settings:
         value:
           value:
@@ -484,7 +484,10 @@ MonoBehaviour:
           - value:
               value:
                 rid: 5205636930575269967
-      _prevBehaviorCount: 19
+          - value:
+              value:
+                rid: 8300000000000000000
+      _prevBehaviorCount: 21
   references:
     version: 2
     RefIds:
@@ -500,9 +503,8 @@ MonoBehaviour:
     - rid: 3097083922518114516
       type: {class: MapInteractorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
-        interactType: 1
-        HoldBreathTime: Infinity
-        Bouyancy: -0.1
+        FloatWhileAlive: 0
+        Buoyancy: -0.1
         UseFallDamage: 1
     - rid: 3097083922518114517
       type: {class: StateMachineManagerSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
@@ -577,7 +579,7 @@ MonoBehaviour:
         pathDistance: 32
         rotSpeed: 80
     - rid: 3097084037468258397
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      type: {class: LootSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
         LootTable:
           value:
@@ -834,3 +836,7 @@ MonoBehaviour:
         OrganicDecay: 0
         InteractEvents:
           value: []
+    - rid: 8300000000000000000
+      type: {class: BreathingSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        HoldBreathTime: Infinity

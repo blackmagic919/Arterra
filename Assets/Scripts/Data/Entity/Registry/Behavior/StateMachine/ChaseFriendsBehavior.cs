@@ -36,7 +36,7 @@ namespace Arterra.Data.Entity.Behavior {
         private PathFinderBehavior path;
         private Modifier mod;
         private RelationsBehavior relations;
-        private RunFromPredatorBehavior predator;
+        private TargetPolicySettings targets;
         private bool IsFriend;
 
         private float ChaseFriendProbability => Modifier.Get(mod, MSettings.ChaseFriendProbability, settings.ChaseFriendProbability);
@@ -134,7 +134,7 @@ namespace Arterra.Data.Entity.Behavior {
             bool TryAttackArchEnemy(Entity enemy, float preference) {
                 if (preference > FightEnemyAffection)
                     return false;
-                if (predator != null && predator.settings.Recognize((int)enemy.info.entityType))
+                if (targets?.IsPredator((int)enemy.info.entityType) == true)
                     return false;
                 if (manager.Transition(settings.ChaseEnemyState)) 
                     manager.TaskTarget = enemy.info.rtEntityId;
@@ -168,7 +168,7 @@ namespace Arterra.Data.Entity.Behavior {
                 throw new System.Exception("Entity: ChaseFriends Behavior Requires AnimalInstance to have PathfindingBehavior");
             if (!self.Is(out relations))
                 throw new System.Exception("Entity: ChaseFriends Behavior Requires AnimalInstance to have RelationsBehavior");
-            if (!self.Is(out predator)) predator = null;
+            setting.Is(out targets);
             if (!self.Is(out mod)) mod = null;
             
             manager.RegisterTransition(settings.TaskName, TransitionTo);
@@ -187,7 +187,7 @@ namespace Arterra.Data.Entity.Behavior {
                 throw new System.Exception("Entity: ChaseFriends Behavior Requires AnimalInstance to have PathfindingBehavior");
             if (!self.Is(out relations))
                 throw new System.Exception("Entity: ChaseFriends Behavior Requires AnimalInstance to have RelationsBehavior");
-            if (!self.Is(out predator)) predator = null;
+            setting.Is(out targets);
             if (!self.Is(out mod)) mod = null;
             
             manager.RegisterTransition(settings.TaskName, TransitionTo);

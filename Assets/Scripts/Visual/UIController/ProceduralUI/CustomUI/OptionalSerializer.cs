@@ -26,6 +26,7 @@ public struct Optional<T>
 [CustomPropertyDrawer(typeof(Optional<>))]
 public class OptionalPropertyDrawer : PropertyDrawer {
     private const float ToggleWidth = 16f;
+    private const float ToggleSpacing = 4f;
 
     public override void OnGUI(Rect position, SerializedProperty property, GUIContent label) {
         SerializedProperty enabledProperty = property.FindPropertyRelative("Enabled");
@@ -36,35 +37,28 @@ public class OptionalPropertyDrawer : PropertyDrawer {
         position = EditorGUI.IndentedRect(position);
         using var indentScope = new EditorGUI.IndentLevelScope(-EditorGUI.indentLevel);
 
-        float lineHeight = EditorGUIUtility.singleLineHeight;
-        bool multiline = IsCollection(valueProperty);
-        float labelWidth = multiline ? position.width : Mathf.Min(EditorGUIUtility.labelWidth, position.width * 0.6f);
-        Rect toggleRect = new Rect(position.x, position.y, ToggleWidth, lineHeight);
-        Rect labelRect = new Rect(toggleRect.xMax, position.y, labelWidth - ToggleWidth, lineHeight);
-        // Drawing a child property can replace the content returned by the parent property scope.
-        EditorGUI.LabelField(labelRect, propertyScope.content);
+        // Keep the value's own label, foldout and drawer in the remaining width.
+        GUIContent valueLabel = new GUIContent(propertyScope.content);
+        Rect toggleRect = new Rect(position.x, position.y, ToggleWidth, EditorGUIUtility.singleLineHeight);
         EditorGUI.PropertyField(toggleRect, enabledProperty, GUIContent.none);
 
         Rect valueRect = position;
-        if (multiline) valueRect.yMin += lineHeight + EditorGUIUtility.standardVerticalSpacing;
-        else valueRect.xMin += labelWidth;
+        float valueLeft = toggleRect.xMax + ToggleSpacing;
+        if (EditorGUIUtility.hierarchyMode && valueProperty.hasVisibleChildren) {
+            // Unity draws the foldout arrow to the left of the value's label in hierarchy mode.
+            valueLeft += Mathf.Max(0, EditorStyles.foldout.padding.left - EditorStyles.label.padding.left);
+        }
+        valueRect.xMin = Mathf.Min(valueRect.xMax, valueLeft);
 
         using (new EditorGUI.DisabledScope(!enabledProperty.boolValue)) {
-            EditorGUI.PropertyField(valueRect, valueProperty, GUIContent.none, true);
+            EditorGUI.PropertyField(valueRect, valueProperty, valueLabel, true);
         }
     }
 
     public override float GetPropertyHeight(SerializedProperty property, GUIContent label) {
         SerializedProperty valueProperty = property.FindPropertyRelative("Value");
-        float valueHeight = EditorGUI.GetPropertyHeight(valueProperty, GUIContent.none, true);
-        float lineHeight = EditorGUIUtility.singleLineHeight;
-        return IsCollection(valueProperty)
-            ? lineHeight + EditorGUIUtility.standardVerticalSpacing + valueHeight
-            : Mathf.Max(lineHeight, valueHeight);
+        return Mathf.Max(EditorGUIUtility.singleLineHeight, EditorGUI.GetPropertyHeight(valueProperty, label, true));
     }
-
-    private static bool IsCollection(SerializedProperty property) =>
-        property.isArray && property.propertyType != SerializedPropertyType.String;
 }
 #endif
 

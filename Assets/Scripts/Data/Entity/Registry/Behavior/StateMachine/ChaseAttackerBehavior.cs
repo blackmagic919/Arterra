@@ -28,8 +28,7 @@ namespace Arterra.Data.Entity.Behavior {
     public class ChaseAttackerBehavior : SpeciesBehavior {
         [JsonIgnore]
         public ChaseAttackerSettings settings;
-        private RunFromPredatorSettings predator; //Optional
-        private ChasePreySettings prey; //optional
+        private TargetPolicySettings targets;
         private FleeBehaviorSettings flee; //optional
         private Movement movement;
         private MMove mmove; //optional
@@ -92,9 +91,9 @@ namespace Arterra.Data.Entity.Behavior {
                 > relations.settings.SuppressInstinctAffection)
                     return;
             int entityType = (int)attacker.info.entityType;
-            if (prey != null && prey.Recognize(entityType))
+            if (targets?.IsPrey(entityType) == true)
                 manager.Transition(settings.TaskName);
-            else if (predator != null && predator.Recognize(entityType))
+            else if (targets?.IsPredator(entityType) == true)
                 return;
             else if (flee != null && flee.FightAggressor)
                 manager.Transition(settings.TaskName);
@@ -120,8 +119,7 @@ namespace Arterra.Data.Entity.Behavior {
             if (!setting.Is(out movement))
                 throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalSettings to have Movement");
             if (!setting.Is(out flee)) flee = null;
-            if (!setting.Is(out predator)) predator = null;
-            if (!setting.Is(out prey)) prey = null;
+            setting.Is(out targets);
             if (!setting.Is(out mmove)) mmove = null;
             if (!self.Is(out manager))
                 throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalInstance to have StateMachineManager");
@@ -140,8 +138,7 @@ namespace Arterra.Data.Entity.Behavior {
             if (!setting.Is(out movement))
                 throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalSettings to have Movement");
             if (!setting.Is(out flee)) flee = null;
-            if (!setting.Is(out predator)) predator = null;
-            if (!setting.Is(out prey)) prey = null;
+            setting.Is(out targets);
             if (!setting.Is(out mmove)) mmove = null;
             if (!self.Is(out manager))
                 throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalInstance to have StateMachineManager");

@@ -17,7 +17,7 @@ MonoBehaviour:
     Reg:
       value: []
   Controller:
-    value: Prefabs/Animals/GrapplingHook
+    value: Prefabs/Models/Inanimate/GrapplingHook
   Profile:
     value: []
   _Setting:
@@ -43,9 +43,6 @@ MonoBehaviour:
           - value:
               value:
                 rid: 5778504888424333511
-          - value:
-              value:
-                rid: 5778504888424333512
           - value:
               value:
                 rid: 5778504888424333509
@@ -89,11 +86,6 @@ MonoBehaviour:
         MaxHealth: 0
         NaturalRegen: 0
         InvincTime: 0.25
-    - rid: 5778504888424333512
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
-      data:
-        LootTable:
-          value: []
     - rid: 5778504888424333536
       type: {class: ProjectileEffectsSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

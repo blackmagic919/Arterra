@@ -31,6 +31,7 @@ namespace Arterra.Engine.Rendering
         private static int collectSubChunkSizesKernel;
         private static GeoShaderOffsets offsets;
         private static LogicalBlockBuffer SortedSubChunks;
+        private readonly LogicalBlockBuffer sortedSubChunks;
         private ArterraRuntime.IndirectUpdate executor;
         private BaseGeoHandle baseHandle;
         private static int SubChunkSizeOS;
@@ -185,33 +186,43 @@ namespace Arterra.Engine.Rendering
         public SubChunkShaderGraph(TerrainChunk parent)
         {
             this.parent = parent;
+            sortedSubChunks = SortedSubChunks;
             this.tree = new FixedOctree(this, rSettings.levels);
             this.tree.Initialize(parent.origin + parent.size / 2);
         }
 
         public void Release()
         {
+            InvalidateBaseGeometry();
             this.tree?.ForEachChunk(chunk => chunk.Destroy());
-            if (executor != null) executor.Active = false;
-            if (baseHandle.IsSorted) SortedSubChunks.Release((uint)baseHandle.SortedSubCInd);
         }
         public void ReleaseGeometry()
         {
+            InvalidateBaseGeometry();
             this.tree?.ForEachChunk(chunk => chunk.ReleaseGeometry());
+        }
+
+        private void InvalidateBaseGeometry()
+        {
             if (executor != null) executor.Active = false;
-            if (baseHandle.IsSorted) SortedSubChunks.Release((uint)baseHandle.SortedSubCInd);
+            executor = null;
+            if (baseHandle.IsSorted) sortedSubChunks.Release((uint)baseHandle.SortedSubCInd);
+            baseHandle = default;
         }
 
         public void ComputeGeoShaderGeometry(GeometryHandle vertHandle, GeometryHandle triHandle)
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
-            ReleaseGeometry(); tree?.VerifyChunks();
+            ReleaseGeometry();
+            var newGeometry = new BaseGeoHandle(vertHandle, triHandle);
+            if (!newGeometry.IsUsable(gpuContext.Memory)) return;
+            baseHandle = newGeometry;
+            tree?.VerifyChunks();
             this.executor = new ArterraRuntime.IndirectUpdate(Update);
             ArterraRuntime.MainLoopUpdateTasks.Enqueue(executor);
 
             int triAddress = (int)triHandle.addressIndex;
             int vertAddress = (int)vertHandle.addressIndex;
-            this.baseHandle = new BaseGeoHandle(vertHandle, triHandle);
 
             ShaderSubchunk[] subchunks = tree.GetAllActiveChunks();//
             gpuContext.Work.ClearRange(gpuContext.Work.Scratch, offsets.triIndDictStart, 0);
@@ -229,8 +240,17 @@ namespace Arterra.Engine.Rendering
         public bool RecalculateSubChunkGeoShader(ShaderSubchunk chunk)
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
-            if (!baseHandle.IsValid) return false;
-            if (!baseHandle.IsSorted) SortBaseGeometry(gpuContext.Memory);
+            if (!baseHandle.IsUsable(gpuContext.Memory)) return false;
+            if (!baseHandle.IsSorted) {
+                uint sortedIndex = sortedSubChunks.Allocate();
+                try {
+                    SortBaseGeometry(gpuContext.Memory, (int)sortedIndex);
+                    baseHandle.SortedSubCInd = (int)sortedIndex;
+                } catch {
+                    sortedSubChunks.Release(sortedIndex);
+                    throw;
+                }
+            }
 
             int2 SCInfo = chunk.GetInfoRegion();
             int triAddress = (int)baseHandle.triangles.addressIndex;
@@ -483,12 +503,11 @@ namespace Arterra.Engine.Rendering
             gpuContext.Dispatch(shaderDrawArgs, kernel, 1, 1, 1);
         }
 
-        void SortBaseGeometry(MemoryBufferHandler memory)
+        void SortBaseGeometry(MemoryBufferHandler memory, int sortedIndex)
         {
             GraphicsResourceContext gpuContext = GraphicsRendering;
             int stride = NumSubChunks + 1;
-            baseHandle.SortedSubCInd = (int)SortedSubChunks.Allocate();
-            int start = baseHandle.SortedSubCInd * stride;
+            int start = sortedIndex * stride;
             ComputeBuffer triStorage = memory.GetBlockBuffer(baseHandle.triangles.addressIndex);
             ComputeBuffer vertStorage = memory.GetBlockBuffer(baseHandle.vertex.addressIndex);
             GraphicsBuffer memAddresses = memory.Address;
@@ -496,7 +515,7 @@ namespace Arterra.Engine.Rendering
             int vertAddress = (int)baseHandle.vertex.addressIndex;
 
             LoadBaseGeoInfo(memory, baseHandle.triangles);
-            gpuContext.Work.ClearRange(SortedSubChunks.Get(), stride, start);
+            gpuContext.Work.ClearRange(sortedSubChunks.Get(), stride, start);
 
             int kernel = geoSizeCounter.FindKernel("CountSubChunkSizes");
             ComputeBuffer args = gpuContext.Args.CountToArgs(geoSizeCounter, gpuContext.Work.Scratch, offsets.baseGeoCounter, kernel);
@@ -660,14 +679,19 @@ namespace Arterra.Engine.Rendering
             public GeometryHandle vertex;
             public GeometryHandle triangles;
             public int SortedSubCInd;
-            public bool IsSorted => SortedSubCInd != -1;
-            public bool IsValid => vertex.Active && triangles.Active;
+            public bool IsSorted => SortedSubCInd > 0;
+
+            public bool IsUsable(MemoryBufferHandler memory) =>
+                vertex?.Active == true && triangles?.Active == true &&
+                vertex.memory == memory && triangles.memory == memory &&
+                memory.GetBlockBufferSafe((int)vertex.addressIndex, out _) &&
+                memory.GetBlockBufferSafe((int)triangles.addressIndex, out _);
 
             public BaseGeoHandle(GeometryHandle v, GeometryHandle t)
             {
                 this.vertex = v;
                 this.triangles = t;
-                SortedSubCInd = -1;
+                SortedSubCInd = 0;
             }
         }
     }

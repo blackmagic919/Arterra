@@ -21,49 +21,26 @@ namespace Arterra.Data.Entity.Behavior {
     public class RunFromAttackerBehavior : SpeciesBehavior {
         [JsonIgnore]
         public RunFromAttackerSettings settings;
-        private RunFromPredatorSettings predator; //Optional
-        private ChasePreySettings prey; //optional
+        private TargetPolicySettings targets;
         private FleeBehaviorSettings flee;
-        private Movement movement;
-        private MMove mmove; //optional
-        
-
+        private EscapeMovement escape;
         private BehaviorEntity.Animal self;
         private StateMachineManagerBehavior manager;
-        private PathFinderBehavior path;
         private RelationsBehavior relations;
-        private Modifier mod;
-        private float SearchEnemyDist => Modifier.Get(mod, MSettings.SearchEnemyDist, flee.detectDist);
-        private float RunSpeed => MMove.Speed(mmove, settings.TaskName, mod, MSettings.RunSpeed, movement.runSpeed);
+        private RefEventHandler damageHandler;
 
         public override void Update(BehaviorEntity.Animal self) {
-            if (self.context != BehaviorEntity.UpdateContext.Simulation) return;
-            if (manager.TaskIndex != settings.TaskName) return;
-            
-            if (!EntityManager.TryGetEntity(manager.TaskTarget, out Entity target))
+            if (self.context != BehaviorEntity.UpdateContext.Simulation || manager.TaskIndex != settings.TaskName) return;
+
+            if (!EntityManager.TryGetEntity(manager.TaskTarget, out Entity threat) ||
+                ColliderUpdateBehavior.GetColliderDist(self, threat) > escape.SearchDistance) {
                 manager.TaskTarget = Guid.Empty;
-            else if (ColliderUpdateBehavior.GetColliderDist(self, target) > SearchEnemyDist)
-                manager.TaskTarget = Guid.Empty;
-            if (manager.TaskTarget == Guid.Empty) {
                 manager.Transition(settings.OnLostAttacker);
                 return;
             }
 
-            if (!path.pathFinder.hasPath) {
-                int PathDist = flee.fleeDist;
-                float3 rayDir = self.position - target.position;
-                int3 pathOrigin = path.GetPathOrigin(settings.TaskName);
-                if(!path.FindPathAlongRay(settings.TaskName, pathOrigin, ref rayDir, PathDist + 1,
-                    MMove.Profile(mmove, settings.TaskName, self.settings), 
-                    EntityJob.cxt, out PathFinderBehavior.PathData nPath)
-                    || nPath is not { Length: > 0 }) return;
-                path.SetPath(pathOrigin, nPath);
-            }
-            Movement.FollowStatic(self, self.PathCollider, ref path.pathFinder,
-                MMove.Profile(mmove, settings.TaskName, self.settings),
-                RunSpeed, movement.rotSpeed, self.DeltaTime, GameEvent.Action_Run,
-                MMove.MovementType(mmove, settings.TaskName)
-            );
+            if (escape.HasPath || escape.TryPlan(threat, settings.TaskName))
+                escape.Follow(settings.TaskName);
         }
 
         private void RespondToAttack(object clrId, object atkrId) {
@@ -74,9 +51,9 @@ namespace Arterra.Data.Entity.Behavior {
                 > relations.settings.SuppressInstinctAffection)
                 return;
             int entityType = (int)attacker.info.entityType;
-            if (predator != null && predator.Recognize(entityType))
+            if (targets?.IsPredator(entityType) == true)
                 manager.Transition(settings.TaskName);
-            else if (prey != null && prey.Recognize(entityType))
+            else if (targets?.IsPrey(entityType) == true)
                 return;
             else if (!flee.FightAggressor)
                 manager.Transition(settings.TaskName);
@@ -95,49 +72,28 @@ namespace Arterra.Data.Entity.Behavior {
             heirarchy.TryAdd(typeof(Movement), new Movement());
         }
 
-        public override void Initialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, float3 GCoord) {
-            if (!setting.Is(out settings))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalSettings to have RandomWalkState");
-            if (!setting.Is(out movement))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalSettings to have Movement");
-            if (!setting.Is(out flee))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalSettings to have Flee");
-            if (!setting.Is(out predator)) predator = null;
-            if (!setting.Is(out prey)) prey = null;
-            if (!setting.Is(out mmove)) mmove = null;
-            if (!self.Is(out manager))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalInstance to have StateMachineManager");
-            if (!self.Is(out path))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalInstance to have PathFinderBehavior");
-            if (!self.Is(out relations)) relations = null;
-            if (!self.Is(out mod)) mod = null;
-            
-            if (self.IsAuthority) self.eventCtrl.AddContextlessEventHandler(GameEvent.Entity_Damaged, RespondToAttack);
-            this.self = self;
-        }
+        public override void Initialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, float3 coord) =>
+            Bind(self, setting);
 
-        public override void Deserialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, ref int3 GCoord){
-            if (!setting.Is(out settings))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalSettings to have RandomWalkState");
-            if (!setting.Is(out movement))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalSettings to have Movement");
-            if (!setting.Is(out flee))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalSettings to have Flee");
-            if (!setting.Is(out predator)) predator = null;
-            if (!setting.Is(out prey)) prey = null;
-            if (!setting.Is(out mmove)) mmove = null;
-            if (!self.Is(out manager))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalInstance to have StateMachineManager");
-            if (!self.Is(out path))
-                throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalInstance to have PathFinderBehavior");
-            if (!self.Is(out relations)) relations = null;
-            if (!self.Is(out mod)) mod = null;
-            
-            if (self.IsAuthority) self.eventCtrl.AddContextlessEventHandler(GameEvent.Entity_Damaged, RespondToAttack);
-            this.self = self;
+        public override void Deserialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, ref int3 coord) =>
+            Bind(self, setting);
+
+        private void Bind(BehaviorEntity.Animal owner, BehaviorEntity.AnimalSetting setting) {
+            if (!setting.Is(out settings) || !setting.Is(out flee) || !owner.Is(out manager))
+                throw new InvalidOperationException("Run from Attacker requires settings, Flee, and State Machine.");
+
+            self = owner;
+            setting.Is(out targets);
+            owner.Is(out relations);
+            escape = new EscapeMovement(owner, setting);
+            if (owner.IsAuthority)
+                damageHandler = owner.eventCtrl.AddContextlessEventHandler(GameEvent.Entity_Damaged, RespondToAttack);
         }
 
         public override void Disable(BehaviorEntity.Animal self) {
+            if (damageHandler != null)
+                self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Damaged, damageHandler);
+            damageHandler = null;
             this.self = null;
         }
     }

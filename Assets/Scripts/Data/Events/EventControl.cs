@@ -65,6 +65,10 @@ namespace Arterra.Core.Events {
         Entity_CraftInsufficient = GameEventBases.Entity_Base + 37,
         Entity_PlayAttackAnimation = GameEventBases.Entity_Base + 38,
         Entity_Hit = GameEventBases.Entity_Base + 39, // Rate-limited hit feedback from Indicators.
+        Entity_TrapPrimed = GameEventBases.Entity_Base + 40,
+        Entity_TrapTriggered = GameEventBases.Entity_Base + 41,
+        Entity_CheckDecay = GameEventBases.Entity_Base + 42,
+        Entity_DropLoot = GameEventBases.Entity_Base + 43,
 
         
         Item_ConsumeFood = GameEventBases.Item_Base + 0,
@@ -99,6 +103,8 @@ namespace Arterra.Core.Events {
         Action_Dismounted = GameEventBases.Action_Base + 16,
         Action_Run = GameEventBases.Action_Base + 17,
         Action_Walk = GameEventBases.Action_Base + 18,
+        Action_FlapStarted = GameEventBases.Action_Base + 20,
+        Action_FlapStopped = GameEventBases.Action_Base + 21,
 
         System_Deserialize = GameEventBases.System_Base + 0,
 
@@ -111,7 +117,7 @@ namespace Arterra.Core.Events {
         Apply_PlaceTerrain = GameEventBases.Apply_Base + 6,
         Apply_RemoveTerrain = GameEventBases.Apply_Base + 7,
         Apply_ConsumeItem = GameEventBases.Apply_Base + 8,
-        Apply_PlaceBoat = GameEventBases.Apply_Base + 9,
+        Apply_PlaceEntity = GameEventBases.Apply_Base + 9,
         Apply_EmptyBucket = GameEventBases.Apply_Base + 10,
         Apply_FillBucket = GameEventBases.Apply_Base + 11,
         Apply_ToolRemove = GameEventBases.Apply_Base + 12,
@@ -134,6 +140,7 @@ namespace Arterra.Core.Events {
         Apply_Craft = GameEventBases.Apply_Base + 29,
         Apply_MatchRecipe = GameEventBases.Apply_Base + 30,
         Apply_ClearCrafting = GameEventBases.Apply_Base + 31,
+        Apply_Interact = GameEventBases.Apply_Base + 32,
 
 
     }

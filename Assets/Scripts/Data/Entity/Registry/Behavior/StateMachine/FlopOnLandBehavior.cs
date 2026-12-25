@@ -26,7 +26,6 @@ namespace Arterra.Data.Entity.Behavior{
     public class FlopOnLandBehavior : SpeciesBehavior {
         private FlopOnLandSetting settings;
         private StateMachineManagerBehavior manager;
-        private MapInteractBehavior mInteract;
         private Modifier mod;
         public float dryOutProgress;
 
@@ -53,7 +52,7 @@ namespace Arterra.Data.Entity.Behavior{
             if (!EntityManager.TryGetEntity(sourceId, out Entity source)) return;
             if (source is not BehaviorEntity.Animal animal) return;
             dryOutProgress -= animal.DeltaTime;
-            if (dryOutProgress <= 0) mInteract.ProcessSuffocation(animal, (float)density);
+            if (dryOutProgress <= 0) MediumExposure.ApplyDamage(animal, (float)density);
             manager.Transition(settings.TaskName);
         }
 
@@ -72,8 +71,6 @@ namespace Arterra.Data.Entity.Behavior{
                 throw new System.Exception("Entity: FlopOnLand Behavior Requires AnimalSettings to have FlopOnLandSettings");
             if (!self.Is(out manager))
                 throw new System.Exception("Entity: FlopOnLand Behavior Requires AnimalInstance to have StateMachineManager");
-            if (!self.Is(out mInteract))
-                throw new System.Exception("Entity: FlopOnLand Behavior Requires AnimalInstance to have MapInteractBehavior");
             if (!self.Is(out mod)) mod = null;
 
             if (self.IsAuthority) self.eventCtrl.AddEventHandler(Core.Events.GameEvent.Entity_InLiquid, OnEntityInWater);
@@ -85,8 +82,6 @@ namespace Arterra.Data.Entity.Behavior{
                 throw new System.Exception("Entity: FlopOnLand Behavior Requires AnimalSettings to have FlopOnLandSettings");
             if (!self.Is(out manager))
                 throw new System.Exception("Entity: FlopOnLand Behavior Requires AnimalInstance to have StateMachineManager");
-            if (!self.Is(out mInteract))
-                throw new System.Exception("Entity: FlopOnLand Behavior Requires AnimalInstance to have MapInteractBehavior");
             if (!self.Is(out mod)) mod = null;
             
             if (self.IsAuthority) self.eventCtrl.AddEventHandler(Core.Events.GameEvent.Entity_InLiquid, OnEntityInWater);

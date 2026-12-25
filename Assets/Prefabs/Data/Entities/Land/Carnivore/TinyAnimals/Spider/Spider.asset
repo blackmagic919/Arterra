@@ -17,7 +17,7 @@ MonoBehaviour:
     Reg:
       value: []
   Controller:
-    value: Prefabs/Animals/Spider
+    value: Prefabs/Models/Animals/Spider
   Profile:
     value:
     - bounds:
@@ -57,7 +57,7 @@ MonoBehaviour:
           y: 0.8
           z: 0.3
       BehaviorList:
-        value: 05000000000000000300000006000000ea030000ed03000001000000e8030000e9030000eb030000ec030000102700001a2700002427000038270000422700004c27000056270000602700006a270000742700007e270000fa03000088270000
+        value: 05000000000000000300000006000000ea030000ed03000001000000e8030000e9030000eb030000ec030000102700001a2700002427000038270000422700004c27000056270000602700006a270000742700007e270000fa03000088270000020400000a000000
       Settings:
         value:
           value:
@@ -145,7 +145,13 @@ MonoBehaviour:
           - value:
               value:
                 rid: 5295427349367226875
-      _prevBehaviorCount: 24
+          - value:
+              value:
+                rid: 8300000000000000000
+          - value:
+              value:
+                rid: 8300000000000000001
+      _prevBehaviorCount: 26
   references:
     version: 2
     RefIds:
@@ -161,9 +167,8 @@ MonoBehaviour:
     - rid: 3097083922518114516
       type: {class: MapInteractorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
-        interactType: 0
-        HoldBreathTime: 10
-        Bouyancy: 0
+        FloatWhileAlive: 1
+        Buoyancy: 0
         UseFallDamage: 1
     - rid: 3097083922518114517
       type: {class: StateMachineManagerSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
@@ -246,18 +251,6 @@ MonoBehaviour:
         OnNotFoundTransition: 0
         OnReachPreyTransition: 30600
         DesiredPreyState: 0
-        Prey:
-          value:
-            AllowList:
-              value:
-              - EntityType:
-                  tagValue: 6160
-                  registryValue: 
-                Policy: 1
-              - EntityType:
-                  tagValue: 6157
-                  registryValue: 
-                Policy: 0
     - rid: 3097083922518114528
       type: {class: ConsumeBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -299,18 +292,6 @@ MonoBehaviour:
         TaskName: 40000
         OverridableStates: 30500
         OnFinishRunning: 0
-        Predators:
-          value:
-            AllowList:
-              value:
-              - EntityType:
-                  tagValue: 6161
-                  registryValue: 
-                Policy: 1
-              - EntityType:
-                  tagValue: 6157
-                  registryValue: 
-                Policy: 2
     - rid: 3097083922518114533
       type: {class: FleeBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -341,7 +322,7 @@ MonoBehaviour:
         pathDistance: 24
         rotSpeed: 180
     - rid: 3097084037468258397
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      type: {class: LootSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
         LootTable:
           value:
@@ -499,3 +480,34 @@ MonoBehaviour:
         OrganicDecay: 1
         InteractEvents:
           value: []
+    - rid: 8300000000000000000
+      type: {class: BreathingSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        HoldBreathTime: 10
+    - rid: 8300000000000000001
+      type: {class: TargetPolicySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        Prey:
+          value:
+            AllowList:
+              value:
+              - EntityType:
+                  tagValue: 6160
+                  registryValue:
+                Policy: 1
+              - EntityType:
+                  tagValue: 6157
+                  registryValue:
+                Policy: 0
+        Predators:
+          value:
+            AllowList:
+              value:
+              - EntityType:
+                  tagValue: 6161
+                  registryValue:
+                Policy: 1
+              - EntityType:
+                  tagValue: 6157
+                  registryValue:
+                Policy: 2

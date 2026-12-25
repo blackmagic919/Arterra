@@ -84,7 +84,7 @@ namespace Arterra.Data.Entity.Behavior{
 
         private BehaviorEntity.Animal self;
         private ColliderUpdateBehavior collider;
-        private MapInteractBehavior mInteract;
+        private IBreathState breath;
         private PathFinderBehavior path;
         private StateMachineManagerBehavior manager;
         private Modifier mod;
@@ -119,7 +119,7 @@ namespace Arterra.Data.Entity.Behavior{
                 float speed = WalkSpeed(settings.Task1Name);
                 Movement.FollowStatic(self, self.PathCollider, ref path.pathFinder,
                     settings.paths.BurrowProfile, settings.paths.BurrowBounds,
-                    speed, movement.rotSpeed, self.DeltaTime, GameEvent.Entity_Burrow,
+                    speed, movement.rotSpeed, self.DeltaTime, GameEvent.Action_Walk,
                     MMove.MovementType(mmove, settings.Task1Name)
                 );
                 return;
@@ -141,7 +141,7 @@ namespace Arterra.Data.Entity.Behavior{
                 return;
             } if (ColliderUpdateBehavior.GetColliderDist(attacker, self) > BurrowMaxDist)
                 manager.Transition(settings.Task3Name);
-            if (mInteract != null && mInteract.breathPercent < UnburrowThresh)
+            if (breath != null && breath.Fraction < UnburrowThresh)
                 manager.Transition(settings.Task3Name);
 
             byte contact = TerrainInteractor.SampleContact(self.position, self.transform.size, out _, null);
@@ -167,7 +167,7 @@ namespace Arterra.Data.Entity.Behavior{
             float speed = WalkSpeed(settings.Task3Name);
             Movement.FollowStatic(self, self.PathCollider, ref path.pathFinder,
                 settings.paths.BurrowProfile, settings.paths.BurrowBounds,
-                speed, movement.rotSpeed, self.DeltaTime, GameEvent.Entity_Unburrow,
+                speed, movement.rotSpeed, self.DeltaTime, GameEvent.Action_Walk,
                 MMove.MovementType(mmove, settings.Task3Name)
             );
         }
@@ -225,25 +225,17 @@ namespace Arterra.Data.Entity.Behavior{
             manager.Transition(settings.OnHitOutState);
         }
 
-        private void OnInSolid(object srcId, object _, object cxt) {
-            mInteract.breath = math.max(mInteract.breath - self.DeltaTime, 0);
-            if (mInteract.breath > 0) return;
-            mInteract.ProcessSuffocation(self, (float)cxt);
-        }
-
         private void ModifyHooks(bool isBurrowing) {
             if (isBurrowing == IsAttached) return;
             IsAttached = isBurrowing;
 
             if (IsAttached) {
-                if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_InSolid, OnInSolid);
                 if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_Damaged, OnHitBurrowing);
-                mInteract?.SetInteractionType(MapInteractorSettings.InteractType.SubTerraneal);
+                self.eventCtrl.RaiseEvent(GameEvent.Entity_Burrow, self.info.rtEntityId, null, null, local: true);
                 collider?.SetInteractionType(ColliderUpdateSettings.InteractType.NoGround);
             } else {
-                self.eventCtrl.RemoveEventHandler(GameEvent.Entity_InSolid, OnInSolid);
                 self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Damaged, OnHitBurrowing);
-                mInteract?.ResetInteractionType();
+                self.eventCtrl.RaiseEvent(GameEvent.Entity_Unburrow, self.info.rtEntityId, null, null, local: true);
                 collider?.ResetInteractionType();
             }
         }
@@ -269,7 +261,7 @@ namespace Arterra.Data.Entity.Behavior{
             if (!self.Is(out path))
                 throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalInstance to have PathFinderBehavior");
             if (!self.Is(out collider)) collider = null;
-            if (!self.Is(out mInteract)) mInteract = null;
+            self.Is(out breath);
             if (!self.Is(out mod)) mod = null;
 
             settings.TrySetUpPaths(mmove, self.settings);
@@ -291,7 +283,7 @@ namespace Arterra.Data.Entity.Behavior{
             if (!self.Is(out path))
                 throw new System.Exception("Entity: RunFromAttacker Behavior Requires AnimalInstance to have PathFinderBehavior");
             if (!self.Is(out collider)) collider = null;
-            if (!self.Is(out mInteract)) mInteract = null;
+            self.Is(out breath);
             if (!self.Is(out mod)) mod = null;
 
             settings.TrySetUpPaths(mmove, self.settings);
@@ -303,6 +295,7 @@ namespace Arterra.Data.Entity.Behavior{
         }
 
         public override void Disable(BehaviorEntity.Animal self) {
+            ModifyHooks(false);
             this.self = null;
         }
     }

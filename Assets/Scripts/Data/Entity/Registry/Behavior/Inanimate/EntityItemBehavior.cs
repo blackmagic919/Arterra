@@ -38,6 +38,7 @@ namespace Arterra.Data.Entity.Behavior {
 
         [JsonIgnore]
         public IItem Item => item.Value;
+        [JsonIgnore] public bool BlockMatchingPickup;
 
         [JsonIgnore] public float DecayTime => settings.DecayTime;
         [JsonIgnore] public float DecayedDuration => decomposition;

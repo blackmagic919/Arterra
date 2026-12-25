@@ -39,6 +39,8 @@ MonoBehaviour:
         - StoneRuins3
         - Elephant
         - Village
+        - SecretaryBird
+        - Snake
       GroundMaterials:
         value:
         - value:
@@ -112,6 +114,12 @@ MonoBehaviour:
         - value:
             Entity: 17
             ChancePerCoord: 0.0001
+        - value:
+            Entity: 19
+            ChancePerCoord: 0.0001
+        - value:
+            Entity: 20
+            ChancePerCoord: 0.00025
       StructureSystems:
         value:
         - value:

@@ -41,7 +41,6 @@ public static class Indicators {
     public static ObjectPool<GameObject> HolderItems;
     public static ObjectPool<GameObject> ToolItems;
     public static ObjectPool<GameObject> RecipeSelections;
-    public static GameObject SelectionIndicator;
     public static GameObject DamageIndicator;
     public static GameObject BarIndicator;
     public static void Initialize() {
@@ -63,10 +62,8 @@ public static class Indicators {
 #endif
         }
 
-        SelectionIndicator = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/GameUI/Effects/Selection"));
         DamageIndicator = Resources.Load<GameObject>("Prefabs/GameUI/Effects/DamageEffect");
         BarIndicator = Resources.Load<GameObject>("Prefabs/GameUI/Stats/EntityStats");
-        SelectionIndicator.SetActive(false);
 
         GameObject ItemSlot = Resources.Load<GameObject>("Prefabs/GameUI/Inventory/Slot");
         GameObject StackableItem = Resources.Load<GameObject>("Prefabs/GameUI/Inventory/StackableItem");
@@ -169,7 +166,7 @@ public class InidcatorsBehavior : SpeciesBehavior {
     private const float MinFeedbackHealthFraction = 0.01f;
     private static Statistics Stats => Config.CURRENT.GamePlay.Statistics;
     private VitalityBehavior vit;
-    private MapInteractBehavior map;
+    private IBreathState breath;
     [JsonIgnore] public GameObject stats;
     [JsonIgnore] public Image breathStat;
     [JsonIgnore] public Image healthStat;
@@ -297,7 +294,7 @@ public class InidcatorsBehavior : SpeciesBehavior {
     private void OnRemoveBehavior(object source, object behavior, object context) => SetupEffectWindow();
 
     public override void InitializeVisual(BehaviorEntity.Animal self) {
-        if (!self.Is(out map)) map = null;
+        self.Is(out breath);
         this.controller = self.controller.gameObject;
 
         SetStatDisplay(Stats.DisplayEntityStats);
@@ -354,7 +351,7 @@ public class InidcatorsBehavior : SpeciesBehavior {
         damageDelay = math.max(0, damageDelay - self.DeltaTime);
         if(!active) return;
         if(healthStat != null && vit != null) healthStat.fillAmount = vit.healthPercent;
-        if(breathStat != null && map != null) breathStat.fillAmount = math.fmod(map.breathPercent, 1);;
+        if (breathStat != null && breath != null) breathStat.fillAmount = math.fmod(breath.Fraction, 1);
         if (damageDelay > 0) return;
         if(damageStat != null && vit != null) damageStat.fillAmount = math.max(vit.healthPercent, damageStat.fillAmount - 0.01f);
     }

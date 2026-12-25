@@ -17,13 +17,11 @@ namespace Arterra.Data.Entity.Behavior {
         public float Acceleration = 150f;
         public float RotationSpeed = 180f;
         public float ContactDistance = 0.1f;
-        public float Buoyancy = 1f;
 
         public object Clone() => MemberwiseClone();
     }
 
     public class ContactDriveBehavior : SpeciesBehavior {
-        private const string LiquidGravityState = "ContactDrive::Liquid";
         private ContactDriveSettings settings;
         private BehaviorEntity.Animal self;
         private IRidable rideable;
@@ -77,19 +75,6 @@ namespace Arterra.Data.Entity.Behavior {
 
         public override void Update(BehaviorEntity.Animal self) {
             if (self.context != BehaviorEntity.UpdateContext.Simulation) return;
-            bool inLiquid = false;
-            TerrainInteractor.DetectMapInteraction(self.position,
-                OnInSolid: density => self.eventCtrl.RaiseEvent(GameEvent.Entity_InSolid, self.info.rtEntityId, null, density),
-                OnInLiquid: density => {
-                    inLiquid = true;
-                    self.eventCtrl.RaiseEvent(GameEvent.Entity_InLiquid, self.info.rtEntityId, null, density);
-                    self.velocity -= self.DeltaTime * settings.Buoyancy * EntityJob.cxt.gravity;
-                },
-                OnInGas: density => self.eventCtrl.RaiseEvent(GameEvent.Entity_InGas, self.info.rtEntityId, null, density));
-            if (inLiquid)
-                self.Collider.SetGravityState(LiquidGravityState, TerrainCollider.GravityPriority.Environment, false);
-            else self.Collider.RemoveGravityState(LiquidGravityState);
-
             float3 heading = new(self.velocity.x, 0, self.velocity.z);
             if (rideable.RiderTarget == Guid.Empty || math.lengthsq(heading) <= 1e-10f) return;
             self.Rotation = Quaternion.RotateTowards(self.Rotation,
@@ -98,7 +83,6 @@ namespace Arterra.Data.Entity.Behavior {
 
         public override void Disable(BehaviorEntity.Animal self) {
             self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Guided, OnGuided);
-            self.Collider.RemoveGravityState(LiquidGravityState);
             steeringAngle.Dispose();
             this.self = null;
         }

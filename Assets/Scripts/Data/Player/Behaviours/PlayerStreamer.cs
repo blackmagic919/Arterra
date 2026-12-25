@@ -28,6 +28,7 @@ namespace Arterra.Data.Entity.Behavior {
             BehaviorList = new List<Behaviors> {
                 Behaviors.Collider,
                 Behaviors.MapInteraction,
+                Behaviors.Breathing,
                 Behaviors.Indicators,
                 Behaviors.Vitality,
                 Behaviors.PlayerInventories,
@@ -48,10 +49,9 @@ namespace Arterra.Data.Entity.Behavior {
                 Behaviors.StepSound
             },
             Settings = new List<DirtyReferenceOption<IBehaviorSetting>> {
+                new() { Value = new BreathingSettings { HoldBreathTime = 10 } },
                 new() {
                     value = new MapInteractorSettings {
-                        interactType = MapInteractorSettings.InteractType.Terrestrial,
-                        HoldBreathTime = 10,
                         UseFallDamage = true,
                     },
                 },

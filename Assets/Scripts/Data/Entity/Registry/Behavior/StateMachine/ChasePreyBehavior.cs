@@ -4,11 +4,9 @@ using UnityEngine;
 using Newtonsoft.Json;
 
 using Arterra.Configuration;
-using Arterra.Editor;
 using Arterra.Core.Events;
 using Unity.Mathematics;
 using Arterra.Data.Item;
-using Arterra.Utils;
 
 namespace Arterra.Data.Entity.Behavior {
     public class ChasePreySettings : IBehaviorSetting {
@@ -18,99 +16,7 @@ namespace Arterra.Data.Entity.Behavior {
         public EntitySMTasks OnReachPreyTransition = EntitySMTasks.AttackTarget;
         public PreyState DesiredPreyState;
 
-        public Option<RangeSet<EntityWrapper>> Prey;
-        public static bool HasPrey(ChasePreySettings val) => !(val == null 
-        || val.Prey.value == null || val.Prey.value.AllowList.value == null
-        || val.Prey.value.AllowList.value == null || val.Prey.value.AllowList.value.Count == 0);
-
-        [Serializable]
-        public struct EntityWrapper : IRangeBlock {
-            [TagOrRegistryReference("Entities")]
-            public TagOrRegistryReference EntityType;
-            public IRangeBlock.Policy Policy;
-            [JsonIgnore]
-            public TagOrRegistryReference selection {
-                readonly get => EntityType;
-                set => EntityType = value;
-            }
-            [JsonIgnore]
-            public IRangeBlock.Policy policy {
-                readonly get => Policy;
-                set => Policy = value;
-            }
-        }
-
-        public object Clone() {
-            return new ChasePreySettings(){
-                Prey = Prey,
-                TaskName = TaskName,
-                OnNotFoundTransition = OnNotFoundTransition,
-                OnReachPreyTransition = OnReachPreyTransition,
-                DesiredPreyState = DesiredPreyState
-            };
-        }
-
-        public void Preset(uint entityType, BehaviorEntity.AnimalSetting setting) {
-            Catalogue<Authoring> eReg = Config.CURRENT.Generation.Entities;
-            if(Prey.value == null) return;
-            Prey.value.Construct(eReg);
-        }
-
-        public bool FindPreferredPreyEntity(Entity self, ConsumeBehaviorSettings cnsm, float sightDist, out Entity entity, RelationsBehavior relations = null){
-            entity = null; 
-            if( !HasPrey(this) && !ConsumeBehaviorSettings.HasEdibles(cnsm))
-                return false;
-
-            Entity cEntity = null; int pPref = -1;
-            float closestDist = sightDist + 1;
-
-            Bounds bounds = new (self.position, 2 * new float3(sightDist));
-            EntityManager.ESTree.Query(bounds, (nEntity) => {
-                if(nEntity == null) return;
-                if(nEntity.info.rtEntityId == self.info.rtEntityId) return;
-                if (relations != null) {
-                    float suppressThreshold = relations.settings.SuppressInstinctAffection;
-                    if (relations.GetAffection(nEntity.info.rtEntityId) > suppressThreshold) return;
-                }
-
-                if (!Prey.value.IsAllowListed((int)nEntity.info.entityType, out int preference)
-                    && !TrySearchEntityItems(nEntity, cnsm, out preference))
-                    return;
-                
-                if (DesiredPreyState != PreyState.Any) {
-                    if (!nEntity.Is(out IVitality atkEntity)) return;
-                    if (atkEntity.IsDead && DesiredPreyState == PreyState.Alive) return;
-                    if (!atkEntity.IsDead && DesiredPreyState == PreyState.Dead) return;
-                }
-                
-                if(cEntity != null){
-                if(preference > pPref) return;
-                if(preference == pPref && ColliderUpdateBehavior.GetColliderDist(nEntity, self) >= closestDist) return;
-                }
-                
-                cEntity = nEntity;
-                pPref = preference;
-                closestDist = ColliderUpdateBehavior.GetColliderDist(nEntity, self);
-            });
-            entity = cEntity;
-            return entity != null;
-        }
-
-        private bool TrySearchEntityItems(Entity entity, ConsumeBehaviorSettings consumables, out int preference) {
-            preference = default;
-            if (consumables == null) return false;
-            if (!entity.Is(out IEntitySearchItem itemHolder)) return false;
-
-            IItem[] items = itemHolder.GetItems();
-            if (items == null) return false;
-            foreach(IItem item in items) {
-                if (item == null) continue;
-                if(consumables.CanConsume(item.Index, out preference))
-                    return true;
-            } return false;
-        }
-
-        public bool Recognize(int index) => Prey.value.IsAllowListed(index, out _);
+        public object Clone() => MemberwiseClone();
 
         public enum PreyState {
             Any = 0,
@@ -123,6 +29,7 @@ namespace Arterra.Data.Entity.Behavior {
     public class ChasePreyBehavior : SpeciesBehavior {
         [JsonIgnore] public ChasePreySettings settings;
         private Movement movement;
+        private TargetPolicySettings targets;
         private HuntBehaviorSettings hunt;
         private ConsumeBehaviorSettings consumables; //optional
         private MMove mmove; //optional
@@ -150,9 +57,7 @@ namespace Arterra.Data.Entity.Behavior {
             if (manager.TaskIndex != settings.TaskName) return;
             if (notFoundCooldown > 0) notFoundCooldown -= self.DeltaTime;
             
-            if (!settings.FindPreferredPreyEntity(self, consumables,
-                movement.pathDistance, out Entity prey, relations)
-            ) {
+            if (!TryFindPrey(out Entity prey)) {
                 if (notFoundCooldown <= 0) {
                     manager.Transition(settings.OnNotFoundTransition);
                     notFoundCooldown = NotFoundRetryDelay;
@@ -202,9 +107,64 @@ namespace Arterra.Data.Entity.Behavior {
             return true;
         }
 
+        private bool TryFindPrey(out Entity entity) {
+            entity = null;
+            if (targets?.Prey.value?.AllowList.value is not { Count: > 0 } && !ConsumeBehaviorSettings.HasEdibles(consumables))
+                return false;
+
+            float sightDist = movement.pathDistance;
+            Entity cEntity = null;
+            int pPref = -1;
+            float closestDist = sightDist + 1;
+
+            Bounds bounds = new (self.position, 2 * new float3(sightDist));
+            EntityManager.ESTree.Query(bounds, (nEntity) => {
+                if(nEntity == null) return;
+                if(nEntity.info.rtEntityId == self.info.rtEntityId) return;
+                if (relations != null) {
+                    float suppressThreshold = relations.settings.SuppressInstinctAffection;
+                    if (relations.GetAffection(nEntity.info.rtEntityId) > suppressThreshold) return;
+                }
+
+                int preference = default;
+                if (targets?.TryGetPrey((int)nEntity.info.entityType, out preference) != true
+                    && !TrySearchEntityItems(nEntity, out preference))
+                    return;
+
+                if (settings.DesiredPreyState != ChasePreySettings.PreyState.Any) {
+                    if (!nEntity.Is(out IVitality atkEntity)) return;
+                    if (atkEntity.IsDead && settings.DesiredPreyState == ChasePreySettings.PreyState.Alive) return;
+                    if (!atkEntity.IsDead && settings.DesiredPreyState == ChasePreySettings.PreyState.Dead) return;
+                }
+
+                if (cEntity != null && (preference > pPref ||
+                    (preference == pPref && ColliderUpdateBehavior.GetColliderDist(nEntity, self) >= closestDist))) return;
+
+                cEntity = nEntity;
+                pPref = preference;
+                closestDist = ColliderUpdateBehavior.GetColliderDist(nEntity, self);
+            });
+            entity = cEntity;
+            return entity != null;
+        }
+
+        private bool TrySearchEntityItems(Entity entity, out int preference) {
+            preference = default;
+            if (!ConsumeBehaviorSettings.HasEdibles(consumables)) return false;
+            if (!entity.Is(out IEntitySearchItem itemHolder)) return false;
+
+            IItem[] items = itemHolder.GetItems();
+            if (items == null) return false;
+            foreach(IItem item in items) {
+                if (item == null) continue;
+                if(consumables.CanConsume(item.Index, out preference))
+                    return true;
+            } return false;
+        }
+
         public bool TransitionTo() {
             if (!BeginHunting() || StopHunting()
-                || !settings.FindPreferredPreyEntity(self, consumables, movement.pathDistance, out Entity prey, relations))
+                || !TryFindPrey(out Entity prey))
                 return false;
 
             // The contact transition has already selected the next state.
@@ -220,6 +180,7 @@ namespace Arterra.Data.Entity.Behavior {
 
         public override void AddSettingsDependencies(Dictionary<Type, IBehaviorSetting> heirarchy) {
             heirarchy.TryAdd(typeof(ChasePreySettings), new ChasePreySettings());
+            heirarchy.TryAdd(typeof(TargetPolicySettings), new TargetPolicySettings());
             heirarchy.TryAdd(typeof(Movement), new Movement());
             heirarchy.TryAdd(typeof(ConsumeBehaviorSettings), new ConsumeBehaviorSettings());
             heirarchy.TryAdd(typeof(HuntBehaviorSettings), new HuntBehaviorSettings());
@@ -230,6 +191,7 @@ namespace Arterra.Data.Entity.Behavior {
                 throw new System.Exception("Entity: ChasePrey Behavior Requires AnimalSettings to have RandomWalkState");
             if (!setting.Is(out movement))
                 throw new System.Exception("Entity: ChasePrey Behavior Requires AnimalSettings to have Movement");
+            setting.Is(out targets);
             if (!setting.Is(out consumables)) consumables = null;
             if (!setting.Is(out mmove)) mmove = null;
             if (!setting.Is(out hunt))
@@ -254,6 +216,7 @@ namespace Arterra.Data.Entity.Behavior {
                 throw new System.Exception("Entity: ChasePrey Behavior Requires AnimalSettings to have RandomWalkState");
             if (!setting.Is(out movement))
                 throw new System.Exception("Entity: ChasePrey Behavior Requires AnimalSettings to have Movement");
+            setting.Is(out targets);
             if (!setting.Is(out consumables)) consumables = null;
             if (!setting.Is(out mmove)) mmove = null;
             if (!setting.Is(out hunt))

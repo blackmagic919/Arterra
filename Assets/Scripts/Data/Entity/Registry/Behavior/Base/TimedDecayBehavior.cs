@@ -47,6 +47,7 @@ namespace Arterra.Data.Entity.Behavior {
         [JsonProperty] private float timer;
         [JsonProperty] private NetworkVariable<DecayAnchor> decayAnchor = new("DecayAnchor", NetworkPermission.Server);
         private bool decaying;
+        private readonly RefTuple<(bool CanRelease, bool Depleted)> release = new((true, false));
 
         [Serializable]
         private struct DecayAnchor {
@@ -61,8 +62,6 @@ namespace Arterra.Data.Entity.Behavior {
         private readonly List<(Renderer renderer, int material)> rotRenderers = new();
         private MaterialPropertyBlock rotProperties;
         private float lastRotAmount;
-        [JsonIgnore] public Func<bool> IsDepleted;
-        [JsonIgnore] public Func<bool> CanRelease;
 
         [JsonIgnore]
         public float DecayTime => Modifier.Get(mod, MSettings.DecompositionTime, settings.DecayTime);
@@ -135,7 +134,8 @@ namespace Arterra.Data.Entity.Behavior {
             if (!vitality.IsDead) {
                 if (decaying) {
                     decaying = false;
-                    if (settings.OrganicDecay) decayAnchor.Value = default;
+                    if (settings.OrganicDecay)
+                        decayAnchor.Value = default;
                 }
                 ResetDecay();
                 return;
@@ -146,8 +146,10 @@ namespace Arterra.Data.Entity.Behavior {
                 PublishDecay();
             }
             timer = math.max(timer - self.DeltaTime, 0);
-            if (CanRelease != null && !CanRelease()) return;
-            if (timer <= 0 || IsDepleted?.Invoke() == true) EntityManager.ReleaseEntity(self.info.rtEntityId);
+            release.Value = (true, false);
+            self.eventCtrl.RaiseEvent(GameEvent.Entity_CheckDecay, self.info.rtEntityId, null, release, local: true);
+            if (release.Value.CanRelease && (timer <= 0 || release.Value.Depleted))
+                EntityManager.ReleaseEntity(self.info.rtEntityId);
         }
 
         private void UpdateRot(float amount) {
@@ -182,8 +184,6 @@ namespace Arterra.Data.Entity.Behavior {
             rotProperties = null;
             decayAnchor.Dispose();
             decaying = false;
-            IsDepleted = null;
-            CanRelease = null;
             self.Unregister(typeof(IDecaying));
             this.self = null;
         }

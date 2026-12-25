@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## Fixed
+- Lasso not spawning when cast
+- Entities getting stuck in chasing
+
+## Changed
+- Improved UI for pen
+
+## Added
+- Traps: BearTrap, CrabPot, CircleFunnelTrap
+
 ## [0.3.1] - 2026-12-21
 
 ## Fixed

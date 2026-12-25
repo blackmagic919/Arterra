@@ -108,8 +108,10 @@ namespace Arterra.Data.Item
     {
         private ItemContext cxt;
         private Bounds SelectBounds; //Inclusive
-        private GameObject Selector;
+        private bool hasSelection;
+        private PenSelectionIndicator selector;
         private uint SelectedCorner;
+        private float3 grabOffset;
         private PenItem item;
 
         public static Catalogue<Authoring> ItemInfo => Config.CURRENT.Generation.Items;
@@ -135,8 +137,12 @@ namespace Arterra.Data.Item
 
         public void Release()
         {
-            Selector?.SetActive(false);
-            Selector = null;
+            hasSelection = false;
+            if (selector != null) {
+                selector.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(selector.gameObject);
+                selector = null;
+            }
             item = null;
             
                 InputPoller.RemoveBinding("ITEM::Pen:RM", "5.0::GamePlay");
@@ -150,41 +156,59 @@ namespace Arterra.Data.Item
         {
             if (!cxt.TryGetHolder(out BehaviorEntity.Animal player))
                 return;
-            if (Selector != null) {
-                Ray cRay = new Ray(player.head, player.Forward);
+            Ray cRay = new Ray(player.head, player.Forward);
+            if (hasSelection) {
                 float crnDist = GetDistClosestCorner(SelectBounds, cRay, out SelectedCorner);
-                if (crnDist > item.settings.SelectionRefreshDist) {
-                    Selector.SetActive(false);
-                    Selector = null;
+                if (crnDist <= item.settings.SelectionRefreshDist) {
+                    BeginDrag(cRay);
+                    return;
                 }
+                hasSelection = false;
+                if (selector != null) selector.gameObject.SetActive(false);
             }
-            if (Selector != null) return;
 
             if (!FindNearest(out int3 hitCoord)) return;
             SelectBounds = new Bounds((float3)hitCoord, float3.zero);
-            Selector = Indicators.SelectionIndicator;
-            Selector.SetActive(true);
-            Selector.gameObject.transform.position = CPUMapManager.GSToWS(hitCoord);
+            GetDistClosestCorner(SelectBounds, cRay, out SelectedCorner);
+            hasSelection = true;
+            BeginDrag(cRay);
+        }
+
+        private void BeginDrag(Ray ray) {
+            float3 corner = PenSelectionIndicator.GetPreviewCorner(SelectBounds, SelectedCorner);
+            // Preserve where the ray grabbed the handle so the selection stays put on press.
+            grabOffset = corner - GetProjOntoRay(ray, corner);
+            ShowSelection(restartPulse: true);
         }
 
         public void DragPoint(float _)
         {
             InputPoller.SuspendKeybindPropogation("Remove");
             InputPoller.SuspendKeybindPropogation("Place");
-            if (Selector == null) return;
+            if (!hasSelection) return;
             if (!cxt.TryGetHolder(out BehaviorEntity.Animal player))
                 return;
             Ray cRay = new Ray(player.head, player.Forward);
-            float3 projection = GetProjOntoRay(cRay, GetCorner(SelectBounds, SelectedCorner));
-            Bounds nBounds = SetCorner(SelectBounds, ref SelectedCorner, math.round(projection));
-            if (GetVolume(nBounds.size + new Vector3(1, 1, 1)) < item.settings.MaximumSelectionVolume)
-                SelectBounds = nBounds;
-            Selector.transform.position = CPUMapManager.GSToWS(SelectBounds.center);
-            Selector.transform.localScale = SelectBounds.size + new Vector3(1, 1, 1);
+            float3 corner = PenSelectionIndicator.GetPreviewCorner(SelectBounds, SelectedCorner);
+            float3 movement = GetProjOntoRay(cRay, corner) + grabOffset - corner;
+            uint nextCorner = SelectedCorner;
+            Bounds nextBounds = SetCorner(SelectBounds, ref nextCorner, math.round(GetCorner(SelectBounds, SelectedCorner) + movement));
+            if (GetVolume(nextBounds.size + Vector3.one) <= item.settings.MaximumSelectionVolume) {
+                SelectBounds = nextBounds;
+                SelectedCorner = nextCorner;
+                ShowSelection(restartPulse: false);
+            } else if (selector != null) {
+                selector.ShowVolumeLimit();
+            }
+        }
+
+        private void ShowSelection(bool restartPulse) {
+            if (selector == null) selector = PenSelectionIndicator.Create();
+            if (selector != null) selector.Show(SelectBounds, SelectedCorner, restartPulse);
         }
 
         private void RequestEdit(GameEvent type) {
-            object bounds = Selector == null ? null : ((int3)(float3)SelectBounds.min, (int3)(float3)SelectBounds.max);
+            object bounds = hasSelection ? ((int3)(float3)SelectBounds.min, (int3)(float3)SelectBounds.max) : null;
             cxt.RaiseEvent(type, bounds);
         }
 
@@ -313,7 +337,7 @@ namespace Arterra.Data.Item
             float closest = float.PositiveInfinity;
             for (uint i = 0; i < 8; i++)
             {
-                float3 corner = GetCorner(bounds, i);
+                float3 corner = PenSelectionIndicator.GetPreviewCorner(bounds, i);
                 float dist = GetDistFromRay(ray, corner);
                 if (dist > closest) continue;
                 CornerIndex = i;

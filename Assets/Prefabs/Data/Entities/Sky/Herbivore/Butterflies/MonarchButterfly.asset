@@ -21,7 +21,7 @@ MonoBehaviour:
           value:
             rid: -2
   Controller:
-    value: Prefabs/Animals/MonarchButterfly
+    value: Prefabs/Models/Animals/MonarchButterfly
   Profile:
     value:
     - bounds:
@@ -85,7 +85,7 @@ MonoBehaviour:
           y: 0.5
           z: 0.5
       BehaviorList:
-        value: 0500000000000000f10300000300000006000000ea030000ed03000001000000e8030000e9030000eb030000ec030000102700002427000038270000422700004c27000056270000602700006a270000742700007e270000fa03000088270000ee030000202700001b270000
+        value: 0500000000000000f10300000300000006000000ea030000ed03000001000000e8030000e9030000eb030000ec030000102700002427000038270000422700004c27000056270000602700006a270000742700007e270000fa03000088270000ee030000202700001b270000020400000a00000007000000
       Settings:
         value:
           value:
@@ -182,7 +182,16 @@ MonoBehaviour:
           - value:
               value:
                 rid: 3097084119023353994
-      _prevBehaviorCount: 27
+          - value:
+              value:
+                rid: 8300000000000000000
+          - value:
+              value:
+                rid: 8300000000000000001
+          - value:
+              value:
+                rid: 8300000000000000002
+      _prevBehaviorCount: 30
   references:
     version: 2
     RefIds:
@@ -200,9 +209,8 @@ MonoBehaviour:
     - rid: 3097083922518114516
       type: {class: MapInteractorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
-        interactType: 0
-        HoldBreathTime: 10
-        Bouyancy: 0
+        FloatWhileAlive: 1
+        Buoyancy: 0
         UseFallDamage: 1
     - rid: 3097083922518114517
       type: {class: StateMachineManagerSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
@@ -282,10 +290,6 @@ MonoBehaviour:
         OnNotFoundTransition: 100
         OnReachPreyTransition: 30600
         DesiredPreyState: 0
-        Prey:
-          value:
-            AllowList:
-              value: []
     - rid: 3097083922518114528
       type: {class: ConsumeBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -327,14 +331,6 @@ MonoBehaviour:
         TaskName: 40000
         OverridableStates: 30500
         OnFinishRunning: 100
-        Predators:
-          value:
-            AllowList:
-              value:
-              - EntityType:
-                  tagValue: 6160
-                  registryValue: 
-                Policy: 0
     - rid: 3097083922518114533
       type: {class: FleeBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -358,7 +354,7 @@ MonoBehaviour:
         OnFinishedEating: 0
         OnLostTarget: 50100
     - rid: 3097084037468258398
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      type: {class: LootSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
         LootTable:
           value:
@@ -413,6 +409,16 @@ MonoBehaviour:
             Animation: IsAttacking
           - task: 60000
             Animation: IsDead
+        EventAnims:
+          value:
+          - trigger: 3020
+            anim:
+              name: IsAscending
+              paramEffect: 0
+          - trigger: 3021
+            anim:
+              name: IsAscending
+              paramEffect: 1
     - rid: 3097084119023353989
       type: {class: Movement, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -524,8 +530,9 @@ MonoBehaviour:
     - rid: 3097084119023354038
       type: {class: FlapWingsBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
-        FlyingAnimatorParam: IsFlying
-        FlapWingsAnimatorParam: IsAscending
+        FlightStates:
+          value: 640000002c010000900100004c4f00005c760000409c000050c30000b4c30000
+        MinVerticalSpeed: -0.0001
     - rid: 3097084119023354046
       type: {class: BoidFollowSetting, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -679,3 +686,33 @@ MonoBehaviour:
         OrganicDecay: 1
         InteractEvents:
           value: []
+    - rid: 8300000000000000000
+      type: {class: BreathingSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        HoldBreathTime: 10
+    - rid: 8300000000000000001
+      type: {class: TargetPolicySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        Prey:
+          value:
+            AllowList:
+              value: []
+        Predators:
+          value:
+            AllowList:
+              value:
+              - EntityType:
+                  tagValue: 6160
+                  registryValue:
+                Policy: 0
+    - rid: 8300000000000000002
+      type: {class: AnimalSoundBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        triggerMode: 2
+        AliveOnly: 1
+        RepeatingSounds:
+          value:
+          - Start: 3020
+            Stop: 3021
+            Sound: 4005
+            WeightParameter: weight

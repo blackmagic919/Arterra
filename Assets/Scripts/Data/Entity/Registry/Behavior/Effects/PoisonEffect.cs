@@ -42,7 +42,7 @@ namespace Arterra.Data.Entity.Behavior {
             if (!self.Is(out vit))
                 throw new System.Exception("Entity: Effector Poison Requires Animal to have Vitality Behavior");
             if (!self.Is(out mod)) mod = null;
-            if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_Damaged, OnDamaged);
+            if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_FlushHealthDelta, OnHealthDelta, EventHandlePriority.OverrideFinal);
             accDeltaTime = 0;
             progress = 0;
         }
@@ -51,14 +51,16 @@ namespace Arterra.Data.Entity.Behavior {
             if (!self.Is(out vit))
                 throw new System.Exception("Entity: Effector Poison Requires Animal to have Vitality Behavior");
             if (!self.Is(out mod)) mod = null;
-            if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_Damaged, OnDamaged);
+            if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_FlushHealthDelta, OnHealthDelta, EventHandlePriority.OverrideFinal);
         }
 
         public override void Disable(BehaviorEntity.Animal self) {
-            self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Damaged, OnDamaged);
+            self.eventCtrl.RemoveEventHandler(GameEvent.Entity_FlushHealthDelta, OnHealthDelta);
         }
 
-        private void OnDamaged(object source, object attacker, object context) => accDeltaTime = 0;
+        private void OnHealthDelta(object source, object target, object context) {
+            if (context is RefTuple<float> delta && delta.Value < 0f) accDeltaTime = 0f;
+        }
 
         public override void Update(BehaviorEntity.Animal self) {
             if (self.context != BehaviorEntity.UpdateContext.Simulation) return;

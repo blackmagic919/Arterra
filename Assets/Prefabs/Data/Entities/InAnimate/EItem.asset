@@ -17,7 +17,7 @@ MonoBehaviour:
     Reg:
       value: []
   Controller:
-    value: Prefabs/Animals/EItem
+    value: Prefabs/Models/Inanimate/EItem
   Profile:
     value:
     - bounds:
@@ -69,9 +69,6 @@ MonoBehaviour:
                 rid: 5778504888424333426
           - value:
               value:
-                rid: 5778504888424333427
-          - value:
-              value:
                 rid: 5778504888424333428
           - value:
               value:
@@ -118,11 +115,6 @@ MonoBehaviour:
         MaxHealth: 0
         NaturalRegen: 0
         InvincTime: 0.25
-    - rid: 5778504888424333427
-      type: {class: Decomposition, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
-      data:
-        LootTable:
-          value: []
     - rid: 5778504888424333428
       type: {class: TestMergeSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

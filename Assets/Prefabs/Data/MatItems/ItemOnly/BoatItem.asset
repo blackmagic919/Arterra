@@ -11,13 +11,15 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a6a91e0268f203c47b9216df70c5a318, type: 3}
   m_Name: BoatItem
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier: Assembly-CSharp::Arterra.Data.Item.EntitySpawnItemAuthoring
   Name: Boat
   Tags:
     Reg:
       value: []
   TextureName: Boat
   Description: Basic Wooden Vessel for Transportation Across Waterbodies
+  RayCastTest: 1
+  EntityName: Boat
   references:
     version: 2
     RefIds: []

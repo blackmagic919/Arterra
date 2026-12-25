@@ -318,7 +318,6 @@ namespace Arterra.Data.Entity.Behavior {
             [JsonIgnore] public float3 FootPosition =>
                 (float3)collider.transform.position + new float3(collider.transform.size.x, 0f, collider.transform.size.z) / 2f;
             [JsonIgnore] public bool IsRecovering => State == StepState.Recover || State == StepState.Retract;
-            [JsonIgnore] public override bool ParticipatesInEntityCollisions => State != StepState.Retract;
 
             private bool IsRaising => State == StepState.Raise || State == StepState.SearchRaise;
             private bool IsLowering => State == StepState.Lower || State == StepState.SearchDown;
@@ -386,6 +385,7 @@ namespace Arterra.Data.Entity.Behavior {
                 this.settings = settings as MultiPedalSettings.LegSettings;
                 if(!self.Is(out mp)) throw new Exception("Entity: MultiPedalBehavior Leg expected entity to be MultiPedalBehavior");
 
+                collider.transform.IgnoreEntityCollisions = State == StepState.Retract;
                 base.Deserialize(self, settings, root);
                 SetConstraint<TwoBoneIKConstraint>();
 
@@ -396,6 +396,7 @@ namespace Arterra.Data.Entity.Behavior {
             public void Update(BehaviorEntity.Animal self) {
                 if (IsRecovering) {
                     State = StepState.Stand;
+                    collider.transform.IgnoreEntityCollisions = false;
                     retractionOffset = float3.zero;
                 }
                 UpdateFoot(self, mp.LeadHead.BodyPosition + RotatedRestOffset,
@@ -586,6 +587,7 @@ namespace Arterra.Data.Entity.Behavior {
                 overextendedPlantTime = 0f;
                 stepRetryTime = BlockedStepRetryDelay;
                 State = StepState.Retract;
+                collider.transform.IgnoreEntityCollisions = true;
             }
 
             private void UpdateRetraction(BehaviorEntity.Animal self, float3 bodyPosition, float deltaTime) {
@@ -618,6 +620,7 @@ namespace Arterra.Data.Entity.Behavior {
                 TargetPosition = foot;
                 collider.SetGravityState(LegGravityStateName, TerrainCollider.GravityPriority.Override, true);
                 State = IsGrounded() ? StepState.Stand : StepState.SearchDown;
+                collider.transform.IgnoreEntityCollisions = false;
             }
         }
     }

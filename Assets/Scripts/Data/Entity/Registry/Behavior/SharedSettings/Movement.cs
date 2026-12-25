@@ -139,6 +139,26 @@ namespace Arterra.Data.Entity.Behavior {
             ApplyMovement(self, collider, ref finder, steering, moveSpeed, rotationSpeed, timeStep, moveType);
         }
 
+        internal static bool TryFollowDirect(Entity self, TerrainCollider collider, float3 offset,
+            float moveSpeed, float rotationSpeed, float timeStep, GameEvent moveType, FollowType movement) {
+            if (moveSpeed <= 0 || !math.isfinite(moveSpeed)) return false;
+
+            Steering steering = GetSteering(math.normalizesafe(offset), collider.transform.rotation, movement);
+            if (math.all(steering.Aim == 0)) return false;
+
+            FollowDefault(self, collider, steering, moveSpeed, rotationSpeed, timeStep, moveType);
+            return true;
+        }
+
+        private static Steering GetSteering(float3 aim, Quaternion rotation, FollowType movement) {
+            if (movement == FollowType.Planar)
+                aim = math.normalizesafe(new float3(aim.x, 0, aim.z));
+
+            float3 facing = movement == FollowType.Move3D ? new float3(aim.x, 0, aim.z) : aim;
+            if (math.any(facing != 0)) rotation = Quaternion.LookRotation(facing);
+            return new Steering(rotation, aim, followType: movement);
+        }
+
         private static void ApplyMovement(Entity self, TerrainCollider collider, ref PathInfo finder, Steering steering,
             float moveSpeed, float rotationSpeed, float timeStep, GameEvent moveType) {
             if (!steering.Mode.Enabled) {
@@ -387,22 +407,6 @@ namespace Arterra.Data.Entity.Behavior {
                 return IdleSteering(tCollider);
             }
 
-            float3 aim = Normalize(nextPos - (float3)tCollider.transform.position);
-            Quaternion rot = tCollider.transform.rotation;
-            switch(movement) {
-                case FollowType.Planar:
-                    aim = math.normalizesafe(new float3(aim.x, 0, aim.z));
-                    if (math.any(aim != 0)) rot = Quaternion.LookRotation(aim);
-                    break;
-                case FollowType.Move3D:
-                    float3 planarAim = new float3(aim.x, 0, aim.z);
-                    if (math.any(planarAim != 0)) rot = Quaternion.LookRotation(planarAim);
-                    break;
-                default:
-                    if (math.any(aim != 0)) rot = Quaternion.LookRotation(aim);
-                    break;
-            }
-
             //Planar movements cannot direct vertical velocity
             double3 dist = nextPos - tCollider.transform.position;
             double3 waypointDist = math.abs(dist);
@@ -412,7 +416,7 @@ namespace Arterra.Data.Entity.Behavior {
                     && math.abs(originY - nextPos.y) <= 1) Progress(ref finder);
             } 
 
-            return new Steering(rot, aim, followType: movement);
+            return GetSteering(Normalize(nextPos - (float3)tCollider.transform.position), tCollider.transform.rotation, movement);
         }
 
 
@@ -434,22 +438,6 @@ namespace Arterra.Data.Entity.Behavior {
                 return DirectMovement(step.Movement.Value, ref finder, tCollider);
 
 
-            float3 aim = Normalize(nextPos - (float3)tCollider.transform.position);
-            Quaternion rot = tCollider.transform.rotation;
-            switch(movement) {
-                case FollowType.Planar:
-                    aim = math.normalizesafe(new float3(aim.x, 0, aim.z));
-                    if (math.any(aim != 0)) rot = Quaternion.LookRotation(aim);
-                    break;
-                case FollowType.Move3D:
-                    float3 planarAim = new float3(aim.x, 0, aim.z);
-                    if (math.any(planarAim != 0)) rot = Quaternion.LookRotation(planarAim);
-                    break;
-                default:
-                    if (math.any(aim != 0)) rot = Quaternion.LookRotation(aim);
-                    break;
-            }
-
             double3 dist = nextPos - tCollider.transform.position;
             double3 waypointDist = math.abs(dist);
             if (math.all(waypointDist <= 1)) Progress(ref finder);
@@ -458,7 +446,7 @@ namespace Arterra.Data.Entity.Behavior {
                     && math.abs(originY - nextPos.y) <= 1) Progress(ref finder);
             } 
 
-            return new Steering(rot, aim, followType: movement);
+            return GetSteering(Normalize(nextPos - (float3)tCollider.transform.position), tCollider.transform.rotation, movement);
         }
 
 
