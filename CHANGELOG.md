@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-25
+
 ## Fixed
 - Lasso not spawning when cast
 - Entities getting stuck in chasing
