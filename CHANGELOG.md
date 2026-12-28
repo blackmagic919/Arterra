@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-28
+
 ## Added
 - Sounds for UI, interactions and entities
 - Default config and ways to change the default
