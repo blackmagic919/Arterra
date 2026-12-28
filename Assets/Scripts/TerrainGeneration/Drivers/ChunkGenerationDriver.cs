@@ -159,12 +159,6 @@ namespace Arterra.Core.Storage {
         /// metadata or subscriptions never requires replacing the dictionary's struct value.
         /// </summary>
         public sealed class GenerationState {
-            public readonly System.Collections.Concurrent.ConcurrentDictionary<uint, MapMetadata> MapMetaData;
-
-            internal GenerationState(System.Collections.Concurrent.ConcurrentDictionary<uint, MapMetadata> metadata = null) {
-                MapMetaData = metadata ?? new();
-            }
-
             internal readonly HashSet<Subscription> Subscribers = new();
             internal int mapProgress;
             internal int entityProgress;
@@ -260,7 +254,7 @@ namespace Arterra.Core.Storage {
                 }
 
                 if (content.map.mapMeta != null)
-                    foreach (var entry in content.map.mapMeta) CPUMapManager.InstallMetadata(chunk, entry.Key, entry.Value);
+                    foreach (var entry in content.map.mapMeta) chunk.TryLoadMetaData(entry.Key, entry.Value);
                 chunk.MapProgress = ChunkMapInfo.State.Finished;
 
                 if (NetworkManager.IsActingServer) {

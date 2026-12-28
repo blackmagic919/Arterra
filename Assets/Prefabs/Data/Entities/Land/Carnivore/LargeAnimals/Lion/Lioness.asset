@@ -446,7 +446,7 @@ MonoBehaviour:
           - ItemName: GameMeat
             DropAmount: 16.00
             DropStdDev: 0.4
-          - ItemName: Leather:Solid
+          - ItemName: Leather
             DropAmount: 6.00000
             DropStdDev: 0.4
           - ItemName: Hair
@@ -739,73 +739,73 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3102
+              sound: Entity_LionAttack
               chance: 1
           - trigger: 39
             effect:
-              sound: 3101
+              sound: Entity_LionHurt
               chance: 1
         StateSounds:
           value:
           - state: 0
             frequency: 2
             effect:
-              sound: 3104
+              sound: Entity_LionGrunt
               chance: 0.25
           - state: 100
             frequency: 3
             effect:
-              sound: 3104
+              sound: Entity_LionGrunt
               chance: 0.25
           - state: 200
             frequency: 3
             effect:
-              sound: 3104
+              sound: Entity_LionGrunt
               chance: 0.25
           - state: 300
             frequency: 3
             effect:
-              sound: 3104
+              sound: Entity_LionGrunt
               chance: 0.25
           - state: 50100
             frequency: 3
             effect:
-              sound: 3104
+              sound: Entity_LionGrunt
               chance: 0.5
           - state: 30300
             frequency: 3
             effect:
-              sound: 3104
+              sound: Entity_LionGrunt
               chance: 0.5
           - state: 20200
             frequency: 1.5
             effect:
-              sound: 3103
+              sound: Entity_LionMate
               chance: 0.75
           - state: 0
             frequency: 5
             effect:
-              sound: 3100
+              sound: Entity_LionRoar
               chance: 0.5
           - state: 40000
             frequency: 3
             effect:
-              sound: 3100
+              sound: Entity_LionRoar
               chance: 0.5
           - state: 50000
             frequency: 3
             effect:
-              sound: 3100
+              sound: Entity_LionRoar
               chance: 0.5
           - state: 30500
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30400
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
         triggerMode: 2
         AliveOnly: 1

@@ -8,6 +8,7 @@ using Arterra.Configuration;
 using Arterra.Core.Network;
 using Arterra.GamePlay.UI;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Arterra.Core.Storage {
     /// <summary>
@@ -36,6 +37,7 @@ namespace Arterra.Core.Storage {
 
         /// <summary> The tail path name of the display chunk image for each world </summary>
         public const string DisplayChunkPath = "/display_chunk";
+        private static string DefaultConfigPath => Path.Combine(Application.persistentDataPath, "DefaultConfig.json");
 
         /// <summary> The primary startup function for loading the user's game information. Loads the <see cref="Config.TEMPLATE"> template </see>
         /// world configuration(the default world configuration) as well as finding the user's world selection meta data from the file system
@@ -59,6 +61,9 @@ namespace Arterra.Core.Storage {
 
         private static async Task InitializeAsync() {
             InitializeTemplates();
+            Config.DEFAULT = File.Exists(DefaultConfigPath)
+                ? JsonConvert.DeserializeObject<Config>(await File.ReadAllTextAsync(DefaultConfigPath)) ?? Config.TEMPLATE
+                : Config.TEMPLATE;
             await LoadGalaxy(GalaxyType.Local);
             if (WORLD_SELECTION.Count == 0) {
                 WORLD_SELECTION.AddFirst(
@@ -119,11 +124,11 @@ namespace Arterra.Core.Storage {
                     await NetworkManager.DisconnectClientAsync();
                     string location = meta.Local.Path + "/Config.json";
                     if (!File.Exists(location)) {
-                        loaded = Config.Create();
+                        loaded = CreateLocalConfig();
                         await SaveOptions(meta, loaded, cancellationToken);
                     } else {
                         string data = await File.ReadAllTextAsync(location, cancellationToken);
-                        loaded = JsonConvert.DeserializeObject<Config>(data) ?? Config.Create();
+                        loaded = LoadLocalConfig(data);
                     }
                     break;
                 case GalaxyType.DirectWAN:
@@ -184,6 +189,72 @@ namespace Arterra.Core.Storage {
             File.WriteAllText(PrepareConfigPath(WORLD_SELECTION.First.Value), JsonConvert.SerializeObject(Config.CURRENT));
         }
 
+        internal static void SaveDefaultOptions() {
+            string data = JsonConvert.SerializeObject(Config.CURRENT);
+            var defaults = JsonConvert.DeserializeObject<Config>(data);
+            WriteOptions(DefaultConfigPath, data);
+            Config.DEFAULT = defaults;
+        }
+
+        internal static void ResetFactoryOptions() {
+            var current = JsonConvert.DeserializeObject<Config>("{}");
+            current.Seed = Config.CURRENT.Seed;
+            current.WorldSpawn = Config.CURRENT.WorldSpawn;
+            string savedDefaults = File.Exists(DefaultConfigPath) ? File.ReadAllText(DefaultConfigPath) : null;
+            File.Delete(DefaultConfigPath);
+            try {
+                WriteOptions(PrepareConfigPath(WORLD_SELECTION.First.Value), JsonConvert.SerializeObject(current));
+            } catch {
+                if (savedDefaults != null) WriteOptions(DefaultConfigPath, savedDefaults);
+                throw;
+            }
+
+            Config.DEFAULT = Config.TEMPLATE;
+            Config.CURRENT = current;
+        }
+
+        private static Config CreateLocalConfig() {
+            if (Config.DEFAULT == Config.TEMPLATE) return Config.Create();
+            var config = JsonConvert.DeserializeObject<Config>(JsonConvert.SerializeObject(Config.DEFAULT));
+            config.Seed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
+            config.WorldSpawn = null;
+            return config;
+        }
+
+        private static Config LoadLocalConfig(string data) {
+            if (Config.DEFAULT == Config.TEMPLATE)
+                return JsonConvert.DeserializeObject<Config>(data) ?? CreateLocalConfig();
+
+            var world = JsonConvert.DeserializeObject<JObject>(data,
+                new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
+            if (world == null) return CreateLocalConfig();
+
+            SupplementWorldOptions(world, JObject.FromObject(Config.DEFAULT));
+            return world.ToObject<Config>();
+        }
+
+        // Combine the sparse options before deserializing so the ordinary template callback
+        // fills factory values and the effective config remains suitable for publishing.
+        private static void SupplementWorldOptions(JObject world, JObject defaults) {
+            if (!JToken.DeepEquals(world["$type"], defaults["$type"])) return;
+            foreach (var setting in defaults.Properties()) {
+                if (setting.Value is not JObject inherited) continue;
+                if (world[setting.Name] is JObject option) {
+                    if (option.Value<bool?>("IsDirty") == false) world[setting.Name] = inherited.DeepClone();
+                    else SupplementWorldOptions(option, inherited);
+                } else if (world[setting.Name] == null && inherited["IsDirty"] != null) {
+                    world[setting.Name] = inherited.DeepClone();
+                }
+            }
+        }
+
+        private static void WriteOptions(string path, string data) {
+            string temporary = path + ".tmp";
+            File.WriteAllText(temporary, data);
+            if (File.Exists(path)) File.Replace(temporary, path, null);
+            else File.Move(temporary, path);
+        }
+
         private static string PrepareConfigPath(WorldMeta meta) {
             Directory.CreateDirectory(meta.Local.Path);
             return meta.Local.Path + "/Config.json";
@@ -213,7 +284,7 @@ namespace Arterra.Core.Storage {
         /// static location. </summary>
         public static void CreateWorld() {
             WORLD_SELECTION.AddFirst(new WorldMeta(Guid.NewGuid().ToString()));
-            Config.CURRENT = Config.Create();
+            Config.CURRENT = CreateLocalConfig();
             _ = SaveOptions();
             _ = SaveMeta();
         }

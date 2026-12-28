@@ -1,9 +1,14 @@
 using Arterra.Configuration;
+using Arterra.Configuration.Gameplay;
 using Arterra.Core.Events;
+using Arterra.Core.Network;
+using Arterra.GamePlay;
 using Arterra.GamePlay.UI;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -14,7 +19,12 @@ namespace Arterra.Data.Entity.Behavior {
         private ColliderUpdateBehavior collider;
         private VitalityBehavior vitality;
         private PlayerInventoriesBehavior inventories;
+        private NetEventStream<Gamemodes> gamemodeStream;
+        private ChildUpdate broadcastGamemodes;
         [JsonProperty] private bool respawned;
+
+        private static readonly FieldInfo[] gamemodeFields = typeof(Gamemodes)
+            .GetFields(BindingFlags.Instance | BindingFlags.Public);
 
         public override void AddBehaviorDependencies(Dictionary<Behaviors, int> hierarchy) {
             hierarchy.TryAdd(Behaviors.Vitality, hierarchy.Count);
@@ -36,6 +46,7 @@ namespace Arterra.Data.Entity.Behavior {
             if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_CheckDecay, CheckDecay);
             self.eventCtrl.AddEventHandler(GameEvent.Entity_Respawn, OnRespawn);
             OnStartup();
+            RefreshGamemodeStream();
         }
 
         private void CheckDecay(object source, object target, object context) {
@@ -44,11 +55,15 @@ namespace Arterra.Data.Entity.Behavior {
             check.Value.Depleted |= !inventories.HasItems;
         }
 
-        private void OnRespawn(object source, object target, object context) => respawned = true;
+        private void OnRespawn(object source, object target, object context) {
+            respawned = true;
+            ReleaseGamemodeStream();
+        }
 
         public override void Disable(BehaviorEntity.Animal self) {
             self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Death, OnDeath);
             self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Respawn, OnRespawn);
+            ReleaseGamemodeStream();
             RemoveHandles();
             self.eventCtrl.RemoveEventHandler(GameEvent.Entity_CheckDecay, CheckDecay);
             this.self = null;
@@ -80,6 +95,7 @@ namespace Arterra.Data.Entity.Behavior {
         }
 
         public override void InitializeVisual(BehaviorEntity.Animal self) {
+            RefreshGamemodeStream();
             UpdateOwnerLayers();
             if (!self.IsOwner || indicator == null || vitality.IsDead) return;
             Config.CURRENT.System.RemoveHook("Statistics:Display", indicator.ToggleStatDisplay);
@@ -164,6 +180,47 @@ namespace Arterra.Data.Entity.Behavior {
         private void BlockNegativeDelta(object srcId, object _, object cxt) {
             RefTuple<float> info = (RefTuple<float>)cxt;
             info.Value = math.max(info.Value, 0);
+        }
+
+        private void RefreshGamemodeStream() {
+            bool send = self.IsAuthority && PlayerHandler.Players.Any(player => ReferenceEquals(player.Value, self));
+            bool receive = !self.IsAuthority && self.IsOwner;
+            if (!send && !receive) {
+                ReleaseGamemodeStream();
+                return;
+            }
+            if (gamemodeStream != null) return;
+
+            gamemodeStream = new NetEventStream<Gamemodes>("Player.Gamemodes",
+                NetworkPermission.Server, NetworkPermission.Owner, receive ? ApplyGamemodes : null);
+            gamemodeStream.Register(self);
+            if (send) {
+                Config.CURRENT.System.AddHook("Gamemode",
+                    (ref object modes) => gamemodeStream.Fire((Gamemodes)modes)
+                );
+            }
+        }
+
+        private static void ApplyGamemodes(Gamemodes modes) {
+            var config = Config.CURRENT;
+            object previous = config.GamePlay.Gamemodes.value;
+            config.GamePlay.Gamemodes.value = modes;
+            object updated = modes;
+            foreach (var field in gamemodeFields) {
+                object value = field.GetValue(updated);
+                if (!Equals(field.GetValue(previous), value))
+                    PaginatedUIEditor.VerifyUpdateHooks(field, ref value);
+            }
+        }
+
+        private void ReleaseGamemodeStream() {
+            if (gamemodeStream == null) return;
+            gamemodeStream.Dispose();
+            gamemodeStream = null;
+            if (broadcastGamemodes != null) {
+                Config.CURRENT.System.RemoveHook("Gamemode", broadcastGamemodes);
+                broadcastGamemodes = null;
+            }
         }
     }
 }

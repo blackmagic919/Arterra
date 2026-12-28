@@ -20,6 +20,7 @@ namespace Arterra.Data.Entity.Behavior {
     public class PlayerEffectsSettings : IBehaviorSetting {
         ///<summary>Name of settings object in UI generation</summary>
         [JsonIgnore] public static string Name => "Animator";
+        [UIConditional("RemoteClient:Disable")]
         public string AnimatorPath = "Player";
         public float AverageBlinkTime = 3.0f;
         public float BlinkVariance = 0.5f;
@@ -171,7 +172,11 @@ namespace Arterra.Data.Entity.Behavior {
             Bind(GameEvent.Item_UseTool, (_, _, cxt) => {
                 if (cxt is string anim) SetTrigger(anim);
             });
-            Bind(GameEvent.Item_DrawBow, (_, _, __) => SetDrawingBow(true));
+            Bind(GameEvent.Item_DrawBow, (_, _, context) => {
+                SetDrawingBow(true);
+                if (context is string sound) 
+                    AudioManager.CreateEvent(sound, self.position);
+            });
             Bind(GameEvent.Item_ReleaseBow, (_, _, __) => SetDrawingBow(false));
             Bind(GameEvent.Action_LookGradual, (_, _, cxt) => {
                 if (cxt is not RefTuple<(float, float)> look) return;
@@ -204,7 +209,7 @@ namespace Arterra.Data.Entity.Behavior {
             isSwimming = true;
 
             AudioManager.StopEvent(SubmergedSound, false);
-            if (self.IsOwner) SubmergedSound = AudioManager.CreateEvent(AudioEvents.Action_WaterSubmerged);
+            if (self.IsOwner) SubmergedSound = AudioManager.CreateEvent("Action_WaterSubmerged");
         }
 
         private void PlayStopSwim(object srcId, object target, object density) {

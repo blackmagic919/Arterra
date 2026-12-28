@@ -29,5 +29,5 @@ MonoBehaviour:
       type: {class: ProjectileTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         LaunchSpeedMultiplier: 2.5
-        FireSound: 2001
+        FireSound: Item_PlainArrowFire
         ProjectileEntity: Arrow

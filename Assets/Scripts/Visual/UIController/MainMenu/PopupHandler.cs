@@ -141,7 +141,7 @@ namespace Arterra.GamePlay.UI {
                 content = slot.transform.Find("Content");
                 animator = slot.GetComponent<Animator>();
                 var close = slot.transform.Find("Close")?.GetComponent<Button>();
-                close?.onClick.AddListener(() => {
+                close?.AddClickListener(() => {
                     if (ActivePopup != null) acknowledge?.Invoke(ActivePopup);
                 });
             }

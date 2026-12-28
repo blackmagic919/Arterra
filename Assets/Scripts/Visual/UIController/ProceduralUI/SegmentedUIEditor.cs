@@ -389,7 +389,7 @@ public static class SegmentedUIEditor
                 break;
             default:
                 Button buttonField = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/SegmentedUI/Drop_Arrow"), GetSegmentContent(parent)).GetComponent<Button>(); bool isOpen = false;
-                buttonField.onClick.AddListener(() => {
+                buttonField.AddClickListener(() => {
                     isOpen = !isOpen;
                     if(isOpen) CreateOptionDisplay(cValue, parent, ChildRequest, rule, displayFlags);
                     else ReleaseDisplay(parent);

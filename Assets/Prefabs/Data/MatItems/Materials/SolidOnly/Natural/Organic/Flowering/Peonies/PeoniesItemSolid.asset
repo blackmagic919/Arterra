@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf48acaac850943528925f56e21af8f7, type: 3}
   m_Name: PeoniesItemSolid
   m_EditorClassIdentifier: 
-  Name: Peonies:Solid
+  Name: Peonies
   Tags:
     Reg:
       value: []
-  TextureName: Peonies
+  TextureName: PeoniesItem
   Description: Vibrant Pink Flower found Growing Together in Meadows
   MaterialName: Peonies
   MaterialState: 0

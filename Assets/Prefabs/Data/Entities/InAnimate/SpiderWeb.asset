@@ -89,8 +89,8 @@ MonoBehaviour:
     - rid: 5778504888424333536
       type: {class: ProjectileEffectsSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
-        FlybySound: 3004
-        HitSound: 3005
+        FlybySound: Entity_WebFlyby
+        HitSound: Entity_WebHit
     - rid: 5778504888424333638
       type: {class: EntityItemSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

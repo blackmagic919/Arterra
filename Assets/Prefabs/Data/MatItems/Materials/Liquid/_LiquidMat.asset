@@ -30,5 +30,5 @@ MonoBehaviour:
     - rid: 5295427382668427439
       type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        OnTouchEvent: 4004
-        OnRemoveEvent: 0
+        OnTouchEvent: Action_SwimWater
+        OnRemoveEvent: ''

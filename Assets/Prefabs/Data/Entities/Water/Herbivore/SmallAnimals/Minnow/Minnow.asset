@@ -285,12 +285,12 @@ MonoBehaviour:
               value:
               - EdibleType:
                   tagValue: 0
-                  registryValue: Moss:Solid
+                  registryValue: Moss
                 Policy: 0
                 Nutrition: 6
               - EdibleType:
                   tagValue: 0
-                  registryValue: SaturatedWater:Liquid
+                  registryValue: SaturatedWater
                 Policy: 0
                 Nutrition: 4
         ConsumptionRate: 0.25
@@ -777,7 +777,7 @@ MonoBehaviour:
       data:
         StepDistance: 1
         TouchState: 1
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5295427382668427448
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

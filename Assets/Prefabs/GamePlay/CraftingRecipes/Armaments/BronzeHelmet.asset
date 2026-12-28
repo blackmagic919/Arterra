@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - BronzeHelmet
-    - Bronze:Solid
+    - Bronze
   Recipe:
     value:
       materials:

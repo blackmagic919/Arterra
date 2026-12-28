@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Arterra.Editor;
 using Arterra.Engine.Audio;
 using FMOD.Studio;
 using Newtonsoft.Json;
@@ -10,8 +11,10 @@ namespace Arterra.Data.Entity.Behavior {
     [Serializable]
     public class ProjectileEffectsSettings : IBehaviorSetting {
         [JsonIgnore] public static string Name => "Projectile Effects";
-        public AudioEvents FlybySound;
-        public AudioEvents HitSound;
+        [RegistryReference("AudioEvents")]
+        public string FlybySound;
+        [RegistryReference("AudioEvents")]
+        public string HitSound;
 
         public object Clone() {
             return new ProjectileEffectsSettings {

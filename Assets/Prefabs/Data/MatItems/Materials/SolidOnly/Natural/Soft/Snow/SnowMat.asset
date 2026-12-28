@@ -26,7 +26,7 @@ MonoBehaviour:
             rid: -2
   Names:
     value:
-    - Snow:Solid
+    - Snow
     - Void
     - Snow
     - Tesselation
@@ -71,5 +71,5 @@ MonoBehaviour:
     - rid: 5295427349367226536
       type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        OnTouchEvent: 4102
-        OnRemoveEvent: 0
+        OnTouchEvent: Action_StepSnow
+        OnRemoveEvent: ''

@@ -19,7 +19,7 @@ MonoBehaviour:
   Names:
     value:
     - WoodPulp
-    - WoodPulp:Solid
+    - WoodPulp
     - Void
   terrainData:
     Texture: 0

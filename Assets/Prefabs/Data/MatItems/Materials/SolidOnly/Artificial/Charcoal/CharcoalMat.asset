@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - Void
     - CharcoalRaw
-    - Charcoal:Solid
+    - Charcoal
   terrainData:
     Texture: 1
     textureScale: 2

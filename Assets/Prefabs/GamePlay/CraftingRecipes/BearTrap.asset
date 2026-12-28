@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - BearTrap
-    - Steel:Solid
+    - Steel
   Recipe:
     value:
       materials:

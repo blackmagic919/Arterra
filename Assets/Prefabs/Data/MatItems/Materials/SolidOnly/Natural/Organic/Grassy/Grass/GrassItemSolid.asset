@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf48acaac850943528925f56e21af8f7, type: 3}
   m_Name: GrassItemSolid
   m_EditorClassIdentifier: 
-  Name: Grass:Solid
+  Name: Grass
   Tags:
     Reg:
       value: []
-  TextureName: Grass
+  TextureName: GrassItem
   Description: Common Green Vegetation found Growing on the Ground
   MaterialName: Grass
   MaterialState: 0

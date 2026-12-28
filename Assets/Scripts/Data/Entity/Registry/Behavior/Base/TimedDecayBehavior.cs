@@ -11,8 +11,11 @@ namespace Arterra.Data.Entity.Behavior {
     [Serializable]
     public class TimedDecaySettings : IBehaviorSetting {
         [JsonIgnore] public static string Name => "Timed Decay";
+        [UIConditional("RemoteClient:Disable")]
         public float DecayTime = 300f;
+        [UIConditional("RemoteClient:Disable")]
         public bool OrganicDecay = true;
+        [UIConditional("RemoteClient:Disable")]
         public Option<List<InteractEvent>> InteractEvents;
 
         [Serializable]

@@ -54,7 +54,7 @@ namespace Arterra.GamePlay.UI.ToolTips {
             var ignore = slot.transform.Find("Ignore")?.GetComponent<Button>();
             if (ignore == null) return;
             ignore.gameObject.SetActive(true);
-            ignore.onClick.AddListener(() => TooltipPipeline.Instance?.IgnoreToolTip(ActiveTooltip?.Config.PrefabPath));
+            ignore.AddClickListener(() => TooltipPipeline.Instance?.IgnoreToolTip(ActiveTooltip?.Config.PrefabPath));
         }
 
         public void ShowToolTipImmediate(TooltipData tooltip) => Show(tooltip, immediate: true);
@@ -134,7 +134,7 @@ namespace Arterra.GamePlay.UI.ToolTips {
             MinimizeButton = ToolTipRoot.transform.Find("Minimize").GetComponent<Button>();
             SeeHidden = ToolTipRoot.transform.Find("SeeHidden").GetComponent<Button>();
             
-            MinimizeButton.onClick.AddListener(() => {
+            MinimizeButton.AddClickListener(() => {
                 bool active = !ActiveMenuAnimator.GetBool("IsOpen");
                 ActiveMenuAnimator.SetBool("IsOpen", active);
                 PastMenuAnimator.SetBool("IsOpen", active);
@@ -146,7 +146,7 @@ namespace Arterra.GamePlay.UI.ToolTips {
                 EventSystem.current.SetSelectedGameObject(null);
             });
             
-            SeeHidden.onClick.AddListener(() => {
+            SeeHidden.AddClickListener(() => {
                 MinimizeButton.image.sprite = Resources.Load<Sprite>("Prefabs/GameUI/Popups/Icons/Minimize");
                 ActiveMenuAnimator.SetBool("IsOpen", true);
                 PastMenuAnimator.SetBool("IsOpen", true);

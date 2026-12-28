@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="MixerGroup" id="{0e493df6-653f-4b4a-b18e-354e88e58b31}">
+		<property name="name">
+			<value>Furnace</value>
+		</property>
+		<relationship name="effectChain">
+			<destination>{5898ed5d-b537-4fb3-849e-4651658705be}</destination>
+		</relationship>
+		<relationship name="panner">
+			<destination>{be0fcf54-3af3-4616-b117-05afe4d42563}</destination>
+		</relationship>
+		<relationship name="output">
+			<destination>{9c13cd26-9991-4292-9451-9e6864951a5a}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusEffectChain" id="{5898ed5d-b537-4fb3-849e-4651658705be}">
+		<relationship name="effects">
+			<destination>{a29aeb74-826b-4c79-bec1-65d19ddf4412}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusPanner" id="{be0fcf54-3af3-4616-b117-05afe4d42563}" />
+	<object class="MixerBusFader" id="{a29aeb74-826b-4c79-bec1-65d19ddf4412}" />
+</objects>

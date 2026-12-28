@@ -617,73 +617,73 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3161
+              sound: Entity_RabbitAttack
               chance: 1
           - trigger: 39
             effect:
-              sound: 3162
+              sound: Entity_RabbitHurt
               chance: 1
         StateSounds:
           value:
           - state: 0
             frequency: 2
             effect:
-              sound: 3160
+              sound: Entity_RabbitSqueak
               chance: 0.5
           - state: 100
             frequency: 3
             effect:
-              sound: 3160
+              sound: Entity_RabbitSqueak
               chance: 0.5
           - state: 200
             frequency: 3
             effect:
-              sound: 3160
+              sound: Entity_RabbitSqueak
               chance: 0.5
           - state: 300
             frequency: 3
             effect:
-              sound: 3160
+              sound: Entity_RabbitSqueak
               chance: 0.5
           - state: 50100
             frequency: 3
             effect:
-              sound: 3160
+              sound: Entity_RabbitSqueak
               chance: 0.5
           - state: 30300
             frequency: 3
             effect:
-              sound: 3160
+              sound: Entity_RabbitSqueak
               chance: 0.5
           - state: 20200
             frequency: 1.5
             effect:
-              sound: 3163
+              sound: Entity_RabbitMate
               chance: 0.75
           - state: 0
             frequency: 5
             effect:
-              sound: 3160
+              sound: Entity_RabbitSqueak
               chance: 0.5
           - state: 40000
             frequency: 1.5
             effect:
-              sound: 3160
+              sound: Entity_RabbitSqueak
               chance: 0.5
           - state: 50000
             frequency: 1.5
             effect:
-              sound: 3160
+              sound: Entity_RabbitSqueak
               chance: 0.5
           - state: 30500
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30400
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
         triggerMode: 2
         AliveOnly: 1

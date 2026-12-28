@@ -31,12 +31,12 @@ namespace Arterra.Data.Entity.Behavior {
                 Behaviors.Breathing,
                 Behaviors.Indicators,
                 Behaviors.Vitality,
+                Behaviors.PlayerInteraction,
                 Behaviors.PlayerInventories,
                 Behaviors.PlayerCrafting,
                 Behaviors.PlayerArmor,
                 Behaviors.PlayerCamera,
                 Behaviors.PlayerMovement,
-                Behaviors.PlayerInteraction,
                 Behaviors.PlayerEffects,
                 Behaviors.PlayerIdentity,
                 Behaviors.PlayerStats,
@@ -119,12 +119,12 @@ namespace Arterra.Data.Entity.Behavior {
             hierarchy.TryAdd(Behaviors.PlayerIdentity, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerStats, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerChat, hierarchy.Count);
+            hierarchy.TryAdd(Behaviors.PlayerInteraction, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerInventories, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerCrafting, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerArmor, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerCamera, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerMovement, hierarchy.Count);
-            hierarchy.TryAdd(Behaviors.PlayerInteraction, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerEffects, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.TimedDecay, hierarchy.Count);
             hierarchy.TryAdd(Behaviors.PlayerBaseLogicHandler, hierarchy.Count);

@@ -20,8 +20,8 @@ MonoBehaviour:
     value:
     - 
     - SteelHoe
-    - Wood:Solid
-    - Steel:Solid
+    - Wood
+    - Steel
   Recipe:
     value:
       materials:

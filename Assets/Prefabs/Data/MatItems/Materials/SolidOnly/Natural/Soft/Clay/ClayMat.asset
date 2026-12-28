@@ -22,7 +22,7 @@ MonoBehaviour:
             rid: 5295427349367226532
   Names:
     value:
-    - Clay:Solid
+    - Clay
     - Void
     - Clay
   terrainData:
@@ -63,5 +63,5 @@ MonoBehaviour:
     - rid: 5295427349367226532
       type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        OnTouchEvent: 4108
-        OnRemoveEvent: 0
+        OnTouchEvent: Action_StepMud
+        OnRemoveEvent: ''

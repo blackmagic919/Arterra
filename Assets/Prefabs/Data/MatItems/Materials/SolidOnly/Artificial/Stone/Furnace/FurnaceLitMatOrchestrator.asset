@@ -18,7 +18,7 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Furnace:Solid
+    - Furnace
     - FurnaceIcon
     - Void
     - Furnace

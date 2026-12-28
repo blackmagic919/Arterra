@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Names:
     value:
-    - Chest:Solid
+    - Chest
     - Void
     - Chest
     - ChestIcon
@@ -51,6 +51,8 @@ MonoBehaviour:
   DisplayIcon: 3
   MaxSlotCount: 20
   OpenEvent: 3011
+  OpenSound: Interaction_ChestOpen
+  CloseSound: Interaction_ChestClose
   MaterialDrops:
     SolidItem:
       DropItem: 0

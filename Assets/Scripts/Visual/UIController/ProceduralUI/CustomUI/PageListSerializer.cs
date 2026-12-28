@@ -28,12 +28,12 @@ public class PageListSerializer : IConverter{
         }
         
         Button PaginateButton = parent.AddComponent<Button>();
-        PaginateButton.onClick.AddListener(() => {
+        PaginateButton.AddClickListener(() => {
             GameObject newPage = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/PaginatedUI/Page"), page.transform.parent);
             Button ReturnButton = GetPageReturn(newPage).GetComponent<Button>();
             page.SetActive(false);
 
-            ReturnButton.onClick.AddListener(() => { 
+            ReturnButton.AddClickListener(() => {
                 GameObject.Destroy(newPage); 
                 page.SetActive(true);
             });
@@ -44,7 +44,7 @@ public class PageListSerializer : IConverter{
             Button listRemove = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/PaginatedUI/ListRemove"), GetPageHeader(newPage)).GetComponent<Button>();
             ForceLayoutRefresh(GetPageHeader(newPage));
             listAdd.interactable = rule != Rule.Disable;
-            listAdd.onClick.AddListener(() => {
+            listAdd.AddClickListener(() => {
                 ChildRequest((ref object parentObj) => {
                     cValue = parentObj; 
                     ((IList)cValue).Add(CreateInstance(field.FieldType.GetGenericArguments()[0]));
@@ -54,7 +54,7 @@ public class PageListSerializer : IConverter{
                 });
             });
             listRemove.interactable = rule != Rule.Disable;
-            listRemove.onClick.AddListener(() => {
+            listRemove.AddClickListener(() => {
                 if(((IList)cValue).Count == 0) return;
                 ChildRequest((ref object parentObj) => {
                     cValue = parentObj; 

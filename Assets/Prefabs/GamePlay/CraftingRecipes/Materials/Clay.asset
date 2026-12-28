@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Clay:Solid
-    - Sand:Solid
-    - Gravel:Solid
+    - Clay
+    - Sand
+    - Gravel
   Recipe:
     value:
       materials:

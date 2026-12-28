@@ -18,9 +18,9 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Copper:Solid
-    - Bedrock:Solid
-    - Bronze:Solid
+    - Copper
+    - Bedrock
+    - Bronze
   StartTemperature: 400
   EndTemperature: 1000
   Inputs:

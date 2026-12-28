@@ -19,6 +19,7 @@ MonoBehaviour:
   TextureName: WoodenBow
   Description: 'Simple Tool For Firing Arrows '
   MaxDurability: 50
+  DrawSound: Interaction_BowDraw
   MinDrawTime: 0.25
   FullDrawTime: 2
   MaxLaunchSpeed: 25

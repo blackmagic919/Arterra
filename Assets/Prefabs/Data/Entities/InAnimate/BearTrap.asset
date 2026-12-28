@@ -33,7 +33,7 @@ MonoBehaviour:
           y: 0.2
           z: 1.7
       BehaviorList:
-        value: 0500000000000000ed03000001040000fb030000f203000002040000
+        value: 0500000000000000ed03000001040000fb030000f20300000204000007000000
       Settings:
         value:
           value:
@@ -58,7 +58,10 @@ MonoBehaviour:
           - value:
               value:
                 rid: 1938325168930685190
-      _prevBehaviorCount: 7
+          - value:
+              value:
+                rid: 8300000000000000100
+      _prevBehaviorCount: 8
   references:
     version: 2
     RefIds:
@@ -174,3 +177,22 @@ MonoBehaviour:
       type: {class: ExplodedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
         DropEntity: EntityItem
+    - rid: 8300000000000000100
+      type: {class: AnimalSoundBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        EventSounds:
+          value:
+          - trigger: 40
+            effect:
+              sound: Interaction_BearTrapPrime
+              chance: 1
+          - trigger: 41
+            effect:
+              sound: Interaction_BearTrapActivate
+              chance: 1
+        StateSounds:
+          value: []
+        triggerMode: 2
+        AliveOnly: 1
+        RepeatingSounds:
+          value: []

@@ -3,6 +3,8 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 using Arterra.Configuration;
+using Arterra.Editor;
+using Arterra.Engine.Audio;
 
 namespace Arterra.GamePlay.UI {
     public static class PanelNavbarManager {
@@ -97,7 +99,9 @@ namespace Arterra.GamePlay.UI {
 
                 PanelItem = GameObject.Instantiate(PanelTemp, NavBar.transform);
                 PanelItem.GetComponent<Image>().sprite = NavHandler.GetNavIcon();
-                PanelItem.GetComponent<Button>().onClick.AddListener(() => PanelNavbarManager.Activate(name));
+                PanelItem.GetComponent<Button>().AddClickListener(() => {
+                    PanelNavbarManager.Activate(name);
+                });
             }
 
             public void Activate() {

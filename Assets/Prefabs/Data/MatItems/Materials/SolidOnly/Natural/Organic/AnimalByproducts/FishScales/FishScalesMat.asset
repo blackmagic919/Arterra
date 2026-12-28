@@ -18,7 +18,7 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - FishScales:Solid
+    - FishScales
     - Void
     - FishScales
   terrainData:

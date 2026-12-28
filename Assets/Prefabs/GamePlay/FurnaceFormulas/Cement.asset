@@ -18,14 +18,14 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Iron:Solid
-    - Coal:Solid
-    - Steel:Solid
+    - Iron
+    - Coal
+    - Steel
     - LimestonePowder
-    - Stone:Solid
-    - Marble:Solid
-    - Clay:Solid
-    - Sand:Solid
+    - Stone
+    - Marble
+    - Clay
+    - Sand
   StartTemperature: 400
   EndTemperature: 1000
   Inputs:

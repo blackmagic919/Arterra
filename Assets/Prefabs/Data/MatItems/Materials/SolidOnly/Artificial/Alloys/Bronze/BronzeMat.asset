@@ -19,7 +19,7 @@ MonoBehaviour:
   Names:
     value:
     - BronzeRaw
-    - Bronze:Solid
+    - Bronze
     - Void
   terrainData:
     Texture: 0

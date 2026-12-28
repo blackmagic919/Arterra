@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - FishingRod
-    - Wood:Solid
+    - Wood
     - String
     - Hook
   Recipe:

@@ -14,7 +14,9 @@ namespace Arterra.Data.Entity.Behavior {
     public class ColliderUpdateSettings : IBehaviorSetting{
         ///<summary>Name of settings object in UI generation</summary>
         [JsonIgnore] public static string Name => "Collider";
+        [UIConditional("RemoteClient:Disable")]
         public InteractType interactType;
+        [UIConditional("RemoteClient:Disable")]
         public bool UseGravity = true;
         public enum InteractType {
             Regular,

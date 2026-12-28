@@ -65,7 +65,7 @@ public static class PaginatedUIEditor
         GameObject page = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/PaginatedUI/Page"), content.transform);
         GameObject ret = page.transform.Find("TopPanel").Find("Return").gameObject;
         if(OnReturn == null) ret.transform.parent.gameObject.SetActive(false);
-        else ret.GetComponent<Button>().onClick.AddListener(() => { 
+        else ret.GetComponent<Button>().AddClickListener(() => {
             GameObject.Destroy(page);
             OnReturn(); 
         });
@@ -282,12 +282,12 @@ public static class PaginatedUIEditor
                 break;
             default: //create new page
                 Button PaginateButton = parent.AddComponent<Button>();
-                PaginateButton.onClick.AddListener(() => {
+                PaginateButton.AddClickListener(() => {
                     GameObject newPage = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/PaginatedUI/Page"), page.transform.parent);
                     Button ReturnButton = GetPageReturn(newPage).GetComponent<Button>();
                     page.SetActive(false);
 
-                    ReturnButton.onClick.AddListener(() => { 
+                    ReturnButton.AddClickListener(() => {
                         GameObject.Destroy(newPage); 
                         page.SetActive(true);
                     });

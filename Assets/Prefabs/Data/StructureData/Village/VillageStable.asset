@@ -35,7 +35,7 @@ MonoBehaviour:
     - M:Chest
     - WheatStalk
     - Carrot
-    - Leather:Solid
+    - Leather
   MapData:
     Enabled: 1
     Value:

@@ -42,12 +42,15 @@ namespace Arterra.Data.Material {
         public virtual bool CanPlaceLayout(int3 origin, int3 rotation, int layout) =>
             layout >= 0 && layout < LayoutCount && GetLayout(layout).AllowsRotation(rotation);
 
-        public bool TryResolveLayout(int3 keystone, float3 direction, out int3 rotation, out int layout) {
+        protected virtual bool MatchesSupportDirection(int layout, int3 rotation, int3 supportDirection) => true;
+
+        public bool TryResolveLayout(int3 keystone, float3 direction, int3 supportDirection, out int3 rotation, out int layout) {
             rotation = int3.zero;
             for (layout = 0; layout < LayoutCount; layout++) {
                 StructureLayout placement = GetLayout(layout);
                 int3 preferred = placement.GetRotation(direction);
-                if (CanPlaceLayout(placement.GetOrigin(keystone, preferred), preferred, layout)) {
+                if (MatchesSupportDirection(layout, preferred, supportDirection) &&
+                    CanPlaceLayout(placement.GetOrigin(keystone, preferred), preferred, layout)) {
                     rotation = preferred;
                     return true;
                 }
@@ -57,7 +60,7 @@ namespace Arterra.Data.Material {
                 for (candidate.x = 0; candidate.x < count.x; candidate.x++) {
                     for (candidate.y = 0; candidate.y < count.y; candidate.y++) {
                         for (candidate.z = 0; candidate.z < count.z; candidate.z++) {
-                            if (math.all(candidate == preferred)) continue;
+                            if (math.all(candidate == preferred) || !MatchesSupportDirection(layout, candidate, supportDirection)) continue;
                             if (!CanPlaceLayout(placement.GetOrigin(keystone, candidate), candidate, layout)) continue;
                             rotation = candidate;
                             return true;
@@ -145,7 +148,10 @@ namespace Arterra.Data.Material {
         public override int LayoutCount => 1;
         public override StructureLayout GetLayout(int layout = 0) => Layout;
 
-        protected bool InstallGeneratedLayoutPart(int3 coord, MaterialData.MetaConstructor constructor) {
+        protected bool TryConsumeGeneratedLayout(ref MapMetadata metadata, out MaterialData.MetaConstructor constructor) {
+            if (!metadata.TryGet(out constructor)) return false;
+            metadata = metadata.Remove<MaterialData.MetaConstructor>();
+
             // The first setting gives the structure-local displacement to the keystone as x,y,z.
             if (constructor.ConfigSettings.value is not { Count: > 0 } settings) return true;
             var parts = settings[0]?.Split(',');
@@ -157,7 +163,7 @@ namespace Arterra.Data.Material {
             int3 delta = math.mul(basis, new int3(x, y, z));
             int3 forward = constructor.ModelData.Enabled
                 ? ModelRenderInfo.GetRotation(constructor.ModelData.Value.Direction).c2 : basis.c2;
-            InstallPlacementMetadata(coord, coord + delta, Layout.GetRotation(forward), 0);
+            metadata = metadata.Set(new StructurePartInfo { Delta = delta, Rotation = Layout.GetRotation(forward) });
             return math.all(delta == 0);
         }
     }

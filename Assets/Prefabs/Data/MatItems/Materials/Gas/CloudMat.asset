@@ -19,7 +19,7 @@ MonoBehaviour:
   Names:
     value:
     - Void
-    - Water:Liquid
+    - Water
   terrainData:
     Texture: 0
     textureScale: 5

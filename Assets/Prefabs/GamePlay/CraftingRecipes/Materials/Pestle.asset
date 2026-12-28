@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Bedrock:Solid
-    - Stone:Solid
+    - Bedrock
+    - Stone
     - Pestle
   Recipe:
     value:

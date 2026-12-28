@@ -18,7 +18,7 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Furnace:Solid
+    - Furnace
     - FurnaceIcon
     - Void
     - Furnace
@@ -94,6 +94,9 @@ MonoBehaviour:
   MaxFuelSlotCount: 3
   MaxRecipeSlotCount: 12
   OpenEvent: 3012
+  OpenSound: Interaction_FurnaceOpen
+  CloseSound: Interaction_FurnaceClose
+  CracklingSound: Interaction_FurnaceCrackling
   references:
     version: 2
     RefIds: []

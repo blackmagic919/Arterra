@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - LeatherBoots
-    - Leather:Solid
+    - Leather
   Recipe:
     value:
       materials:

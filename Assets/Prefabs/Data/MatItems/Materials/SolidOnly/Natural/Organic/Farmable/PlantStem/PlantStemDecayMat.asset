@@ -16,7 +16,7 @@ MonoBehaviour:
     value:
     - PlantStem
     - Wheat
-    - PlantStem:Solid
+    - PlantStem
     - 
     - WheatSeededSoil
   SelfCondition:

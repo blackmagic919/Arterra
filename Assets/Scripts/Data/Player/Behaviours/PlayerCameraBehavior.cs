@@ -23,10 +23,13 @@ namespace Arterra.Data.Entity.Behavior {
         /// <summary>Mouse/controller look sensitivity multiplier.</summary>
         public float Sensitivity = 2f;
         /// <summary>Whether camera pitch is clamped around the x-axis.</summary>
+        [UIConditional("RemoteClient:Disable")]
         public bool clampVerticalRotation = true;
         /// <summary>Minimum pitch angle (look down limit).</summary>
+        [UIConditional("RemoteClient:Disable")]
         public float MinimumX = -90f;
         /// <summary>Maximum pitch angle (look up limit).</summary>
+        [UIConditional("RemoteClient:Disable")]
         public float MaximumX = 90f;
         /// <summary>If true, camera and character rotation are interpolated.</summary>
         public bool smooth;

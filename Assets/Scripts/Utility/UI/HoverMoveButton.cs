@@ -24,7 +24,7 @@ namespace Arterra.GamePlay.UI {
         public void AddClickListener(UnityEngine.Events.UnityAction cb) {
             if (button == null) return;
             button.onClick.RemoveAllListeners();
-            button.onClick.AddListener(cb);
+            button.AddClickListener(cb);
         }
 
         public void Lock() {

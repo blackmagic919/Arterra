@@ -25,11 +25,17 @@ namespace Arterra.Data.Entity.Behavior {
     public class PhysicalitySetting : IBehaviorSetting {
         ///<summary>Name of settings object in UI generation</summary>
         [JsonIgnore] public static string Name => "Vitality";
+        [UIConditional("RemoteClient:Disable")]
         public float weight;
+        [UIConditional("RemoteClient:Disable")]
         public float StartHealthPercent = 0.7f;
+        [UIConditional("RemoteClient:Disable")]
         public float StartHealthVariance = 0.2f;
+        [UIConditional("RemoteClient:Disable")]
         public float MaxHealth;
+        [UIConditional("RemoteClient:Disable")]
         public float NaturalRegen;
+        [UIConditional("RemoteClient:Disable")]
         public float InvincTime;
 
         public object Clone() {

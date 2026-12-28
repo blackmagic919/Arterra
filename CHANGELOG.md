@@ -1,5 +1,24 @@
 ## [Unreleased]
 
+## Added
+- Sounds for UI, interactions and entities
+- Default config and ways to change the default
+- Display settings for brightness and shading
+
+## Changed
+- Simplified behavior responsibilities
+- Cumulus and cirrus cloud generation (thinner clumped clouds)
+- Atmosphere biome height interpretation, so clouds are at constant height above sea-level
+- Audio events now use a registry which is configurable to users
+
+## Fixed
+- Ridable movement on horses and camels
+- Made clients unable to change server-side settings
+- Chests breaking keybinds when spamming
+- Events run local first now so server handlers can override context before sent to client
+- Made boats faster
+
+
 ## [0.3.2] - 2026-12-25
 
 ## Fixed

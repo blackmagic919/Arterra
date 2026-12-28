@@ -281,7 +281,7 @@ public class SelectionHandler : MonoBehaviour
         if (meta.Type != GalaxyType.Local && !string.IsNullOrEmpty(meta.Remote.PreviewInfoUrl))
             _ = LoadPreviewImageAsync(meta.Remote.PreviewInfoUrl, image, previewLoads.Token);
 
-        newSelection.GetComponent<Button>().onClick.AddListener(async () => {
+        newSelection.GetComponent<Button>().AddClickListener(async () => {
             if (!active || MenuHandler.IsTransitioning) return;
             HaltPendingTasks();
             if (meta.Type == GalaxyType.DirectWAN) {

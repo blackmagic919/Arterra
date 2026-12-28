@@ -150,7 +150,7 @@ namespace Arterra.Data.Intrinsic.Furnace {
             Deactivate();
 
             Button ReturnButton = RecipeDisplay.Find("Return").GetComponent<Button>();
-            ReturnButton.onClick.AddListener(() => DeactivateRecipeDisplay());
+            ReturnButton.AddClickListener(() => DeactivateRecipeDisplay());
             SearchInput.onValueChanged.AddListener(DeactivateRecipeDisplay);
 
             var invInput = new StackInventory(settings.MaxInputSlotCount);
@@ -163,7 +163,7 @@ namespace Arterra.Data.Intrinsic.Furnace {
             InvDisplays[(int)FurnaceMaterial.InvIndex.Input].InitializeHorizontalDisplay(center, false);
             InvDisplays[(int)FurnaceMaterial.InvIndex.Output].InitializeVerticalDisplay(right, true);
             Button MatchButton = displayFurnace.GetComponent<Button>();
-            MatchButton.onClick.AddListener(() => {
+            MatchButton.AddClickListener(() => {
                 matchRecipe(ActiveRecipe);
                 EventSystem.current.SetSelectedGameObject(null);
             });

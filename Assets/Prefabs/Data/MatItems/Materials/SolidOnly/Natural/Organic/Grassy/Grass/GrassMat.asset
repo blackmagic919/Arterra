@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Names:
     value:
-    - Grass:Solid
+    - Grass
     - Void
     - Grass
     - Shell

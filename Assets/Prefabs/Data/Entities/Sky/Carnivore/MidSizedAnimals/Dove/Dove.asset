@@ -796,68 +796,68 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3461
+              sound: Entity_DoveAttack
               chance: 1
           - trigger: 39
             effect:
-              sound: 3463
+              sound: Entity_DoveHurt
               chance: 1
         StateSounds:
           value:
           - state: 0
             frequency: 2
             effect:
-              sound: 3460
+              sound: Entity_DoveCoo
               chance: 0.25
           - state: 100
             frequency: 3
             effect:
-              sound: 3460
+              sound: Entity_DoveCoo
               chance: 0.25
           - state: 200
             frequency: 3
             effect:
-              sound: 3460
+              sound: Entity_DoveCoo
               chance: 0.25
           - state: 300
             frequency: 3
             effect:
-              sound: 3460
+              sound: Entity_DoveCoo
               chance: 0.25
           - state: 50100
             frequency: 3
             effect:
-              sound: 3460
+              sound: Entity_DoveCoo
               chance: 0.5
           - state: 30300
             frequency: 3
             effect:
-              sound: 3460
+              sound: Entity_DoveCoo
               chance: 0.5
           - state: 40000
             frequency: 3
             effect:
-              sound: 3460
+              sound: Entity_DoveCoo
               chance: 0.5
           - state: 50000
             frequency: 3
             effect:
-              sound: 3460
+              sound: Entity_DoveCoo
               chance: 0.5
           - state: 20200
             frequency: 1.5
             effect:
-              sound: 3462
+              sound: Entity_DoveMate
               chance: 0.75
           - state: 30500
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30400
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
         triggerMode: 2
         AliveOnly: 1
@@ -865,7 +865,7 @@ MonoBehaviour:
           value:
           - Start: 3020
             Stop: 3021
-            Sound: 4005
+            Sound: Action_FlapWings
             WeightParameter: weight
     - rid: 5295427670493102215
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}

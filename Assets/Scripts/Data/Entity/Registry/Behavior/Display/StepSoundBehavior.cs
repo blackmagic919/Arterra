@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Arterra.Configuration;
 using Arterra.Core.Events;
 using Arterra.Core.Storage;
+using Arterra.Editor;
 using Arterra.Engine.Audio;
 using Newtonsoft.Json;
 using Unity.Mathematics;
@@ -15,7 +16,8 @@ namespace Arterra.Data.Entity.Behavior {
         [JsonIgnore] public static string Name => "Stepping";
         public float StepDistance = 1.5f;
         public State TouchState = State.Solid;
-        public AudioEvents entityStepSound = AudioEvents.None;
+        [RegistryReference("AudioEvents")]
+        public string entityStepSound;
         public enum State {
             Solid, Liquid, Both
         }
@@ -80,10 +82,11 @@ namespace Arterra.Data.Entity.Behavior {
             if (mapData.IsSolid && !IsContactBelowCollider(contactCoord)) return;
             if (mapData.IsNull) return;
 
-            AudioEvents contactEvent = GetContactSound(mapData.material);
-            AudioEvents entityStepEvent = settings.entityStepSound;
-            if (contactEvent == AudioEvents.None && entityStepEvent == AudioEvents.None)
-                return;
+            string contactEvent = GetContactSound(mapData.material);
+            string entityStepEvent = settings.entityStepSound;
+            bool hasContactEvent = !string.IsNullOrEmpty(contactEvent);
+            bool hasEntityStepEvent = !string.IsNullOrEmpty(entityStepEvent);
+            if (!hasContactEvent && !hasEntityStepEvent) return;
 
             distFromLastStep = 0f;
             EntityManager.AddHandlerEvent(TryPlayStep);
@@ -91,21 +94,21 @@ namespace Arterra.Data.Entity.Behavior {
             void TryPlayStep() {
                 if (self == null || !self.active || !self.VisualActive) return;
                 float weight = math.clamp(1.0f - math.exp(-0.01f * self.weight), 0.0f, 0.999f);
-                if (contactEvent != AudioEvents.None) {
+                if (hasContactEvent) {
                     FMOD.Studio.EventInstance e = AudioManager.CreateEvent(contactEvent, self.position);
                     e.setParameterByName("weight", weight);  
-                } if (entityStepEvent != AudioEvents.None) {
-                    FMOD.Studio.EventInstance e = AudioManager.CreateEvent(contactEvent, self.position);
+                } if (hasEntityStepEvent) {
+                    FMOD.Studio.EventInstance e = AudioManager.CreateEvent(entityStepEvent, self.position);
                     e.setParameterByName("weight", weight);  
                 }
             }
         }
 
-        private AudioEvents GetContactSound(int material) {
+        private string GetContactSound(int material) {
             if (!MaterialRegistry.GetMostSpecificTag(TagRegistry.Tags.ContactSound, material, out object tagObj))
-                return AudioEvents.None;
+                return null;
             if (tagObj is not ContactSoundTag soundTag)
-                return AudioEvents.None;
+                return null;
             return soundTag.OnTouchEvent;
         }
 

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="MixerGroup" id="{93ca4a50-06a9-46ee-952c-01a883bad938}">
+		<property name="name">
+			<value>Mortar</value>
+		</property>
+		<relationship name="effectChain">
+			<destination>{0cf4ccdd-7c1c-4c15-af27-483b96e28ec5}</destination>
+		</relationship>
+		<relationship name="panner">
+			<destination>{6e17142d-d851-4a09-922f-5ae0885a6055}</destination>
+		</relationship>
+		<relationship name="output">
+			<destination>{9c13cd26-9991-4292-9451-9e6864951a5a}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusEffectChain" id="{0cf4ccdd-7c1c-4c15-af27-483b96e28ec5}">
+		<relationship name="effects">
+			<destination>{15ca01c9-7968-4f6b-9835-af16adcb3cb5}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusPanner" id="{6e17142d-d851-4a09-922f-5ae0885a6055}" />
+	<object class="MixerBusFader" id="{15ca01c9-7968-4f6b-9835-af16adcb3cb5}" />
+</objects>

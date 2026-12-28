@@ -15,8 +15,8 @@ namespace Arterra.GamePlay.UI {
             EndMenu = GameObject.Instantiate(Resources.Load<GameObject>("Prefabs/GameUI/GameOver"), GameUIManager.UIHandle.transform);
             EndMenu.SetActive(false);
 
-            RespawnButton.onClick.AddListener(Deactivate);
-            QuitButton.onClick.AddListener(Exit);
+            RespawnButton.AddClickListener(Deactivate);
+            QuitButton.AddClickListener(Exit);
         }
 
         public static void Activate() {

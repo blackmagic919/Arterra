@@ -19,7 +19,7 @@ MonoBehaviour:
   Names:
     value:
     - SteelRaw
-    - Steel:Solid
+    - Steel
     - Void
   terrainData:
     Texture: 0

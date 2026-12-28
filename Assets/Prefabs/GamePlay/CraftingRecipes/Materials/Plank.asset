@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Plank:Solid
-    - Wood:Solid
+    - Plank
+    - Wood
   Recipe:
     value:
       materials:

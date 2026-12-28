@@ -50,8 +50,7 @@ namespace Arterra.Core.Network {
         protected virtual bool ValidateRemoteWrite(T data, NetPeer peer) => true;
         protected virtual IEnumerable<NetPeer> GetRecipients(T data) => null;
 
-        /// <summary>Submit an event to the server. On the server, null recipients broadcasts;
-        /// an explicit recipient list limits remote delivery without changing local delivery.</summary>
+        /// <summary>Run local delivery before sending. A client supplies a local callback to handle the event before submitting it.</summary>
         public void Fire(T data, Action<T> localOverride = null, IEnumerable<NetPeer> recipients = null) {
             CheckDisposed();
             if (!CanAccess(writePerm, default)) throw new UnauthorizedAccessException("Write permission denied for this stream.");
@@ -60,7 +59,9 @@ namespace Arterra.Core.Network {
                 if (recipients != null)
                     throw new InvalidOperationException("Recipient connections are server-local; clients must route through the server.");
                 RequireConnection();
-                transport.SendEvent(transport.Server, ReferenceId, Write, Encode(data));
+                localOverride?.Invoke(data);
+                if (!disposed && transport.IsRunning)
+                    transport.SendEvent(transport.Server, ReferenceId, Write, Encode(data));
             }
         }
 
@@ -82,7 +83,6 @@ namespace Arterra.Core.Network {
                     transport.SendEvent(message.Peer, ReferenceId, Rejected, Array.Empty<byte>(), message.MessageId);
                     return;
                 }
-                // Callback failures must not turn an accepted, already forwarded event into a rejection.
                 ReceiveRemoteWrite(data, message.Peer);
             } else if (message.Peer == transport.Server) {
                 if (message.EventId == Delivery) {
@@ -96,24 +96,23 @@ namespace Arterra.Core.Network {
         protected virtual void ReceiveRemoteWrite(T data, NetPeer peer) => Publish(data);
         protected virtual void Receive(T data, NetPeer peer) => RecieveEvent?.Invoke(data);
 
-        private void Publish(T data, Action<T> localOverride = null, IEnumerable<NetPeer> recipients = null) {
-            if (transport.IsRunning) {
-                RequireConnection();
-                recipients ??= GetRecipients(data);
-                if (readPerm == NetworkPermission.All && recipients == null) 
-                    transport.Broadcast(ReferenceId, Delivery, Encode(data));
-                else if (readPerm != NetworkPermission.Server) {
-                    byte[] payload = null;
-                    foreach (var peer in recipients ?? transport.Peers) {
-                        if (peer != null && CanAccess(readPerm, peer) && transport.IsSubscribed(peer, ReferenceId))
-                            transport.SendToSubscriber(peer, ReferenceId, Delivery, payload ??= Encode(data));
-                    }
-                }
-            }
-            // Forward first so local handlers cannot mutate the outgoing event or reorder nested Fire calls.
+        protected void Publish(T data, Action<T> localOverride = null, IEnumerable<NetPeer> recipients = null) {
             if (CanAccess(readPerm, default)) {
                 if (localOverride != null) localOverride(data);
                 else Receive(data, null);
+            }
+
+            if (disposed || !transport.IsRunning) return;
+            RequireConnection();
+            recipients ??= GetRecipients(data);
+            if (readPerm == NetworkPermission.All && recipients == null) {
+                transport.Broadcast(ReferenceId, Delivery, Encode(data));
+            } else if (readPerm != NetworkPermission.Server) {
+                byte[] payload = null;
+                foreach (var peer in recipients ?? transport.Peers) {
+                    if (peer != null && CanAccess(readPerm, peer) && transport.IsSubscribed(peer, ReferenceId))
+                        transport.SendToSubscriber(peer, ReferenceId, Delivery, payload ??= Encode(data));
+                }
             }
         }
 

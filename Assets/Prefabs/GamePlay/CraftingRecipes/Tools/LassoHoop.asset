@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - String
-    - Leather:Solid
+    - Leather
     - LassoHoop
   Recipe:
     value:

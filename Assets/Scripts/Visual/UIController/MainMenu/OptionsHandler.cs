@@ -41,6 +41,8 @@ namespace Arterra.GamePlay.UI {
         [SerializeField] private CanvasGroup panel;
         [SerializeField] private ScrollRect settingsScroll;
         [SerializeField] private TMP_InputField worldNameField;
+        [SerializeField] private Button saveDefaultButton;
+        [SerializeField] private Button resetFactoryButton;
         private static OptionsHandler instance;
         private static GameObject infoContent;
         private static TMP_InputField WorldName;
@@ -48,6 +50,7 @@ namespace Arterra.GamePlay.UI {
         private static bool active = false;
         private static WorldMeta displayedWorld;
         private bool prepareHome;
+        private bool confirmingReset;
         private int lifecycleVersion;
         private void Reset() => ResolveReferences();
         private void OnValidate() => ResolveReferences();
@@ -117,7 +120,9 @@ namespace Arterra.GamePlay.UI {
         internal static bool HasInput => active && instance && instance.panel.interactable;
 
         public static void SetInput(bool enabled) {
-            if (instance) MenuHandler.SetInput(instance.panel, enabled);
+            if (!instance) return;
+            MenuHandler.SetInput(instance.panel, enabled);
+            if (!enabled) instance.SetResetConfirmation(false);
         }
 
         public static void OnCameraArrived(MenuHandler.MenuView view) {
@@ -147,6 +152,45 @@ namespace Arterra.GamePlay.UI {
             Deactivate(() => MenuHandler.Activate());
         }
 
+        public void SaveAsDefault() {
+            if (!HasInput || displayedWorld?.Type != GalaxyType.Local) return;
+            if (confirmingReset) {
+                SetResetConfirmation(false);
+                return;
+            }
+
+            try { SaveDefaultOptions(); }
+            catch (Exception exception) { ReportOptionsError(exception); }
+        }
+
+        public void ResetFactorySettings() {
+            if (!HasInput || displayedWorld?.Type != GalaxyType.Local) return;
+            if (!confirmingReset) {
+                SetResetConfirmation(true);
+                return;
+            }
+
+            SetResetConfirmation(false);
+            spinChunk.Dispose();
+            try { ResetFactoryOptions(); }
+            catch (Exception exception) { ReportOptionsError(exception); }
+            displayedWorld = null;
+            InitializeDisplay();
+        }
+
+        private void SetResetConfirmation(bool confirming) {
+            if (confirmingReset == confirming) return;
+            confirmingReset = confirming;
+            saveDefaultButton.GetComponentInChildren<TextMeshProUGUI>().text = confirming ? "Cancel" : "Save as Default";
+            resetFactoryButton.GetComponentInChildren<TextMeshProUGUI>().text = confirming
+                ? "Reset Default and World Settings?" : "Reset Factory Settings";
+        }
+
+        private static void ReportOptionsError(Exception exception) {
+            Debug.LogException(exception);
+            PopupHandler.Instance?.CreatePopup(new PopupHandler.TextPopupConfig { Text = "Could not save settings." });
+        }
+
         public static void EditName() {
             WORLD_SELECTION.First.Value.Name = WorldName.text;
             Task.Run(() => SaveMeta());
@@ -167,6 +211,9 @@ namespace Arterra.GamePlay.UI {
         public static void InitializeDisplay() {
             WorldMeta cWorld = WORLD_SELECTION.First.Value;
             if (ReferenceEquals(displayedWorld, cWorld)) return;
+            bool isLocal = cWorld.Type == GalaxyType.Local;
+            if (instance.saveDefaultButton) instance.saveDefaultButton.gameObject.SetActive(isLocal);
+            if (instance.resetFactoryButton) instance.resetFactoryButton.gameObject.SetActive(isLocal);
             WorldName.text = cWorld.Name;
             WorldName.onEndEdit.RemoveAllListeners();
             WorldName.onEndEdit.AddListener((string value) => {

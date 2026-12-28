@@ -2,6 +2,7 @@ using Arterra.Core.Events;
 using Newtonsoft.Json;
 using UnityEngine;
 using Arterra.Configuration;
+using Arterra.Editor;
 using Arterra.GamePlay.Interaction;
 
 namespace Arterra.Data.Item{
@@ -17,6 +18,8 @@ namespace Arterra.Data.Item{
         public float MinLaunchSpeed = 5.0f;
         public TagRegistry.Tags ArrowItemTag;
         public Optional<string> Model;
+        [RegistryReference("AudioEvents")]
+        public string DrawSound;
     }
 
     public class BowItem : IItem {
@@ -100,7 +103,7 @@ namespace Arterra.Data.Item{
                 return;
             };
             if (cxt.TryGetHolder(out IEventControlled effect))
-                effect.RaiseEvent(GameEvent.Item_DrawBow, this);
+                effect.Events.RaiseEvent(GameEvent.Item_DrawBow, effect.ActorId, this, drawTime == 0 ? settings.DrawSound : null);
             drawTime += Time.deltaTime;
         }
 

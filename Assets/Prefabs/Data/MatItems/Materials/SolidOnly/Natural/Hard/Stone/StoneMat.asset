@@ -22,7 +22,7 @@ MonoBehaviour:
             rid: -2
   Names:
     value:
-    - Stone:Solid
+    - Stone
     - Void
     - Stone
   terrainData:

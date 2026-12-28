@@ -25,7 +25,7 @@ MonoBehaviour:
     - OakLeaves
     - InsetQuad
     - Void
-    - OakLeaves:Solid
+    - OakLeaves
     - InsetQuad
   terrainData:
     Texture: 0

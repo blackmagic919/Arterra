@@ -27,9 +27,9 @@ public class RidableStateBehavior : SpeciesBehavior {
     private RideableStateSettings settings;
     private Movement movement;
     private MMove mmove; //optional
-    private float3 aim;
+    private float throttle;
+    private float steering;
 
-    private BehaviorEntity.Animal self;
     private RidableBehavior ridable;
     private StateMachineManagerBehavior manager;
     private RelationsBehavior relations;
@@ -45,16 +45,10 @@ public class RidableStateBehavior : SpeciesBehavior {
     }
 
     private void OnGuided(object srcId, object clrId, object cxt) {
-        aim = (cxt as RefTuple<float3>).Value;
-         if (MMove.MovementType(mmove, settings.TaskName) != Movement.FollowType.Planar)
-            aim = math.normalizesafe(aim);
-        else aim = math.normalizesafe(new float3(aim.x, 0, aim.z));
-        if (Vector3.Magnitude(aim) <= 1E-05f) return;
-        if (math.length(self.velocity) > RunSpeed)
-            return;
-
-        
-        self.velocity += (RunSpeed / AccelTime) * self.DeltaTime * aim;
+        if (clrId is not Guid rider || rider != ridable.RiderTarget ||
+            cxt is not RefTuple<(float3 Direction, float Strength, bool IsSteering)> input) return;
+        if (input.Value.IsSteering) steering = input.Value.Strength;
+        else throttle = input.Value.Strength;
     }
 
     public override void Update(BehaviorEntity.Animal self) {
@@ -70,8 +64,20 @@ public class RidableStateBehavior : SpeciesBehavior {
             return;
         }
 
-        if (Vector3.Magnitude(aim) < 1E-05f) return;
-        self.Rotation = Quaternion.RotateTowards(self.Rotation, Quaternion.LookRotation(aim), movement.rotSpeed * self.DeltaTime);
+        float turn = steering;
+        float drive = throttle;
+        steering = throttle = 0;
+
+        if (turn != 0)
+            self.Rotation = Quaternion.AngleAxis(turn * movement.rotSpeed * self.DeltaTime, Vector3.up) * self.Rotation;
+
+        if (drive == 0) return;
+        float speed = RunSpeed;
+        if (math.length(self.velocity) > speed) return;
+
+        float3 forward = self.Rotation * Vector3.forward;
+        if (MMove.MovementType(mmove, settings.TaskName) == Movement.FollowType.Planar) forward.y = 0;
+        self.velocity += (speed / AccelTime) * self.DeltaTime * drive * math.normalizesafe(forward);
     }
 
     private bool HatesMounter() {
@@ -80,7 +86,7 @@ public class RidableStateBehavior : SpeciesBehavior {
     }
 
     private bool TransitionTo(){
-        aim = float3.zero;
+        steering = throttle = 0;
         return ridable.RiderTarget != Guid.Empty;
     }
     private void CanMount(object src, object interactor, object reject) {
@@ -130,7 +136,6 @@ public class RidableStateBehavior : SpeciesBehavior {
         if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_CanMount, CanMount);
         if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Action_Mounted, Mounted);
         if (self.IsAuthority) self.eventCtrl.AddContextlessEventHandler(GameEvent.Action_Dismounted, OnDismounted);
-        this.self = self;
     }
 
     public override void Deserialize(BehaviorEntity.Animal self, BehaviorEntity.AnimalSetting setting, ref int3 GCoord){
@@ -151,12 +156,10 @@ public class RidableStateBehavior : SpeciesBehavior {
         if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Entity_CanMount, CanMount);
         if (self.IsAuthority) self.eventCtrl.AddEventHandler(GameEvent.Action_Mounted, Mounted);
         if (self.IsAuthority) self.eventCtrl.AddContextlessEventHandler(GameEvent.Action_Dismounted, OnDismounted);
-        this.self = self;
     }
 
     public override void Disable(BehaviorEntity.Animal self) {
         self.eventCtrl.RemoveEventHandler(GameEvent.Entity_Guided, OnGuided);
-        this.self = null;
     }
 
 }

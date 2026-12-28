@@ -18,8 +18,8 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Wood:Solid
-    - Charcoal:Solid
+    - Wood
+    - Charcoal
   StartTemperature: 600
   EndTemperature: 1000
   Inputs:

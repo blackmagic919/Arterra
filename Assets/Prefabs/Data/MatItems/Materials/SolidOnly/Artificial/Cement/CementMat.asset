@@ -19,7 +19,7 @@ MonoBehaviour:
   Names:
     value:
     - Cement
-    - Cement:Solid
+    - Cement
     - Void
   terrainData:
     Texture: 0

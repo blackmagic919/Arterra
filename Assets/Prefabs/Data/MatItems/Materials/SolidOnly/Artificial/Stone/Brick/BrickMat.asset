@@ -18,7 +18,7 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Brick:Solid
+    - Brick
     - Void
     - Brick
   terrainData:

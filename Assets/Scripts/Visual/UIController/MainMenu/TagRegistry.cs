@@ -99,7 +99,8 @@ namespace Arterra.Configuration {
     [Serializable]
     public class MinimalProjectileTag : ICloneable {
         public float LaunchSpeedMultiplier = 1.0f;
-        public AudioEvents FireSound;
+        [RegistryReference("AudioEvents")]
+        public string FireSound;
         public virtual object Clone() {
             return new MinimalProjectileTag {
                 LaunchSpeedMultiplier = LaunchSpeedMultiplier,
@@ -210,8 +211,10 @@ namespace Arterra.Configuration {
 
     [Serializable]
     public struct ContactSoundTag : ICloneable{
-        public AudioEvents OnTouchEvent;
-        public AudioEvents OnRemoveEvent;
+        [RegistryReference("AudioEvents")]
+        public string OnTouchEvent;
+        [RegistryReference("AudioEvents")]
+        public string OnRemoveEvent;
         public object Clone() {
             return new ContactSoundTag {
                 OnTouchEvent = OnTouchEvent,

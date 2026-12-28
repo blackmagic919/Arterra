@@ -343,7 +343,7 @@ MonoBehaviour:
       data:
         LootTable:
           value:
-          - ItemName: Stone:Solid
+          - ItemName: Stone
             DropAmount: 35.00000100
             DropStdDev: 0.4
     - rid: 3097084098772992145
@@ -484,6 +484,7 @@ MonoBehaviour:
       type: {class: StepSoundBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
         StepDistance: 4
+        entityStepSound: Action_StepHeavy
     - rid: 5295427349367226870
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

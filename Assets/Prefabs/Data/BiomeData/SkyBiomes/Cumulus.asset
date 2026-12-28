@@ -36,22 +36,22 @@ MonoBehaviour:
         value:
         - value:
             Material: 1
-            genSize: 0.2
-            genShape: 0.5
+            genSize: 0.86
+            genShape: 0.1
             frequency: 1
-            height: 0.75
+            height: 0.23
         - value:
             Material: 2
-            genSize: 0.9
-            genShape: 0
-            frequency: 1
-            height: 0.5
+            genSize: 0.86
+            genShape: 0.1
+            frequency: 0.66
+            height: 0.49
         - value:
             Material: 1
-            genSize: 1
-            genShape: 0.778
+            genSize: 0.86
+            genShape: 0.1
             frequency: 1
-            height: 0.4
+            height: 0.75
       LiquidMaterials:
         value:
         - value:

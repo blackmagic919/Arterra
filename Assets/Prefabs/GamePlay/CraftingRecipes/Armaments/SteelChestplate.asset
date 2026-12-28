@@ -20,8 +20,8 @@ MonoBehaviour:
     value:
     - 
     - SteelChestplate
-    - Steel:Solid
-    - Iron:Solid
+    - Steel
+    - Iron
   Recipe:
     value:
       materials:

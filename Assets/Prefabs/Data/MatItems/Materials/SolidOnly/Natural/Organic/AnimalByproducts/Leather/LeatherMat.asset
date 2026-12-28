@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - Leather
     - Void
-    - Leather:Solid
+    - Leather
   terrainData:
     Texture: 0
     textureScale: 2

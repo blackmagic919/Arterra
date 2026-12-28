@@ -15,6 +15,7 @@ namespace Arterra.Data.Entity.Behavior {
     [Serializable]
     public class BreathingSettings : IBehaviorSetting {
         [JsonIgnore] public static string Name => "Breathing";
+        [UIConditional("RemoteClient:Disable")]
         public float HoldBreathTime;
 
         public object Clone() => MemberwiseClone();

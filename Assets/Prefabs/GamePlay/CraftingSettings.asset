@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: CraftingSettings
   m_EditorClassIdentifier: 
   DisplayIcon: CraftingIcon
+  CraftSound: UI_Craft
+  InsufficientIngredientsSound: UI_Error
   GridWidth: 3
   CraftSpeed: 600
   PointSizeMultiplier: 2

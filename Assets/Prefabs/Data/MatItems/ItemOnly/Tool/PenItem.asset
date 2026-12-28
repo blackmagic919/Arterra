@@ -21,6 +21,8 @@ MonoBehaviour:
   SelectionRefreshDist: 2
   MaximumSelectionVolume: 32
   MaxDurability: 100
+  DragSound: Interaction_PenDrag
+  VolumeLimitSound: UI_Error
   references:
     version: 2
     RefIds: []

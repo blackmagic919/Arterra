@@ -21,8 +21,8 @@ MonoBehaviour:
     - 
     - Pen
     - Feather
-    - Wood:Solid
-    - Coal:Solid
+    - Wood
+    - Coal
   Recipe:
     value:
       materials:

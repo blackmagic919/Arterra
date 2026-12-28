@@ -157,6 +157,8 @@ namespace Arterra.Data.Material {
             Initialize();
             Viewer = player;
             player.Is(out ViewerInventory);
+            // Clear the previous tab's input fence before registering the material bindings.
+            PanelNavbarManager.Deactivate();
             CreateDisplay();
             ViewerInventory.Activate(clearCursor: false);
             InputPoller.AddContextFence("MAT::Container", "3.5::Window", ActionBind.Exclusion.None);

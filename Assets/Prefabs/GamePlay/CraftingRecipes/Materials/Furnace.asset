@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Furnace:Solid
-    - Bedrock:Solid
-    - Stone:Solid
+    - Furnace
+    - Bedrock
+    - Stone
   Recipe:
     value:
       materials:

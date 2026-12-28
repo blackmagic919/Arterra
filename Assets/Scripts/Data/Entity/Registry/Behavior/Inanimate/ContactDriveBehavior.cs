@@ -53,8 +53,8 @@ namespace Arterra.Data.Entity.Behavior {
         private void OnGuided(object mountId, object riderId, object context) {
             if (mountId is not Guid mount || mount != self.info.rtEntityId ||
                 riderId is not Guid rider || rider != rideable.RiderTarget ||
-                context is not RefTuple<float3> direction) return;
-            float3 aim = direction.Value;
+                context is not RefTuple<(float3 Direction, float Strength, bool IsSteering)> input) return;
+            float3 aim = input.Value.Direction;
             aim.y = 0;
             if (!math.all(math.isfinite(aim)) || math.lengthsq(aim) <= 1e-10f) return;
             steeringAngle.Value = Vector3.Angle(self.velocity, aim);

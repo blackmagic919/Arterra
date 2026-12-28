@@ -42,7 +42,7 @@ MonoBehaviour:
             rid: 5295427349367226528
   Names:
     value:
-    - Wood:Solid
+    - Wood
     - Void
     - Wood
   terrainData:
@@ -83,8 +83,8 @@ MonoBehaviour:
     - rid: 5295427349367226528
       type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        OnTouchEvent: 4104
-        OnRemoveEvent: 0
+        OnTouchEvent: Action_StepWood
+        OnRemoveEvent: ''
     - rid: 5778504664064983168
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:

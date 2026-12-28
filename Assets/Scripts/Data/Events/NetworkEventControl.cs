@@ -3,6 +3,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using Arterra.Core.Network;
 using Arterra.Data.Entity;
 using LiteNetLib;
@@ -18,8 +19,7 @@ namespace Arterra.Core.Events {
         private bool disposed;
 
         public NetworkEventControl() {
-            networkEventStream = new NetEventStream<RaisedEvent>("EventControl:Events",
-                NetworkPermission.All, NetworkPermission.All, RecieveEventAsync) {
+            networkEventStream = new EventStream(this) {
                 GameEventTypeGetter = GetGameEventType
             };
             subscriptionStream = new ControlStream<GameEvent>("EventControl:Subscriptions", RecieveRemoteSubscription);
@@ -43,7 +43,7 @@ namespace Arterra.Core.Events {
         // Requests need only the root reference, not a completed exchange of handler subscriptions.
         public void RaiseServerEvent(GameEvent type, Guid actor, object target, object context = null) {
             var ev = new RaisedEvent(type, actor, target, context);
-            networkEventStream.Fire(ev, RecieveEvent);
+            networkEventStream.Fire(ev, NetworkManager.IsActingServer ? ReceiveEvent : null);
         }
 
         public override void RaiseEvent(GameEvent type, object actor, object target, object ctx = null) 
@@ -51,12 +51,9 @@ namespace Arterra.Core.Events {
 
         public void RaiseEvent(GameEvent type, object actor, object target, object ctx = null, bool local = false) {
             RaisedEvent newEvent = new (type, actor, target, ctx);
-            if (remoteSubscription.TryGetValue(type, out var subscribers) && !local) {
-                var recipients = NetworkManager.IsActingServer
-                    ? subscribers
-                    : null;
-                networkEventStream.Fire(newEvent, RecieveEvent, recipients);
-            } else RecieveEvent(newEvent);
+            if (!local && remoteSubscription.TryGetValue(type, out var subscribers)) {
+                networkEventStream.Fire(newEvent, ReceiveEvent, NetworkManager.IsActingServer ? subscribers : null);
+            } else ReceiveEvent(newEvent);
         }
 
         // Exchange current subscriptions; gameplay events are never replayed.
@@ -100,17 +97,14 @@ namespace Arterra.Core.Events {
             }
         }
 
-        public void EnqueueEvent(GameEvent type, object actor, object target, object ctx = null, bool local = false) {
-            RaisedEvent newEvent = new (type, actor, target, ctx);
-            if (remoteSubscription.TryGetValue(type, out var subscribers) && !local) {
-                var recipients = NetworkManager.IsActingServer
-                    ? subscribers
-                    : null;
-                networkEventStream.Fire(newEvent, recipients: recipients);
-            } else RecieveEventAsync(newEvent);
-        }
+        public void EnqueueEvent(GameEvent type, object actor, object target, object ctx = null, bool local = false) =>
+            QueueDispatch(() => RaiseEvent(type, actor, target, ctx, local));
 
-        private void RecieveEvent(RaisedEvent ev) => 
+        private void QueueDispatch(Action dispatch) => EntityManager.AddHandlerEvent(() => {
+            if (!disposed) dispatch();
+        });
+
+        private void ReceiveEvent(RaisedEvent ev) =>
             base.RaiseEvent(ev.type, ev.source, ev.target, ev.context);
 
         // Read only the leading event discriminator, never deserialize its entity/behavior arguments.
@@ -127,8 +121,6 @@ namespace Arterra.Core.Events {
             return null;
         }
 
-        private void RecieveEventAsync(RaisedEvent ev) => 
-            EntityManager.AddHandlerEvent(() => base.RaiseEvent(ev.type, ev.source, ev.target, ev.context));
         public override Action<object, object, object> GetRaiseEventAction(GameEvent type) => GetRaiseEventAction(type, false);
         public Action<object, object, object> GetRaiseEventAction(GameEvent type, bool local = false) =>
             (actor, target, ctx) => RaiseEvent(type, actor, target, ctx, local);
@@ -218,6 +210,29 @@ namespace Arterra.Core.Events {
                 Type type = serializer.SerializationBinder.BindToType(
                     (string)argument["assembly"], (string)argument["type"]);
                 return argument["value"].ToObject(type, serializer);
+            }
+        }
+
+        private sealed class EventStream : NetEventStream<RaisedEvent> {
+            private readonly NetworkEventControl owner;
+
+            internal EventStream(NetworkEventControl owner)
+                : base("EventControl:Events", NetworkPermission.All, NetworkPermission.All) => this.owner = owner;
+
+            protected override void Receive(RaisedEvent data, NetPeer peer) =>
+                QueueRemoteDispatch(() => owner.ReceiveEvent(data));
+
+            protected override void ReceiveRemoteWrite(RaisedEvent data, NetPeer peer) => QueueRemoteDispatch(() => {
+                var recipients = TransportManager.Instance.Peers.Where(recipient => recipient != peer);
+                Publish(data, owner.ReceiveEvent, recipients);
+            });
+
+            private void QueueRemoteDispatch(Action dispatch) {
+                var transport = TransportManager.Instance;
+                uint session = transport.SessionVersion;
+                owner.QueueDispatch(() => {
+                    if (transport.SessionVersion == session) dispatch();
+                });
             }
         }
 

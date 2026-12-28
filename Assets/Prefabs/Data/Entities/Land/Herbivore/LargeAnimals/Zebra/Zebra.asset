@@ -431,7 +431,7 @@ MonoBehaviour:
           - ItemName: RedMeat
             DropAmount: 14.999999450
             DropStdDev: 0.4
-          - ItemName: Leather:Solid
+          - ItemName: Leather
             DropAmount: 8.999999980
             DropStdDev: 0.4
           - ItemName: Hair
@@ -736,7 +736,7 @@ MonoBehaviour:
       data:
         StepDistance: 2
         TouchState: 0
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5295427422029873287
       type: {class: AnimalSoundBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -744,68 +744,68 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3183
+              sound: Entity_ZebraAttack
               chance: 1
           - trigger: 39
             effect:
-              sound: 3181
+              sound: Entity_ZebraHurt
               chance: 1
         StateSounds:
           value:
           - state: 0
             frequency: 2
             effect:
-              sound: 3180
+              sound: Entity_ZebraWhine
               chance: 0.5
           - state: 100
             frequency: 3
             effect:
-              sound: 3180
+              sound: Entity_ZebraWhine
               chance: 0.25
           - state: 200
             frequency: 3
             effect:
-              sound: 3180
+              sound: Entity_ZebraWhine
               chance: 0.25
           - state: 300
             frequency: 3
             effect:
-              sound: 3180
+              sound: Entity_ZebraWhine
               chance: 0.25
           - state: 50100
             frequency: 3
             effect:
-              sound: 3180
+              sound: Entity_ZebraWhine
               chance: 0.5
           - state: 30300
             frequency: 3
             effect:
-              sound: 3180
+              sound: Entity_ZebraWhine
               chance: 0.5
           - state: 40000
             frequency: 3
             effect:
-              sound: 3180
+              sound: Entity_ZebraWhine
               chance: 0.5
           - state: 50000
             frequency: 3
             effect:
-              sound: 3180
+              sound: Entity_ZebraWhine
               chance: 0.5
           - state: 20200
             frequency: 1.5
             effect:
-              sound: 3182
+              sound: Entity_ZebraMate
               chance: 0.75
           - state: 30500
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30400
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
         triggerMode: 2
         AliveOnly: 1

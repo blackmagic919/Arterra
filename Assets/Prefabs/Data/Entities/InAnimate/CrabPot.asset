@@ -33,7 +33,7 @@ MonoBehaviour:
           y: 1.44
           z: 2.15
       BehaviorList:
-        value: 0500000006000000ed030000010000000800000001040000fb0300000000000002040000
+        value: 0500000006000000ed030000010000000800000001040000fb030000000000000204000007000000
       Settings:
         value:
           value:
@@ -61,7 +61,10 @@ MonoBehaviour:
           - value:
               value:
                 rid: 8100000000000000207
-      _prevBehaviorCount: 9
+          - value:
+              value:
+                rid: 8300000000000000100
+      _prevBehaviorCount: 10
   references:
     version: 2
     RefIds:
@@ -169,3 +172,22 @@ MonoBehaviour:
             anim:
               name: IsClosed
               paramEffect: 1
+    - rid: 8300000000000000100
+      type: {class: AnimalSoundBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
+      data:
+        EventSounds:
+          value:
+          - trigger: 40
+            effect:
+              sound: Interaction_DoorTrapPrime
+              chance: 1
+          - trigger: 41
+            effect:
+              sound: Interaction_DoorTrapActivate
+              chance: 1
+        StateSounds:
+          value: []
+        triggerMode: 2
+        AliveOnly: 1
+        RepeatingSounds:
+          value: []

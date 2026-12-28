@@ -714,5 +714,5 @@ MonoBehaviour:
           value:
           - Start: 3020
             Stop: 3021
-            Sound: 4005
+            Sound: Action_FlapWings
             WeightParameter: weight

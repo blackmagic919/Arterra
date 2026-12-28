@@ -521,63 +521,63 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3132
+              sound: Entity_SnakeAttack
               chance: 1
           - trigger: 39
             effect:
-              sound: 3131
+              sound: Entity_SnakeHiss
               chance: 1
         StateSounds:
           value:
           - state: 0
             frequency: 2
             effect:
-              sound: 3131
+              sound: Entity_SnakeHiss
               chance: 0.5
           - state: 20100
             frequency: 2
             effect:
-              sound: 3130
+              sound: Entity_SnakeSlither
               chance: 1
           - state: 30200
             frequency: 2
             effect:
-              sound: 3130
+              sound: Entity_SnakeSlither
               chance: 1
           - state: 30300
             frequency: 2
             effect:
-              sound: 3130
+              sound: Entity_SnakeSlither
               chance: 1
           - state: 40000
             frequency: 2
             effect:
-              sound: 3130
+              sound: Entity_SnakeSlither
               chance: 1
           - state: 50000
             frequency: 2
             effect:
-              sound: 3130
+              sound: Entity_SnakeSlither
               chance: 1
           - state: 50100
             frequency: 2
             effect:
-              sound: 3130
+              sound: Entity_SnakeSlither
               chance: 1
           - state: 200
             frequency: 2
             effect:
-              sound: 3130
+              sound: Entity_SnakeSlither
               chance: 1
           - state: 30500
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30400
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
         triggerMode: 2
         AliveOnly: 1

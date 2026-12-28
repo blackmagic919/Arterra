@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Arterra.Configuration;
 using Arterra.Core.Events;
+using Arterra.Editor;
 using Arterra.Engine.Audio;
 using FMOD;
 using Newtonsoft.Json;
@@ -39,7 +40,8 @@ namespace Arterra.Data.Entity.Behavior {
 
         [Serializable]
         public struct SoundEffect {
-            public AudioEvents sound;
+            [RegistryReference("AudioEvents")]
+            public string sound;
             public float chance;
         }
 
@@ -47,7 +49,8 @@ namespace Arterra.Data.Entity.Behavior {
         public struct RepeatSound {
             public GameEvent Start;
             public GameEvent Stop;
-            public AudioEvents Sound;
+            [RegistryReference("AudioEvents")]
+            public string Sound;
             public string WeightParameter;
         }
 
@@ -208,7 +211,7 @@ namespace Arterra.Data.Entity.Behavior {
             if (settings.RepeatingSounds.value == null) return;
             foreach (var rule in settings.RepeatingSounds.value) {
                 if (rule.Start == GameEvent.None || rule.Stop == GameEvent.None ||
-                    rule.Start == rule.Stop || rule.Sound == AudioEvents.None) continue;
+                    rule.Start == rule.Stop || string.IsNullOrEmpty(rule.Sound)) continue;
                 var repeat = new RepeatedPlayback { Rule = rule };
                 repeats.Add(repeat);
                 BindEvent(rule.Start, (_, _, _) => repeat.Active = true);
@@ -281,7 +284,7 @@ namespace Arterra.Data.Entity.Behavior {
         private bool TryPlayEffect(AnimalSoundBehaviorSettings.SoundEffect effect) {
             if (self == null || !self.active || !self.VisualActive) return false;
             if (settings.AliveOnly && vit != null && vit.IsDead) return false;
-            if (effect.sound == AudioEvents.None) return false;
+            if (string.IsNullOrEmpty(effect.sound)) return false;
 
             switch (settings.triggerMode) {
                 case AnimalSoundBehaviorSettings.TriggerMode.Await:
@@ -319,7 +322,7 @@ namespace Arterra.Data.Entity.Behavior {
             return true;
         }
 
-        private static FMOD.Studio.EventInstance Play(BehaviorEntity.Animal owner, AudioEvents sound) =>
+        private static FMOD.Studio.EventInstance Play(BehaviorEntity.Animal owner, string sound) =>
             owner.controller?.gameObject != null
                 ? AudioManager.CreateEventAttached(sound, owner.controller.gameObject)
                 : AudioManager.CreateEvent(sound, owner.position);

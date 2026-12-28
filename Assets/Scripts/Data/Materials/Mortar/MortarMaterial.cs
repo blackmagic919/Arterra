@@ -14,6 +14,7 @@ using Arterra.Configuration;
 using Arterra.GamePlay.Interaction;
 using Arterra.GamePlay.UI;
 using Arterra.Editor;
+using Arterra.Engine.Audio;
 using Arterra.GamePlay;
 
 
@@ -34,14 +35,18 @@ namespace Arterra.Data.Material
         public int MaxRecipeSlotCount;
         /// <summary>The event that is triggered when this mortar is opened.</summary>
         public Core.Events.GameEvent OpenEvent = Core.Events.GameEvent.Action_OpenMortar;
+        [RegistryReference("AudioEvents")]
+        public string OpenSound;
+        [RegistryReference("AudioEvents")]
+        public string CloseSound;
+        [RegistryReference("AudioEvents")]
+        public string GrindingSound;
 
         /// <summary>Installs a mortar inventory created using the meta constructor.</summary>
-        /// <param name="GCoord">The coordinate in grid space of the material</param>
-        /// <param name="constructor">The constructor used to populate the inventory</param>
-        public override void ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) {
-            if (!InstallGeneratedLayoutPart(GCoord, constructor)) return;
-            if (!CPUMapManager.TryGetExistingMapMeta<MortarInventory>(GCoord, out _))
-                CPUMapManager.SetExistingMapMeta(GCoord, new MortarInventory(constructor, GCoord, MaxSlotCount));
+        public override void PrimeGeneratedMeta(in MaterialMetaContext context, ref MapMetadata metadata) {
+            if (!TryConsumeGeneratedLayout(ref metadata, out var constructor)) return;
+            if (!metadata.TryGet<MortarInventory>(out _))
+                metadata = metadata.Set(new MortarInventory(constructor, context.GCoord, MaxSlotCount));
         }
 
 
@@ -98,6 +103,7 @@ namespace Arterra.Data.Material
             private MortarMaterial settings;
             [JsonIgnore]
             private MortarRecipeSearch RecipeSearch;
+            private FMOD.Studio.EventInstance grindingSound;
 
             [JsonIgnore] protected override Inventory[] Inventories => new Inventory[] { Inventory };
             protected override void InitializeSimulation() {
@@ -165,20 +171,28 @@ namespace Arterra.Data.Material
                 mortarAnimator.SetBool("IsGrinding", false); 
                 holdTrigger.AddHeldListener(() => {
                     RequestGrind(Time.deltaTime);
+                    if (!grindingSound.isValid())
+                        grindingSound = AudioManager.CreateEvent(settings.GrindingSound, (float3)position);
                 });
                 holdTrigger.AddDownListener(() => {
                    mortarAnimator.SetBool("IsGrinding", true); 
                 });
                 holdTrigger.AddUpListener(() => {
                    mortarAnimator.SetBool("IsGrinding", false); 
+                   AudioManager.StopEvent(grindingSound);
+                   grindingSound = default;
                 });
 
                 Inventory.InitializeHorizontalDisplay(center, false);
+                AudioManager.CreateEvent(settings.OpenSound, (float3)position);
 
             }
 
             protected override void ReleaseDisplay() {
                 if (root == null) return;
+                AudioManager.StopEvent(grindingSound);
+                grindingSound = default;
+                AudioManager.CreateEvent(settings.CloseSound, (float3)position);
                 Inventory.ReleaseStackDisplay();
                 RecipeSearch?.Deactivate();
                 GameObject.Destroy(root);

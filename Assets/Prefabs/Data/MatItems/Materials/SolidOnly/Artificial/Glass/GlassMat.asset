@@ -19,7 +19,7 @@ MonoBehaviour:
   Names:
     value:
     - Void
-    - Glass:Solid
+    - Glass
     - Glass
     - Flipped
   terrainData:

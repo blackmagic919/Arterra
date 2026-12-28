@@ -67,9 +67,9 @@ namespace Arterra.GamePlay.UI {
             GridIndex++;
             Deactivate();
             Button ReturnButton = RecipeDisplay.Find("Return").GetComponent<Button>();
-            ReturnButton.onClick.AddListener(() => DeactivateRecipeDisplay());
+            ReturnButton.AddClickListener(() => DeactivateRecipeDisplay());
             Button MatchButton = RecipeGrid.display.Object.GetComponent<Button>();
-            MatchButton.onClick.AddListener(() => {
+            MatchButton.AddClickListener(() => {
                 owner.MatchRecipe(ActiveRecipeIndex);
                 //Unity by default makes enter press the last pressed button causing
                 //unexpected double clicking match effects.

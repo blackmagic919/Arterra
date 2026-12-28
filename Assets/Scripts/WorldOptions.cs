@@ -14,6 +14,8 @@ using Structure = Arterra.Data.Structure;
 using Intrinsic = Arterra.Data.Intrinsic;
 using Generation = Arterra.Data.Generation;
 using Arterra.GamePlay;
+using Arterra.Engine.Audio;
+using Arterra.Engine.Rendering;
 using Arterra.Data.Entity.Behavior;
 
 namespace Arterra.Configuration {
@@ -36,6 +38,9 @@ namespace Arterra.Configuration {
         /// </summary>
         public static Config CURRENT { get; set; }
 
+        /// <summary>The installation's saved settings, supplemented from the factory template.</summary>
+        public static Config DEFAULT { get; internal set; }
+
         /// <summary>
         /// A singleton instance rooting the template(default) settings of a world. This should not be
         /// used to acquire settings for a world, but primarily for creating new settings trees. Due to the lazy
@@ -55,7 +60,7 @@ namespace Arterra.Configuration {
         
         public int Seed;
 
-        public Arterra.Utils.StartupPlacer.SpawnCoordinate? WorldSpawn { get; set; }
+        public Utils.StartupPlacer.SpawnCoordinate? WorldSpawn { get; set; }
         /// <exclude />
         [UISetting(Alias = "Quality")][UIConditional("RemoteClient:Disable")]
         public DirtyOption<QualitySettings> _Quality;
@@ -210,20 +215,24 @@ namespace Arterra.Configuration {
             [UISetting(Collapse = "Settings")][UIModifiable(CallbackName = "PlayerSettings")]
             public DirtyOption<BehaviorEntity.AnimalSetting> PlayerSettings = new(){ value = PlayerBehavior.DefaultPlayerAnimalSetting};
             /// <summary> Controls how the player experiences the world. See <see cref="Gameplay.Interaction"/> for more information. </summary>
-            public Option<Gameplay.Gamemodes> Gamemodes;
             [UIConditional("RemoteClient:Disable")]
+            [UIModifiable(CallbackName = "Gamemode")]
+            public Option<Gameplay.Gamemodes> Gamemodes;
             /// <summary> Settings controlling environment constants of the world. See <see cref="Gameplay.Environment"/> for more information. </summary>
+            [UIConditional("RemoteClient:Disable")]
             public Option<Gameplay.Environment> Environment;
             /// <summary> Settings controlling the optional visual statistics displayed to the player. See <see cref="Gameplay.Statistics"/> for more information. </summary>
             public Option<Gameplay.Statistics> Statistics;
             /// <summary> Settings controlling the audio of the game </summary>
             public Option<Engine.Audio.Settings> Audio;
+            public Option<DisplayManager.Settings> Display;
             /// <summary>Shallow clones the object</summary>
             /// <returns>A shallow clone</returns>
 
             public object Clone() {
                 return new GamePlaySettings {
                     Audio = Audio,
+                    Display = Display,
                     Input = Input,
                     PlayerSettings = PlayerSettings,
                     Gamemodes = Gamemodes,
@@ -258,6 +267,8 @@ namespace Arterra.Configuration {
             public Option<NetworkSettings> Network;
             /// <summary>Controls the world spawn search and fallback terrain materials.</summary>
             public Option<Arterra.Utils.StartupPlacer.Settings> StartupPlacement;
+
+            public Option<AudioManager.AudioSystemSettings> AudioSystem;
 
             /// <summary> The settings for the readback system. See <see cref="Intrinsic.Readback"/> for more information. </summary>
             [UIHidden]

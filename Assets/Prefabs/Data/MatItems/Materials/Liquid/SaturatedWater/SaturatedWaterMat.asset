@@ -21,7 +21,7 @@ MonoBehaviour:
     - 
     - Water
     - Void
-    - SaturatedWater:Liquid
+    - SaturatedWater
   terrainData:
     Texture: 1
     textureScale: 2

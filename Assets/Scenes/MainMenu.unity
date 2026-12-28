@@ -2532,6 +2532,8 @@ RectTransform:
   - {fileID: 475964539}
   - {fileID: 2092017115}
   - {fileID: 2147200012}
+  - {fileID: 2147216001}
+  - {fileID: 2147216011}
   m_Father: {fileID: 2009567050}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -4133,6 +4135,7 @@ MonoBehaviour:
   optionsToMain: {fileID: 7400000, guid: 308879fc09a2e49aba852106a7ff248b, type: 2}
   mainToOptions: {fileID: 7400000, guid: e4242c2d8d6d84c73bbf8082e227a148, type: 2}
   enterWorld: {fileID: 7400000, guid: bb5ffd5cf0663482f9068c1ab4386ed0, type: 2}
+  cameraTransitionSound: UI_Zoom
 --- !u!225 &998141061
 CanvasGroup:
   m_ObjectHideFlags: 0
@@ -6717,815 +6720,6 @@ MonoBehaviour:
       Data3: -1366354786
       Data4: 669021033
     Path: event:/Ambience
-  AudioReferences:
-  - name: 4003
-    reference:
-      Guid:
-        Data1: 1625510489
-        Data2: 1131291078
-        Data3: 781188021
-        Data4: -70857476
-      Path: event:/Sound effects/Animal/Chew
-  - name: 4000
-    reference:
-      Guid:
-        Data1: -1713019187
-        Data2: 1171861477
-        Data3: 712152742
-        Data4: -1818572359
-      Path: event:/Sound effects/Water/Splash
-  - name: 2001
-    reference:
-      Guid:
-        Data1: 378230552
-        Data2: 1225276032
-        Data3: 1525825666
-        Data4: 1168458264
-      Path: event:/Sound effects/Projectile/Arrow/ArrowFire
-  - name: 3000
-    reference:
-      Guid:
-        Data1: -1082967512
-        Data2: 1336426865
-        Data3: -283943242
-        Data4: -676881158
-      Path: event:/Sound effects/Projectile/Arrow/ArrowFlying
-  - name: 3001
-    reference:
-      Guid:
-        Data1: -2119162014
-        Data2: 1196900726
-        Data3: -88587134
-        Data4: -1460235600
-      Path: event:/Sound effects/Projectile/Arrow/ArrowTwang
-  - name: 4001
-    reference:
-      Guid:
-        Data1: 640518879
-        Data2: 1118601486
-        Data3: -2141029446
-        Data4: -1580859560
-      Path: event:/Sound effects/Water/Submerged
-  - name: 4005
-    reference:
-      Guid:
-        Data1: 324206369
-        Data2: 1093385877
-        Data3: -1829946235
-        Data4: -886951873
-      Path: event:/Sound effects/Animal/Flap
-  - name: 4100
-    reference:
-      Guid:
-        Data1: 1931494205
-        Data2: 1265658077
-        Data3: 437499303
-        Data4: 771337365
-      Path: event:/Sound effects/Steps/Grass
-  - name: 4101
-    reference:
-      Guid:
-        Data1: -1298152587
-        Data2: 1257967671
-        Data3: 1899818634
-        Data4: 1540338612
-      Path: event:/Sound effects/Steps/Sand
-  - name: 4102
-    reference:
-      Guid:
-        Data1: -1210132615
-        Data2: 1341050021
-        Data3: 1478033810
-        Data4: 923512703
-      Path: event:/Sound effects/Steps/Snow
-  - name: 4103
-    reference:
-      Guid:
-        Data1: 2074044508
-        Data2: 1165602926
-        Data3: 1833961112
-        Data4: -1534355813
-      Path: event:/Sound effects/Steps/Stone
-  - name: 4104
-    reference:
-      Guid:
-        Data1: -1937167170
-        Data2: 1219922641
-        Data3: -364464764
-        Data4: 40846436
-      Path: event:/Sound effects/Steps/Wood
-  - name: 4105
-    reference:
-      Guid:
-        Data1: -616139412
-        Data2: 1191356101
-        Data3: -16307557
-        Data4: 1103522945
-      Path: event:/Sound effects/Steps/Dirt
-  - name: 4106
-    reference:
-      Guid:
-        Data1: -62698292
-        Data2: 1118319674
-        Data3: -1089719664
-        Data4: -78479438
-      Path: event:/Sound effects/Steps/Leaf
-  - name: 4107
-    reference:
-      Guid:
-        Data1: -12257089
-        Data2: 1189365710
-        Data3: 1327788987
-        Data4: 1691958713
-      Path: event:/Sound effects/Steps/Gravel
-  - name: 4108
-    reference:
-      Guid:
-        Data1: -642178938
-        Data2: 1334606590
-        Data3: -963164255
-        Data4: 1535726689
-      Path: event:/Sound effects/Steps/Mud
-  - name: 4002
-    reference:
-      Guid:
-        Data1: 753941441
-        Data2: 1136031800
-        Data3: -960971329
-        Data4: 1612867275
-      Path: event:/Sound effects/Damage
-  - name: 3100
-    reference:
-      Guid:
-        Data1: 1556444944
-        Data2: 1191305262
-        Data3: -136919156
-        Data4: 57895329
-      Path: event:/Sound effects/Animal/Lion/Roar
-  - name: 3101
-    reference:
-      Guid:
-        Data1: -559338307
-        Data2: 1171848559
-        Data3: 979070390
-        Data4: -1756932940
-      Path: event:/Sound effects/Animal/Lion/Hurt
-  - name: 3102
-    reference:
-      Guid:
-        Data1: 2004185934
-        Data2: 1077391588
-        Data3: 1458012039
-        Data4: -1633746627
-      Path: event:/Sound effects/Animal/Lion/Attack
-  - name: 3103
-    reference:
-      Guid:
-        Data1: -1804443575
-        Data2: 1283720097
-        Data3: 1266757780
-        Data4: -218119163
-      Path: event:/Sound effects/Animal/Lion/Mate
-  - name: 3104
-    reference:
-      Guid:
-        Data1: 496945938
-        Data2: 1190599734
-        Data3: 1278025367
-        Data4: -557872714
-      Path: event:/Sound effects/Animal/Lion/Grunt
-  - name: 3110
-    reference:
-      Guid:
-        Data1: -869146593
-        Data2: 1096103299
-        Data3: -1751838831
-        Data4: -1209775313
-      Path: event:/Sound effects/Animal/Fox/Grunt
-  - name: 3111
-    reference:
-      Guid:
-        Data1: -885588767
-        Data2: 1300189679
-        Data3: 1215450032
-        Data4: -1928745685
-      Path: event:/Sound effects/Animal/Fox/Mate
-  - name: 3112
-    reference:
-      Guid:
-        Data1: 1527636656
-        Data2: 1232542646
-        Data3: -1029792637
-        Data4: 739406283
-      Path: event:/Sound effects/Animal/Fox/Hurt
-  - name: 3113
-    reference:
-      Guid:
-        Data1: -298171551
-        Data2: 1135095422
-        Data3: -1688814950
-        Data4: -931746302
-      Path: event:/Sound effects/Animal/Fox/Attack
-  - name: 3120
-    reference:
-      Guid:
-        Data1: 1295370784
-        Data2: 1173928592
-        Data3: 408504984
-        Data4: 724195176
-      Path: event:/Sound effects/Animal/Coyote/Grunt
-  - name: 3121
-    reference:
-      Guid:
-        Data1: 1268749262
-        Data2: 1304463012
-        Data3: -1768595525
-        Data4: 871209615
-      Path: event:/Sound effects/Animal/Coyote/Howl
-  - name: 3122
-    reference:
-      Guid:
-        Data1: -1122935368
-        Data2: 1171390284
-        Data3: 1011105208
-        Data4: -18510767
-      Path: event:/Sound effects/Animal/Coyote/Mate
-  - name: 3123
-    reference:
-      Guid:
-        Data1: -784485427
-        Data2: 1299182653
-        Data3: -1527400316
-        Data4: 1056640464
-      Path: event:/Sound effects/Animal/Coyote/Attack
-  - name: 3124
-    reference:
-      Guid:
-        Data1: -1216101502
-        Data2: 1242275163
-        Data3: 105206672
-        Data4: 79938452
-      Path: event:/Sound effects/Animal/Coyote/Whine
-  - name: 3130
-    reference:
-      Guid:
-        Data1: -894144405
-        Data2: 1298315247
-        Data3: -672772942
-        Data4: -1968895308
-      Path: event:/Sound effects/Animal/Snake/Slither
-  - name: 3131
-    reference:
-      Guid:
-        Data1: -2004622862
-        Data2: 1132672716
-        Data3: -1151878482
-        Data4: -2097001361
-      Path: event:/Sound effects/Animal/Snake/Hiss
-  - name: 3132
-    reference:
-      Guid:
-        Data1: 1700634692
-        Data2: 1238067844
-        Data3: 2104137860
-        Data4: -2003971136
-      Path: event:/Sound effects/Animal/Snake/Attack
-  - name: 3200
-    reference:
-      Guid:
-        Data1: 1305571993
-        Data2: 1315162234
-        Data3: -2072385355
-        Data4: 492466363
-      Path: event:/Sound effects/Animal/Whale/Song
-  - name: 3201
-    reference:
-      Guid:
-        Data1: -2085199695
-        Data2: 1163029562
-        Data3: -1143076954
-        Data4: -769430601
-      Path: event:/Sound effects/Animal/Whale/Hurt
-  - name: 3202
-    reference:
-      Guid:
-        Data1: -1445329331
-        Data2: 1311564075
-        Data3: -800220275
-        Data4: 731151062
-      Path: event:/Sound effects/Animal/Whale/Mate
-  - name: 3203
-    reference:
-      Guid:
-        Data1: 1969805146
-        Data2: 1232140797
-        Data3: 375305393
-        Data4: -1261352739
-      Path: event:/Sound effects/Animal/Whale/Attack
-  - name: 3204
-    reference:
-      Guid:
-        Data1: -349396375
-        Data2: 1221253139
-        Data3: -1215800408
-        Data4: 527259819
-      Path: event:/Sound effects/Animal/Whale/Blow
-  - name: 3140
-    reference:
-      Guid:
-        Data1: 1356513675
-        Data2: 1250492562
-        Data3: -1132675909
-        Data4: 1878315837
-      Path: event:/Sound effects/Animal/Elephant/Flap
-  - name: 3141
-    reference:
-      Guid:
-        Data1: 1353371596
-        Data2: 1184211537
-        Data3: 389231496
-        Data4: -1672081674
-      Path: event:/Sound effects/Animal/Elephant/Grunt
-  - name: 3142
-    reference:
-      Guid:
-        Data1: 1955835017
-        Data2: 1238242301
-        Data3: -1771116665
-        Data4: 622397008
-      Path: event:/Sound effects/Animal/Elephant/Trumpet
-  - name: 3143
-    reference:
-      Guid:
-        Data1: -2024535819
-        Data2: 1329555956
-        Data3: 1254464132
-        Data4: 1609069246
-      Path: event:/Sound effects/Animal/Elephant/Hurt
-  - name: 3144
-    reference:
-      Guid:
-        Data1: -2082743827
-        Data2: 1309213383
-        Data3: -1792445035
-        Data4: 2096346852
-      Path: event:/Sound effects/Animal/Elephant/Mate
-  - name: 3150
-    reference:
-      Guid:
-        Data1: 708734843
-        Data2: 1125183789
-        Data3: -389289576
-        Data4: 942322966
-      Path: event:/Sound effects/Animal/Horse/Attack
-  - name: 3151
-    reference:
-      Guid:
-        Data1: -1766566666
-        Data2: 1149608249
-        Data3: 33827456
-        Data4: -1682332933
-      Path: event:/Sound effects/Animal/Horse/Hurt
-  - name: 3152
-    reference:
-      Guid:
-        Data1: -1991467111
-        Data2: 1111453084
-        Data3: -1538764906
-        Data4: 1002646445
-      Path: event:/Sound effects/Animal/Horse/Neigh
-  - name: 3153
-    reference:
-      Guid:
-        Data1: -1132786095
-        Data2: 1197664336
-        Data3: 1329542839
-        Data4: -1245602454
-      Path: event:/Sound effects/Animal/Horse/Grunt
-  - name: 3160
-    reference:
-      Guid:
-        Data1: -1612116159
-        Data2: 1201388472
-        Data3: -1179836000
-        Data4: -1074373323
-      Path: event:/Sound effects/Animal/Rabbit/Squeak
-  - name: 3161
-    reference:
-      Guid:
-        Data1: -439245295
-        Data2: 1144849202
-        Data3: 1938482855
-        Data4: -539599140
-      Path: event:/Sound effects/Animal/Rabbit/Attack
-  - name: 3162
-    reference:
-      Guid:
-        Data1: 1515258383
-        Data2: 1287869506
-        Data3: -423735894
-        Data4: -1380891329
-      Path: event:/Sound effects/Animal/Rabbit/Hurt
-  - name: 3163
-    reference:
-      Guid:
-        Data1: 1111323044
-        Data2: 1104409546
-        Data3: -1629090139
-        Data4: -25368520
-      Path: event:/Sound effects/Animal/Rabbit/Mate
-  - name: 4004
-    reference:
-      Guid:
-        Data1: 773730228
-        Data2: 1290670000
-        Data3: 2030741143
-        Data4: -1409260928
-      Path: event:/Sound effects/Water/Swim
-  - name: 3170
-    reference:
-      Guid:
-        Data1: 707404936
-        Data2: 1339716556
-        Data3: -1203672150
-        Data4: -2062741988
-      Path: event:/Sound effects/Animal/Camel/Grunt
-  - name: 3171
-    reference:
-      Guid:
-        Data1: 1579581411
-        Data2: 1123264947
-        Data3: 4761245
-        Data4: 1598087546
-      Path: event:/Sound effects/Animal/Camel/Hurt
-  - name: 3172
-    reference:
-      Guid:
-        Data1: 404253232
-        Data2: 1324755034
-        Data3: -926497638
-        Data4: -1856994419
-      Path: event:/Sound effects/Animal/Camel/Attack
-  - name: 3173
-    reference:
-      Guid:
-        Data1: -1060815004
-        Data2: 1176225421
-        Data3: -973354584
-        Data4: -1644925482
-      Path: event:/Sound effects/Animal/Camel/Mate
-  - name: 3400
-    reference:
-      Guid:
-        Data1: 375407093
-        Data2: 1225203913
-        Data3: -1983728251
-        Data4: -1820889316
-      Path: event:/Sound effects/Animal/Sparrow/Chirp
-  - name: 3401
-    reference:
-      Guid:
-        Data1: -1465779357
-        Data2: 1272416544
-        Data3: -1543981916
-        Data4: -641833423
-      Path: event:/Sound effects/Animal/Sparrow/Attack
-  - name: 3402
-    reference:
-      Guid:
-        Data1: -467529926
-        Data2: 1212398156
-        Data3: -469151597
-        Data4: -2106351614
-      Path: event:/Sound effects/Animal/Sparrow/Hurt
-  - name: 3180
-    reference:
-      Guid:
-        Data1: 808968312
-        Data2: 1194539289
-        Data3: -600755055
-        Data4: -1061288842
-      Path: event:/Sound effects/Animal/Zebra/Whine
-  - name: 3181
-    reference:
-      Guid:
-        Data1: -1343090150
-        Data2: 1149842265
-        Data3: 656304027
-        Data4: -1413466893
-      Path: event:/Sound effects/Animal/Zebra/Hurt
-  - name: 3182
-    reference:
-      Guid:
-        Data1: 1396393787
-        Data2: 1274935729
-        Data3: 876332202
-        Data4: 2139451241
-      Path: event:/Sound effects/Animal/Zebra/Mate
-  - name: 3183
-    reference:
-      Guid:
-        Data1: -842958386
-        Data2: 1267468208
-        Data3: -1444024412
-        Data4: -750373505
-      Path: event:/Sound effects/Animal/Zebra/Attack
-  - name: 3410
-    reference:
-      Guid:
-        Data1: -1659402509
-        Data2: 1228858651
-        Data3: -729837931
-        Data4: 1306862984
-      Path: event:/Sound effects/Animal/Hawk/Cry
-  - name: 3411
-    reference:
-      Guid:
-        Data1: -33502041
-        Data2: 1081002813
-        Data3: 283117479
-        Data4: 1640936661
-      Path: event:/Sound effects/Animal/Hawk/Chirp
-  - name: 3412
-    reference:
-      Guid:
-        Data1: -1382693643
-        Data2: 1150140440
-        Data3: -213031500
-        Data4: 811539566
-      Path: event:/Sound effects/Animal/Hawk/Hurt
-  - name: 3413
-    reference:
-      Guid:
-        Data1: 1823608992
-        Data2: 1137458191
-        Data3: 1910592168
-        Data4: -775878638
-      Path: event:/Sound effects/Animal/Hawk/Attack
-  - name: 3420
-    reference:
-      Guid:
-        Data1: 647135129
-        Data2: 1130960137
-        Data3: -1473828942
-        Data4: 560154308
-      Path: event:/Sound effects/Animal/Owl/Hoot
-  - name: 3421
-    reference:
-      Guid:
-        Data1: -1186108649
-        Data2: 1222037784
-        Data3: -874989941
-        Data4: 74092183
-      Path: event:/Sound effects/Animal/Owl/Attack
-  - name: 3422
-    reference:
-      Guid:
-        Data1: -845012727
-        Data2: 1146415728
-        Data3: 1673361069
-        Data4: 1186207965
-      Path: event:/Sound effects/Animal/Owl/Hurt
-  - name: 3423
-    reference:
-      Guid:
-        Data1: 602578415
-        Data2: 1080644801
-        Data3: 1668346793
-        Data4: -1526840505
-      Path: event:/Sound effects/Animal/Owl/Mate
-  - name: 3430
-    reference:
-      Guid:
-        Data1: 1016361390
-        Data2: 1091509691
-        Data3: -1540661630
-        Data4: -1027169660
-      Path: event:/Sound effects/Animal/Bat/Squeak
-  - name: 3431
-    reference:
-      Guid:
-        Data1: 173195087
-        Data2: 1189072430
-        Data3: -392537952
-        Data4: 1478475111
-      Path: event:/Sound effects/Animal/Bat/Attack
-  - name: 3432
-    reference:
-      Guid:
-        Data1: -449025160
-        Data2: 1268829184
-        Data3: 814416782
-        Data4: 697430966
-      Path: event:/Sound effects/Animal/Bat/Mate
-  - name: 3433
-    reference:
-      Guid:
-        Data1: -545682453
-        Data2: 1315880658
-        Data3: -1470655812
-        Data4: -1856169231
-      Path: event:/Sound effects/Animal/Bat/Hurt
-  - name: 3440
-    reference:
-      Guid:
-        Data1: 734130929
-        Data2: 1154200028
-        Data3: 339814298
-        Data4: 2113660083
-      Path: event:/Sound effects/Animal/Vulture/Squawk
-  - name: 3441
-    reference:
-      Guid:
-        Data1: -1225446569
-        Data2: 1307935127
-        Data3: 1644375736
-        Data4: -1898579737
-      Path: event:/Sound effects/Animal/Vulture/Attack
-  - name: 3442
-    reference:
-      Guid:
-        Data1: 529837770
-        Data2: 1184688726
-        Data3: -633499217
-        Data4: 1091765204
-      Path: event:/Sound effects/Animal/Vulture/Mate
-  - name: 3443
-    reference:
-      Guid:
-        Data1: -701652416
-        Data2: 1104018083
-        Data3: -1503690608
-        Data4: -1704933577
-      Path: event:/Sound effects/Animal/Vulture/Hurt
-  - name: 3450
-    reference:
-      Guid:
-        Data1: 49863910
-        Data2: 1316756655
-        Data3: 1695907978
-        Data4: -1682663825
-      Path: event:/Sound effects/Animal/Seagull/Cry
-  - name: 3451
-    reference:
-      Guid:
-        Data1: 1769350682
-        Data2: 1300142352
-        Data3: -545246057
-        Data4: -1948623231
-      Path: event:/Sound effects/Animal/Seagull/Attack
-  - name: 3452
-    reference:
-      Guid:
-        Data1: 1165614954
-        Data2: 1090339355
-        Data3: 231042479
-        Data4: 519738853
-      Path: event:/Sound effects/Animal/Seagull/Mate
-  - name: 3453
-    reference:
-      Guid:
-        Data1: -378469792
-        Data2: 1175689645
-        Data3: -1905889624
-        Data4: -646736208
-      Path: event:/Sound effects/Animal/Seagull/Hurt
-  - name: 3460
-    reference:
-      Guid:
-        Data1: 384239554
-        Data2: 1095449779
-        Data3: 1597265297
-        Data4: -173127182
-      Path: event:/Sound effects/Animal/Dove/Coo
-  - name: 3461
-    reference:
-      Guid:
-        Data1: 1533416404
-        Data2: 1129863814
-        Data3: 89737617
-        Data4: -533392906
-      Path: event:/Sound effects/Animal/Dove/Attack
-  - name: 3462
-    reference:
-      Guid:
-        Data1: -474204644
-        Data2: 1084310533
-        Data3: 1575338152
-        Data4: -2060430554
-      Path: event:/Sound effects/Animal/Dove/Mate
-  - name: 3463
-    reference:
-      Guid:
-        Data1: -244150496
-        Data2: 1202849940
-        Data3: 2139079566
-        Data4: 1344491503
-      Path: event:/Sound effects/Animal/Dove/Hurt
-  - name: 3190
-    reference:
-      Guid:
-        Data1: 1504726630
-        Data2: 1265934488
-        Data3: 1496131761
-        Data4: 95978518
-      Path: event:/Sound effects/Animal/Goat/Bleat
-  - name: 3191
-    reference:
-      Guid:
-        Data1: 119539648
-        Data2: 1257611962
-        Data3: 1685397180
-        Data4: -3968885
-      Path: event:/Sound effects/Animal/Goat/Hurt
-  - name: 3192
-    reference:
-      Guid:
-        Data1: 689418512
-        Data2: 1248911521
-        Data3: -2092028240
-        Data4: -436353260
-      Path: event:/Sound effects/Animal/Goat/Mate
-  - name: 2002
-    reference:
-      Guid:
-        Data1: -1129026979
-        Data2: 1148549399
-        Data3: 592673430
-        Data4: 1345589989
-      Path: event:/Sound effects/Projectile/Boulder/BoulderLaunch
-  - name: 3002
-    reference:
-      Guid:
-        Data1: -1984007147
-        Data2: 1327730714
-        Data3: 211178650
-        Data4: -1005598386
-      Path: event:/Sound effects/Projectile/Boulder/BoulderWoosh
-  - name: 3003
-    reference:
-      Guid:
-        Data1: -1126443929
-        Data2: 1291764770
-        Data3: -924783682
-        Data4: -565595399
-      Path: event:/Sound effects/Projectile/Boulder/BoulderSmash
-  - name: 2003
-    reference:
-      Guid:
-        Data1: -885594905
-        Data2: 1256580146
-        Data3: -1557262686
-        Data4: 1631493631
-      Path: event:/Sound effects/Projectile/Web/WebSquirt
-  - name: 3004
-    reference:
-      Guid:
-        Data1: -99703821
-        Data2: 1157804949
-        Data3: 460685469
-        Data4: -1286024032
-      Path: event:/Sound effects/Projectile/Web/WebWoosh
-  - name: 3005
-    reference:
-      Guid:
-        Data1: 1665999735
-        Data2: 1254219830
-        Data3: 1150853024
-        Data4: 349694394
-      Path: event:/Sound effects/Projectile/Web/WebSplat
-  - name: 2004
-    reference:
-      Guid:
-        Data1: 1130092660
-        Data2: 1328740922
-        Data3: 90658731
-        Data4: -579597348
-      Path: event:/Sound effects/Projectile/Sonic/SonicFire
-  - name: 3006
-    reference:
-      Guid:
-        Data1: 1158903407
-        Data2: 1245318665
-        Data3: -345166158
-        Data4: -823328324
-      Path: event:/Sound effects/Projectile/Sonic/SonicWave
-  - name: 3007
-    reference:
-      Guid:
-        Data1: -23893079
-        Data2: 1086349383
-        Data3: -1275726402
-        Data4: 1033790870
-      Path: event:/Sound effects/Projectile/Sonic/SonicImpact
-  - name: 3050
-    reference:
-      Guid:
-        Data1: -1780439331
-        Data2: 1299611696
-        Data3: -828065109
-        Data4: -501847418
-      Path: event:/Sound effects/Projectile/Thud
 --- !u!4 &1543784206
 Transform:
   m_ObjectHideFlags: 0
@@ -9851,6 +9045,8 @@ MonoBehaviour:
   panel: {fileID: 2009567054}
   settingsScroll: {fileID: 2147130165}
   worldNameField: {fileID: 240721724}
+  saveDefaultButton: {fileID: 2147216002}
+  resetFactoryButton: {fileID: 2147216012}
 --- !u!225 &2009567054
 CanvasGroup:
   m_ObjectHideFlags: 0
@@ -10637,6 +9833,394 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5fa491a70cc7241d0a1a51086c51f15f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Arterra.Core.Network.NetworkManager
+--- !u!1 &2147216000
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2147216001}
+  - component: {fileID: 2147216003}
+  - component: {fileID: 2147216004}
+  - component: {fileID: 2147216002}
+  m_Layer: 5
+  m_Name: Save as Default
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &2147216001
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147216000}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 562479457}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 50, y: 55}
+  m_SizeDelta: {x: 400, y: 100}
+  m_Pivot: {x: 0, y: 0}
+--- !u!114 &2147216002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147216000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  m_Navigation:
+    m_Mode: 3
+    m_WrapAround: 0
+    m_SelectOnUp: {fileID: 0}
+    m_SelectOnDown: {fileID: 0}
+    m_SelectOnLeft: {fileID: 0}
+    m_SelectOnRight: {fileID: 0}
+  m_Transition: 1
+  m_Colors:
+    m_NormalColor: {r: 1, g: 1, b: 1, a: 1}
+    m_HighlightedColor: {r: 0.6981132, g: 0.6981132, b: 0.6981132, a: 1}
+    m_PressedColor: {r: 0.4528302, g: 0.4528302, b: 0.4528302, a: 1}
+    m_SelectedColor: {r: 0.26415092, g: 0.26415092, b: 0.26415092, a: 1}
+    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_ColorMultiplier: 1
+    m_FadeDuration: 0.1
+  m_SpriteState:
+    m_HighlightedSprite: {fileID: 0}
+    m_PressedSprite: {fileID: 0}
+    m_SelectedSprite: {fileID: 0}
+    m_DisabledSprite: {fileID: 0}
+  m_AnimationTriggers:
+    m_NormalTrigger: Normal
+    m_HighlightedTrigger: Highlighted
+    m_PressedTrigger: Pressed
+    m_SelectedTrigger: Selected
+    m_DisabledTrigger: Disabled
+  m_Interactable: 1
+  m_TargetGraphic: {fileID: 2147216004}
+  m_OnClick:
+    m_PersistentCalls:
+      m_Calls:
+      - m_Target: {fileID: 2009567053}
+        m_TargetAssemblyTypeName: Arterra.GamePlay.UI.OptionsHandler, Assembly-CSharp
+        m_MethodName: SaveAsDefault
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName:
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument:
+          m_BoolArgument: 0
+        m_CallState: 2
+--- !u!222 &2147216003
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147216000}
+  m_CullTransparentMesh: 1
+--- !u!114 &2147216004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147216000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_text: Save as Default
+  m_isRightToLeft: 0
+  m_fontAsset: {fileID: 11400000, guid: 91f8276d47e104a308a634431c5f8b34, type: 2}
+  m_sharedMaterial: {fileID: 4000457436351255537, guid: 91f8276d47e104a308a634431c5f8b34, type: 2}
+  m_fontSharedMaterials: []
+  m_fontMaterial: {fileID: 0}
+  m_fontMaterials: []
+  m_fontColor32:
+    serializedVersion: 2
+    rgba: 4287532686
+  m_fontColor: {r: 0.5566038, g: 0.5566038, b: 0.5566038, a: 1}
+  m_enableVertexGradient: 0
+  m_colorMode: 3
+  m_fontColorGradient:
+    topLeft: {r: 1, g: 1, b: 1, a: 1}
+    topRight: {r: 1, g: 1, b: 1, a: 1}
+    bottomLeft: {r: 1, g: 1, b: 1, a: 1}
+    bottomRight: {r: 1, g: 1, b: 1, a: 1}
+  m_fontColorGradientPreset: {fileID: 0}
+  m_spriteAsset: {fileID: 0}
+  m_tintAllSprites: 0
+  m_StyleSheet: {fileID: 0}
+  m_TextStyleHashCode: -1183493901
+  m_overrideHtmlColors: 0
+  m_faceColor:
+    serializedVersion: 2
+    rgba: 4294967295
+  m_fontSize: 49.6
+  m_fontSizeBase: 24
+  m_fontWeight: 400
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 18
+  m_fontSizeMax: 42
+  m_fontStyle: 0
+  m_HorizontalAlignment: 2
+  m_VerticalAlignment: 512
+  m_textAlignment: 65535
+  m_characterSpacing: 0
+  m_characterHorizontalScale: 1
+  m_wordSpacing: 0
+  m_lineSpacing: 0
+  m_lineSpacingMax: 0
+  m_paragraphSpacing: 0
+  m_charWidthMaxAdj: 0
+  m_TextWrappingMode: 1
+  m_wordWrappingRatios: 0.4
+  m_overflowMode: 0
+  m_linkedTextComponent: {fileID: 0}
+  parentLinkedComponent: {fileID: 0}
+  m_enableKerning: 1
+  m_ActiveFontFeatures: 6e72656b
+  m_enableExtraPadding: 0
+  checkPaddingRequired: 0
+  m_isRichText: 1
+  m_EmojiFallbackSupport: 1
+  m_parseCtrlCharacters: 1
+  m_isOrthographic: 1
+  m_isCullingEnabled: 0
+  m_horizontalMapping: 0
+  m_verticalMapping: 0
+  m_uvLineOffset: 0
+  m_geometrySortingOrder: 0
+  m_IsTextObjectScaleStatic: 0
+  m_VertexBufferAutoSizeReduction: 0
+  m_useMaxVisibleDescender: 1
+  m_pageToDisplay: 1
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
+  m_isUsingLegacyAnimationComponent: 0
+  m_isVolumetricText: 0
+  m_hasFontAssetChanged: 0
+  m_baseMaterial: {fileID: 0}
+  m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!1 &2147216010
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2147216011}
+  - component: {fileID: 2147216013}
+  - component: {fileID: 2147216014}
+  - component: {fileID: 2147216012}
+  m_Layer: 5
+  m_Name: Reset Factory Settings
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &2147216011
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147216010}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 562479457}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 1, y: 0}
+  m_AnchorMax: {x: 1, y: 0}
+  m_AnchoredPosition: {x: -50, y: 55}
+  m_SizeDelta: {x: 400, y: 100}
+  m_Pivot: {x: 1, y: 0}
+--- !u!114 &2147216012
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147216010}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e29b1a8efbd4b44bb3f3716e73f07ff, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  m_Navigation:
+    m_Mode: 3
+    m_WrapAround: 0
+    m_SelectOnUp: {fileID: 0}
+    m_SelectOnDown: {fileID: 0}
+    m_SelectOnLeft: {fileID: 0}
+    m_SelectOnRight: {fileID: 0}
+  m_Transition: 1
+  m_Colors:
+    m_NormalColor: {r: 1, g: 1, b: 1, a: 1}
+    m_HighlightedColor: {r: 0.6981132, g: 0.6981132, b: 0.6981132, a: 1}
+    m_PressedColor: {r: 0.4528302, g: 0.4528302, b: 0.4528302, a: 1}
+    m_SelectedColor: {r: 0.26415092, g: 0.26415092, b: 0.26415092, a: 1}
+    m_DisabledColor: {r: 0.78431374, g: 0.78431374, b: 0.78431374, a: 0.5019608}
+    m_ColorMultiplier: 1
+    m_FadeDuration: 0.1
+  m_SpriteState:
+    m_HighlightedSprite: {fileID: 0}
+    m_PressedSprite: {fileID: 0}
+    m_SelectedSprite: {fileID: 0}
+    m_DisabledSprite: {fileID: 0}
+  m_AnimationTriggers:
+    m_NormalTrigger: Normal
+    m_HighlightedTrigger: Highlighted
+    m_PressedTrigger: Pressed
+    m_SelectedTrigger: Selected
+    m_DisabledTrigger: Disabled
+  m_Interactable: 1
+  m_TargetGraphic: {fileID: 2147216014}
+  m_OnClick:
+    m_PersistentCalls:
+      m_Calls:
+      - m_Target: {fileID: 2009567053}
+        m_TargetAssemblyTypeName: Arterra.GamePlay.UI.OptionsHandler, Assembly-CSharp
+        m_MethodName: ResetFactorySettings
+        m_Mode: 1
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName:
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument:
+          m_BoolArgument: 0
+        m_CallState: 2
+--- !u!222 &2147216013
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147216010}
+  m_CullTransparentMesh: 1
+--- !u!114 &2147216014
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2147216010}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_text: Reset Factory Settings
+  m_isRightToLeft: 0
+  m_fontAsset: {fileID: 11400000, guid: 91f8276d47e104a308a634431c5f8b34, type: 2}
+  m_sharedMaterial: {fileID: 4000457436351255537, guid: 91f8276d47e104a308a634431c5f8b34, type: 2}
+  m_fontSharedMaterials: []
+  m_fontMaterial: {fileID: 0}
+  m_fontMaterials: []
+  m_fontColor32:
+    serializedVersion: 2
+    rgba: 4287532686
+  m_fontColor: {r: 0.5566038, g: 0.5566038, b: 0.5566038, a: 1}
+  m_enableVertexGradient: 0
+  m_colorMode: 3
+  m_fontColorGradient:
+    topLeft: {r: 1, g: 1, b: 1, a: 1}
+    topRight: {r: 1, g: 1, b: 1, a: 1}
+    bottomLeft: {r: 1, g: 1, b: 1, a: 1}
+    bottomRight: {r: 1, g: 1, b: 1, a: 1}
+  m_fontColorGradientPreset: {fileID: 0}
+  m_spriteAsset: {fileID: 0}
+  m_tintAllSprites: 0
+  m_StyleSheet: {fileID: 0}
+  m_TextStyleHashCode: -1183493901
+  m_overrideHtmlColors: 0
+  m_faceColor:
+    serializedVersion: 2
+    rgba: 4294967295
+  m_fontSize: 49.6
+  m_fontSizeBase: 24
+  m_fontWeight: 400
+  m_enableAutoSizing: 1
+  m_fontSizeMin: 18
+  m_fontSizeMax: 42
+  m_fontStyle: 0
+  m_HorizontalAlignment: 2
+  m_VerticalAlignment: 512
+  m_textAlignment: 65535
+  m_characterSpacing: 0
+  m_characterHorizontalScale: 1
+  m_wordSpacing: 0
+  m_lineSpacing: 0
+  m_lineSpacingMax: 0
+  m_paragraphSpacing: 0
+  m_charWidthMaxAdj: 0
+  m_TextWrappingMode: 1
+  m_wordWrappingRatios: 0.4
+  m_overflowMode: 0
+  m_linkedTextComponent: {fileID: 0}
+  parentLinkedComponent: {fileID: 0}
+  m_enableKerning: 1
+  m_ActiveFontFeatures: 6e72656b
+  m_enableExtraPadding: 0
+  checkPaddingRequired: 0
+  m_isRichText: 1
+  m_EmojiFallbackSupport: 1
+  m_parseCtrlCharacters: 1
+  m_isOrthographic: 1
+  m_isCullingEnabled: 0
+  m_horizontalMapping: 0
+  m_verticalMapping: 0
+  m_uvLineOffset: 0
+  m_geometrySortingOrder: 0
+  m_IsTextObjectScaleStatic: 0
+  m_VertexBufferAutoSizeReduction: 0
+  m_useMaxVisibleDescender: 1
+  m_pageToDisplay: 1
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
+  m_isUsingLegacyAnimationComponent: 0
+  m_isVolumetricText: 0
+  m_hasFontAssetChanged: 0
+  m_baseMaterial: {fileID: 0}
+  m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

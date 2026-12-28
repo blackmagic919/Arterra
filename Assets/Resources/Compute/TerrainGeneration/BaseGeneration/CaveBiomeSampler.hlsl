@@ -6,6 +6,13 @@ struct RNode4{
 
 StructuredBuffer<RNode4> _BiomeCaveTree;
 
+float GetBiomeHeight(float actualHeight, float terrainHeight, float waterHeight, float heightFalloff) {
+    float heightDistance = actualHeight >= terrainHeight
+        ? abs(actualHeight - waterHeight)
+        : terrainHeight - actualHeight;
+    return 1.0f - exp(-heightDistance / heightFalloff);
+}
+
 bool contains(RNode4 node, float mapData[4]){
     for (int i = 0; i < 4; i++)
     {

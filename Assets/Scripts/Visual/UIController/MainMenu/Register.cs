@@ -318,6 +318,7 @@ public struct Catalogue<T> : ICatalgoue, ICloneable where T : Category<T>
             settings.System.Crafting.value.Recipes.Construct();
             settings.System.FurnaceFormulas.Construct();
             settings.System.MortarFormulas.Construct();
+            settings.System.AudioSystem.value.AudioEvents.Construct();
             settings.Quality.GeoShaders.value.Categories.Construct();
             settings.System.Armor.value.Variants.Construct();
 
@@ -349,6 +350,7 @@ public struct Catalogue<T> : ICatalgoue, ICloneable where T : Category<T>
             Association.Add("CraftingRecipes", settings.System.Crafting.value.Recipes);
             Association.Add("GeoShaders", settings.Quality.GeoShaders.value.Categories);
             Association.Add("ArmorVariants", settings.System.Armor.value.Variants);
+            Association.Add("AudioEvents", settings.System.AudioSystem.value.AudioEvents);
 
             foreach (GeoShader shader in settings.Quality.GeoShaders.value.Categories.Reg) {
                 Association.Add("GeoShaders::" + shader.Name, shader.GetRegistry());

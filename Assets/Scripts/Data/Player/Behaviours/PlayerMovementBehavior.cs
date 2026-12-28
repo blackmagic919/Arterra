@@ -20,19 +20,24 @@ namespace Arterra.Data.Entity.Behavior {
         ///<summary>Name of settings object in UI generation</summary>
         [JsonIgnore] public static string Name => "Movement";
         /// <summary>The maximum speed the player can walk at, in world-space units.</summary>
+        [UIConditional("RemoteClient:Disable")]
         public float walkSpeed = 3f;
         /// <summary>The maximum speed the player can run at, in world-space units.</summary>
+        [UIConditional("RemoteClient:Disable")]
         public float runSpeed = 6f;
         /// <summary>The upward impulse applied when the player jumps.</summary>
+        [UIConditional("RemoteClient:Disable")]
         public float jumpForce = 5f;
         /// <summary>
         /// How far below the player the ground can be while still counting as grounded
         /// for jump and friction behavior.
         /// </summary>
+        [UIConditional("RemoteClient:Disable")]
         public float groundStickDist = 0.05f;
         /// <summary>
         /// Multiplier applied to movement speed caps while flying.
         /// </summary>
+        [UIConditional("RemoteClient:Disable")]
         public float flightSpeedMultiplier = 3f;
 
         /// <summary>Creates a copy of these movement settings.</summary>
@@ -599,8 +604,8 @@ namespace Arterra.Data.Entity.Behavior {
             public void BindInput() {
                 if (mount == null) return;
                 InputPoller.AddContextFence(RideFenceName, "4.0::Movement", ActionBind.Exclusion.ExcludeLayer);
-                InputPoller.AddBinding(new ActionBind("Move Vertical", MoveForward), RideMoveVerticalName, "4.0::Movement");
-                InputPoller.AddBinding(new ActionBind("Move Horizontal", Rotate), RideMoveHorizontalName, "4.0::Movement");
+                InputPoller.AddBinding(new ActionBind("Move Vertical", strength => Guide(strength, isSteering: false)), RideMoveVerticalName, "4.0::Movement");
+                InputPoller.AddBinding(new ActionBind("Move Horizontal", strength => Guide(strength, isSteering: true)), RideMoveHorizontalName, "4.0::Movement");
                 InputPoller.AddBinding(new ActionBind("Dismount", RequestDismount,
                     policy: ActionBind.Policy.Down), RideDismountName, "5.0::Gameplay");
             }
@@ -650,22 +655,14 @@ namespace Arterra.Data.Entity.Behavior {
                 if (subTransform != null) subTransform.rotation = mount.GetRiderRoot().rotation;
             }
 
-            private void MoveForward(float strength) {
+            private void Guide(float strength, bool isSteering) {
                 if (!IsRideActive) return;
                 if (math.abs(strength) <= 1E-05f) return;
                 Transform root = mount.GetRiderRoot();
-                float3 aim = root.forward * strength;
+                float3 direction = (isSteering ? root.right : root.forward) * strength;
+                RefTuple<(float3 Direction, float Strength, bool IsSteering)> input = (direction, strength, isSteering);
                 mount.AsEntity.eventCtrl.EnqueueEvent(GameEvent.Entity_Guided,
-                    mount.AsEntity.info.rtEntityId, owner.self.info.rtEntityId, new RefTuple<float3>(aim));
-            }
-
-            private void Rotate(float strength) {
-                if (!IsRideActive) return;
-                if (math.abs(strength) <= 1E-05f) return;
-                Transform root = mount.GetRiderRoot();
-                float3 aim = root.right * strength;
-                mount.AsEntity.eventCtrl.EnqueueEvent(GameEvent.Entity_Guided,
-                    mount.AsEntity.info.rtEntityId, owner.self.info.rtEntityId, new RefTuple<float3>(aim));
+                    mount.AsEntity.info.rtEntityId, owner.self.info.rtEntityId, input);
             }
         }
     }

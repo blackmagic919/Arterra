@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Chest:Solid
-    - Plank:Solid
-    - Hardwood:Solid
+    - Chest
+    - Plank
+    - Hardwood
   Recipe:
     value:
       materials:

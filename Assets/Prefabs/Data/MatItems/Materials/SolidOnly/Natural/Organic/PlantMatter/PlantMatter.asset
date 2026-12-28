@@ -22,7 +22,7 @@ MonoBehaviour:
             rid: 5778504664064983167
   Names:
     value:
-    - PlantMatter:Solid
+    - PlantMatter
     - Void
     - PlantMatter
   terrainData:

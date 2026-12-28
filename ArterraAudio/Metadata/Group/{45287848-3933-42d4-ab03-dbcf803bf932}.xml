@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="MixerGroup" id="{45287848-3933-42d4-ab03-dbcf803bf932}">
+		<property name="name">
+			<value>SecretaryBird</value>
+		</property>
+		<relationship name="effectChain">
+			<destination>{cfffe32f-465a-45f1-b9ab-ffbc29f45028}</destination>
+		</relationship>
+		<relationship name="panner">
+			<destination>{93f6ece5-aa7d-4b13-9271-a0ffbd751949}</destination>
+		</relationship>
+		<relationship name="output">
+			<destination>{11040329-8379-4768-b0cc-4d7992176ff6}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusEffectChain" id="{cfffe32f-465a-45f1-b9ab-ffbc29f45028}">
+		<relationship name="effects">
+			<destination>{60081d48-b65d-4db5-a025-e062d09e0e24}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusPanner" id="{93f6ece5-aa7d-4b13-9271-a0ffbd751949}" />
+	<object class="MixerBusFader" id="{60081d48-b65d-4db5-a025-e062d09e0e24}" />
+</objects>

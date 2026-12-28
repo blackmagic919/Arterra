@@ -97,12 +97,12 @@ public class PageOptionalSerializer : PaginatedUIEditor.IConverter {
 
         void SerializeOptionalPage() {
             Button PaginateButton = parent.AddComponent<Button>();
-            PaginateButton.onClick.AddListener(() => {
+            PaginateButton.AddClickListener(() => {
                 GameObject newPage = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/PaginatedUI/Page"), page.transform.parent);
                 Button ReturnButton = GetPageReturn(newPage).GetComponent<Button>();
                 page.SetActive(false);
 
-                ReturnButton.onClick.AddListener(() => {
+                ReturnButton.AddClickListener(() => {
                     GameObject.Destroy(newPage);
                     page.SetActive(true);
                 });

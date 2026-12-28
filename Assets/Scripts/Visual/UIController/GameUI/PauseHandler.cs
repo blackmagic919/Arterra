@@ -4,23 +4,32 @@ using UnityEngine.SceneManagement;
 using Arterra.Configuration;
 using Arterra.GamePlay.Interaction;
 using Arterra.Core.Network;
+using Arterra.Editor;
+using Arterra.Engine.Audio;
 using System.Collections.Generic;
+using System.Reflection;
 
 namespace Arterra.GamePlay.UI {
-    public class PauseHandler {
-        private static GameObject PauseMenu;
-        private static GameObject PauseContent => PauseMenu.transform.Find("Content").gameObject;
-        public static void Initialize() {
-            PauseMenu = GameObject.Instantiate(Resources.Load<GameObject>("Prefabs/GameUI/Pause"), GameUIManager.UIHandle.transform);
-            PauseMenu.SetActive(false);
+    public class PauseHandler : MonoBehaviour {
+        [SerializeField, RegistryReference("AudioEvents")] private string openSound;
+        [SerializeField, RegistryReference("AudioEvents")] private string closeSound;
 
-            InputPoller.AddBinding(new ActionBind("Pause", Activate, policy: ActionBind.Policy.Down), "PauseMenu:OPN", "1.0::Menu");
+        private static readonly FieldInfo gamemodesField = typeof(Config.GamePlaySettings)
+            .GetField(nameof(Config.GamePlaySettings.Gamemodes));
+        private GameObject PauseContent => transform.Find("Content").gameObject;
+        public static void Initialize() {
+            var menu = GameObject.Instantiate(Resources.Load<GameObject>("Prefabs/GameUI/Pause"), GameUIManager.UIHandle.transform);
+            var handler = menu.GetComponent<PauseHandler>();
+            menu.SetActive(false);
+
+            InputPoller.AddBinding(new ActionBind("Pause", handler.Activate, policy: ActionBind.Policy.Down), "PauseMenu:OPN", "1.0::Menu");
         }
 
-        public static void Activate(float _null_) {
-            PauseMenu.SetActive(true);
+        private void Activate(float _) {
+            gameObject.SetActive(true);
+            AudioManager.CreateEvent(openSound);
 
-            InputPoller.AddStackPoll(new ActionBind("Frame:Pause", (float _) => InputPoller.SetCursorLock(false)), "CursorLock");
+            InputPoller.AddStackPoll(new ActionBind("Frame:Pause", _ => InputPoller.SetCursorLock(false)), "CursorLock");
             InputPoller.AddContextFence("PauseMenu", "1.0::Menu", ActionBind.Exclusion.ExcludeAll);
             InputPoller.AddBinding(new ActionBind("Pause", Deactivate, policy: ActionBind.Policy.Down), "PauseMenu:CLS", "1.0::Menu");
             
@@ -31,11 +40,17 @@ namespace Arterra.GamePlay.UI {
             else displayFlags.Remove("RemoteClient");
 
             PaginatedUIEditor.CreateProceduralPagination(settings.Value, PauseContent, (ChildUpdate cb) => {
+                var previousModes = settings.Value.Gamemodes.value;
                 settings.Clone(); object obj = settings.Value;
                 cb.Invoke(ref obj);
                 settings.Value = (Config.GamePlaySettings)obj;
                 //Change locally only during gameplay
                 Config.CURRENT._GamePlay = settings; 
+                var modes = settings.Value.Gamemodes.value;
+                if (!previousModes.Equals(modes)) {
+                    object changed = modes;
+                    PaginatedUIEditor.VerifyUpdateHooks(gamemodesField, ref changed);
+                }
                 Arterra.Core.Storage.World.SaveOptionsSync();
             }, () => { Exit(); }, displayFlags: displayFlags);
 
@@ -46,11 +61,12 @@ namespace Arterra.GamePlay.UI {
 
         }
 
-        public static void Deactivate(float _null_) {
+        private void Deactivate(float _) {
             PaginatedUIEditor.ReleaseAllChildren(PauseContent);
             InputPoller.RemoveStackPoll("Frame:Pause", "CursorLock");
             InputPoller.RemoveContextFence("PauseMenu", "1.0::Menu");
-            PauseMenu.SetActive(false);
+            gameObject.SetActive(false);
+            AudioManager.CreateEvent(closeSound);
         }
 
         public static void Exit() {

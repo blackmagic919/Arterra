@@ -37,7 +37,7 @@ MonoBehaviour:
     - M:Chest
     - Bread
     - Torch
-    - Leather:Solid
+    - Leather
   MapData:
     Enabled: 1
     Value:

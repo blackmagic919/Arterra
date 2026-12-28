@@ -1332,83 +1332,83 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3203
+              sound: Entity_WhaleAttack
               chance: 1
           - trigger: 39
             effect:
-              sound: 3201
+              sound: Entity_WhaleHurt
               chance: 1
         StateSounds:
           value:
           - state: 0
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 200
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 300
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 400
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 405
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 20100
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 30200
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 30300
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 50100
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 50000
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 40000
             frequency: 4
             effect:
-              sound: 3200
+              sound: Entity_WhaleSong
               chance: 0.5
           - state: 30400
             frequency: 1.5
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30500
             frequency: 1.5
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 51000
             frequency: 2
             effect:
-              sound: 3204
+              sound: Entity_WhaleBlow
               chance: 0.5
         triggerMode: 2
         AliveOnly: 1
@@ -1417,7 +1417,7 @@ MonoBehaviour:
       data:
         StepDistance: 4
         TouchState: 1
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5295427382668427441
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf48acaac850943528925f56e21af8f7, type: 3}
   m_Name: PineLeavesItemSolid
   m_EditorClassIdentifier: 
-  Name: PineLeaves:Solid
+  Name: PineLeaves
   Tags:
     Reg:
       value: []
-  TextureName: PineLeaves
+  TextureName: PineLeavesItem
   Description: Dark Green Leaves of a Pine Tree
   MaterialName: PineLeaves
   MaterialState: 0

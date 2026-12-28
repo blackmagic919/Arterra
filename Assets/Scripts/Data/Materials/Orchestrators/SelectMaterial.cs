@@ -25,7 +25,7 @@ namespace Arterra.Data.Material
         public Option<MaterialBehavior> OnEntityTouchLiquidBehavior;
         
         [Header("Construction")]
-        public Option<MaterialBehavior> ConstructMetaDataBehavior;
+        public Option<MaterialBehavior> GeneratedMetaBehavior;
         public MultiLooter looter;
 
         public override void Preset(MaterialData materialData) {
@@ -40,7 +40,6 @@ namespace Arterra.Data.Material
             materialData.Register(OnPlacedBehavior.value.GetType(), OnPlacedBehavior.value);
             materialData.Register(OnEntityTouchSolidBehavior.value.GetType(), OnEntityTouchSolidBehavior.value);
             materialData.Register(OnEntityTouchLiquidBehavior.value.GetType(), OnEntityTouchLiquidBehavior.value);
-            materialData.Register(ConstructMetaDataBehavior.value.GetType(), ConstructMetaDataBehavior.value);
             
             PropogateMaterialUpdateBehavior.value?.Preset(materialData);
             RandomMaterialUpdateBehavior.value?.Preset(materialData);
@@ -50,7 +49,10 @@ namespace Arterra.Data.Material
             OnPlacedBehavior.value?.Preset(materialData);
             OnEntityTouchSolidBehavior.value?.Preset(materialData);
             OnEntityTouchLiquidBehavior.value?.Preset(materialData);
-            ConstructMetaDataBehavior.value?.Preset(materialData);
+            if (GeneratedMetaBehavior.value is MaterialBehavior generatedMeta) {
+                materialData.Register(generatedMeta.GetType(), generatedMeta);
+                generatedMeta.Preset(materialData);
+            }
         }
 
         public override void PropogateMaterialUpdate(int3 GCoord, Unity.Mathematics.Random prng = default) 
@@ -77,10 +79,8 @@ namespace Arterra.Data.Material
         public override void OnEntityTouchLiquid(int3 GCoord, Entity.Entity entity)
             => OnEntityTouchLiquidBehavior.value?.OnEntityTouchLiquid(GCoord, entity);
 
-        public override void ConstructMetaData(int3 GCoord, MetaConstructor constructor) {
-            base.ConstructMetaData(GCoord, constructor);
-            ConstructMetaDataBehavior.value?.ConstructMetaData(GCoord, constructor);
-        }
+        public override void PrimeGeneratedMeta(in MaterialMetaContext context, ref MapMetadata metadata)
+            => GeneratedMetaBehavior.value?.PrimeGeneratedMeta(context, ref metadata);
     }
 }
 

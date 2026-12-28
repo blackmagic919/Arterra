@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - Bucket
-    - Wood:Solid
+    - Wood
   Recipe:
     value:
       materials:

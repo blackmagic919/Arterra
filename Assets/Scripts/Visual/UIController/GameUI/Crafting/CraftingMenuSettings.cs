@@ -16,6 +16,10 @@ namespace Arterra.Data.Intrinsic {
         /// referring to Crafting.  </summary>
         [RegistryReference("Textures")]
         public string DisplayIcon;
+        [RegistryReference("AudioEvents")]
+        public string CraftSound;
+        [RegistryReference("AudioEvents")]
+        public string InsufficientIngredientsSound;
         /// <summary> The width of the square grid in terms of grid spaces. As recipe entries are stored on 
         /// grid corners, the amount of entries necessary to fill the grid is <c> (GridWidth + 1)^2 </c>. 
         /// If the grid width changes all recipes must be modified to refit the new grid size. </summary>

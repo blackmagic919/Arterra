@@ -20,8 +20,8 @@ MonoBehaviour:
     value:
     - 
     - SteelSword
-    - Wood:Solid
-    - Steel:Solid
+    - Wood
+    - Steel
   Recipe:
     value:
       materials:

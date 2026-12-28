@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - PlantStem
     - Wheat
-    - PlantStem:Solid
+    - PlantStem
     - 
   terrainData:
     Texture: 0

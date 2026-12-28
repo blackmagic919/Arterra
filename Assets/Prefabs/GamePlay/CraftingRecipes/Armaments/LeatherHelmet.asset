@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - LeatherHelmet
-    - Leather:Solid
+    - Leather
   Recipe:
     value:
       materials:

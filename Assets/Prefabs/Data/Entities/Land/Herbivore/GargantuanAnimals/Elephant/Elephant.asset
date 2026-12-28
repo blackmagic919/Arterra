@@ -566,7 +566,7 @@ MonoBehaviour:
           - ItemName: RedMeat
             DropAmount: 30.000001500
             DropStdDev: 0.4
-          - ItemName: Leather:Solid
+          - ItemName: Leather
             DropAmount: 18.000000480
             DropStdDev: 0.4
     - rid: 3097084037468258413
@@ -844,73 +844,73 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3142
+              sound: Entity_ElephantTrumpet
               chance: 1
           - trigger: 39
             effect:
-              sound: 3143
+              sound: Entity_ElephantHurt
               chance: 1
         StateSounds:
           value:
           - state: 0
             frequency: 2
             effect:
-              sound: 3141
+              sound: Entity_ElephantGrunt
               chance: 0.25
           - state: 100
             frequency: 3
             effect:
-              sound: 3141
+              sound: Entity_ElephantGrunt
               chance: 0.25
           - state: 200
             frequency: 3
             effect:
-              sound: 3141
+              sound: Entity_ElephantGrunt
               chance: 0.25
           - state: 300
             frequency: 3
             effect:
-              sound: 3141
+              sound: Entity_ElephantGrunt
               chance: 0.25
           - state: 50100
             frequency: 3
             effect:
-              sound: 3141
+              sound: Entity_ElephantGrunt
               chance: 0.5
           - state: 30300
             frequency: 3
             effect:
-              sound: 3141
+              sound: Entity_ElephantGrunt
               chance: 0.5
           - state: 20200
             frequency: 1.5
             effect:
-              sound: 3144
+              sound: Entity_ElephantMate
               chance: 0.75
           - state: 0
             frequency: 3
             effect:
-              sound: 3140
+              sound: Entity_ElephantFlap
               chance: 0.5
           - state: 40000
             frequency: 3
             effect:
-              sound: 3142
+              sound: Entity_ElephantTrumpet
               chance: 0.5
           - state: 50000
             frequency: 3
             effect:
-              sound: 3142
+              sound: Entity_ElephantTrumpet
               chance: 0.5
           - state: 30500
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30400
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
         triggerMode: 2
         AliveOnly: 1

@@ -39,6 +39,7 @@ namespace Arterra.Configuration.Gameplay{
         [UIModifiable(CallbackName = "Gamemode:Intangibility")]
         public bool Intangiblity;
         /// <summary> Whether the player can keep their inventory on death </summary>
+        [UIModifiable(CallbackName = "Gamemode:KeepInventory")]
         public bool KeepInventory;
         /// <summary> Whether or not the player can access the spectator camera </summary>
         [UIModifiable(CallbackName = "Gamemode:Spectator")]

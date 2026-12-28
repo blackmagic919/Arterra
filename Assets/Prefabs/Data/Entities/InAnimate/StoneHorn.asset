@@ -89,11 +89,11 @@ MonoBehaviour:
     - rid: 5778504888424333536
       type: {class: ProjectileEffectsSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
-        FlybySound: 3002
-        HitSound: 3003
+        FlybySound: Entity_StoneHornFlyby
+        HitSound: Entity_StoneHornHit
     - rid: 5778504888424333635
       type: {class: EntityItemSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
         DecayTime: 100
         MergeRadius: 0
-        DefaultItem: Stone:Solid
+        DefaultItem: Stone

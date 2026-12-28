@@ -131,9 +131,11 @@ public static class WorldDataHandler
         moonFlareBaseIntensity = moonFlare != null ? moonFlare.intensity : 1.0f;
         eventTask = new ArterraRuntime.IndirectUpdate(Update);
         ArterraRuntime.MainLoopUpdateTasks.Enqueue(eventTask);
+        DisplayManager.Initialize();
     }
 
     public static void Release() {
+        DisplayManager.Release();
         if (eventTask != null) eventTask.Active = false;
         Config.CURRENT.System.RemoveHook("Environment:TimeMultiplier", OnTimeMultiplierChanged);
         if (clock != null) {

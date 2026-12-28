@@ -22,7 +22,7 @@ MonoBehaviour:
             rid: -2
   Names:
     value:
-    - Bedrock:Solid
+    - Bedrock
     - Void
     - Bedrock
   terrainData:

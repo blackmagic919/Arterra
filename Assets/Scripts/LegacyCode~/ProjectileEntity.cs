@@ -33,8 +33,10 @@ public class Projectile : Arterra.Data.Entity.Authoring
         public float weight = 0.1f;
         public GroundIntrc terrainInteration;
         public EntityIntrc entityInteraction;
-        public AudioEvents FlybySound;
-        public AudioEvents HitSound;
+        [RegistryReference("AudioEvents")]
+        public string FlybySound;
+        [RegistryReference("AudioEvents")]
+        public string HitSound;
         [RegistryReference("Items")]
         public string ItemDrop;
         public enum GroundIntrc {

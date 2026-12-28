@@ -10,8 +10,11 @@ namespace Arterra.Data.Entity.Behavior {
     [Serializable]
     public class MapInteractorSettings : IBehaviorSetting {
         [JsonIgnore] public static string Name => "Medium";
+        [UIConditional("RemoteClient:Disable")]
         public float Buoyancy;
+        [UIConditional("RemoteClient:Disable")]
         public bool FloatWhileAlive = true;
+        [UIConditional("RemoteClient:Disable")]
         public bool UseFallDamage = true;
 
         public object Clone() => MemberwiseClone();

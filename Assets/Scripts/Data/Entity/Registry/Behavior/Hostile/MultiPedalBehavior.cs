@@ -4,7 +4,9 @@ using UnityEngine;
 using Newtonsoft.Json;
 
 using Arterra.Configuration;
+using Arterra.Core.Network;
 using Arterra.Editor;
+using Arterra.Engine.Audio;
 using Unity.Mathematics;
 using System.Linq;
 using TerrainCollider = Arterra.GamePlay.Interaction.TerrainCollider;
@@ -16,6 +18,8 @@ namespace Arterra.Data.Entity.Behavior {
     public class MultiPedalSettings : PASettings, IBehaviorSetting {
         [JsonIgnore] public static string Name => "Multi Pedal";
         public Option<List<LegSettings>> Legs;
+        [RegistryReference("AudioEvents")]
+        public string StepSound;
         public Option<List<EntitySMTasks>> NonRotatingStates = new() { value = new() };
         [Range(0f, 60f)] public float MaxSlopeTilt = 35f;
         [Min(0f)] public float SlopeTiltResponse = 8f;
@@ -32,6 +36,7 @@ namespace Arterra.Data.Entity.Behavior {
         public object Clone() {
             return base.Clone(new MultiPedalSettings {
                 Legs = Legs,
+                StepSound = StepSound,
                 NonRotatingStates = NonRotatingStates,
                 MaxSlopeTilt = MaxSlopeTilt,
                 SlopeTiltResponse = SlopeTiltResponse,
@@ -56,6 +61,7 @@ namespace Arterra.Data.Entity.Behavior {
         private Vector3 targetSupportUp = Vector3.up;
         
         [JsonProperty] private Leg[] appendages;
+        private NetEventStream<float3> stepSounds;
         private IVitality selfAtk;
         private uint LastOverrideState;
 
@@ -104,6 +110,12 @@ namespace Arterra.Data.Entity.Behavior {
                 this.appendages[i].SetConstraint<TwoBoneIKConstraint>();
             }
             this.LastOverrideState = 0;
+            if (!string.IsNullOrEmpty(settings.StepSound)) {
+                stepSounds = new NetEventStream<float3>("MultiPedal.StepSound", recieveEvent: position => {
+                    if (self.active && self.VisualActive) AudioManager.CreateEvent(settings.StepSound, position);
+                });
+                stepSounds.Register(self);
+            }
         }
 
         public override void Update(BehaviorEntity.Animal self) {
@@ -289,6 +301,8 @@ namespace Arterra.Data.Entity.Behavior {
         }
 
         public override void Disable(BehaviorEntity.Animal self) {
+            stepSounds?.Dispose();
+            stepSounds = null;
             if (appendages == null) return;
             foreach(Leg l in appendages) l?.Disable();
         }
@@ -471,10 +485,13 @@ namespace Arterra.Data.Entity.Behavior {
                     return;
                 }
 
-                if (IsLowering) {
-                    if (IsGrounded()
-                        || (State == StepState.Lower && math.distance(TargetPosition, FootPosition) < 0.05f))
-                        State = StepState.Stand;
+                if (IsLowering && (IsGrounded()
+                    || (State == StepState.Lower && math.distance(TargetPosition, FootPosition) < 0.05f))) {
+                    State = StepState.Stand;
+                    if (mp.stepSounds != null) {
+                        float3 foot = FootPosition;
+                        EntityManager.AddHandlerEvent(() => mp.stepSounds?.Fire(foot));
+                    }
                 }
                 if (State == StepState.Stand) return;
 

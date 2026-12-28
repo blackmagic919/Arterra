@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BedrockBrick:Solid
-    - Bedrock:Solid
-    - Cement:Solid
+    - BedrockBrick
+    - Bedrock
+    - Cement
   Recipe:
     value:
       materials:

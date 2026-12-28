@@ -13,11 +13,17 @@ namespace Arterra.Data.Entity.Behavior {
         [JsonIgnore] public static string Name => "Hunger";
         public Color MaxHungerHealthColor;
         public Color MinHungerHealthColor;
+        [UIConditional("RemoteClient:Disable")]
         public Option<List<Modifier>> Modifiers;
+        [UIConditional("RemoteClient:Disable")]
         public Option<List<Effect>> Effects;
+        [UIConditional("RemoteClient:Disable")]
         public Option<List<Exercise>> Exercises;
+        [UIConditional("RemoteClient:Disable")]
         public float startingPercent;
+        [UIConditional("RemoteClient:Disable")]
         public float baseStarveRate;
+        [UIConditional("RemoteClient:Disable")]
         public float feedMultiplier;
 
         [Serializable]

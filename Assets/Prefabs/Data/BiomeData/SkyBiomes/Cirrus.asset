@@ -38,12 +38,12 @@ MonoBehaviour:
             genSize: 0.69
             genShape: 0.5
             frequency: 2
-            height: 0
+            height: 0.085
         - value:
             Material: 2
-            genSize: 0.1
+            genSize: 0.04
             genShape: 0.5
-            frequency: 0.85
+            frequency: 0.61
             height: 0
       LiquidMaterials:
         value:

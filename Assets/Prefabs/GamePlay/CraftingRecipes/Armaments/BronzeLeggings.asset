@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - BronzeLeggings
-    - Bronze:Solid
+    - Bronze
   Recipe:
     value:
       materials:

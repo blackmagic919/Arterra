@@ -20,8 +20,8 @@ MonoBehaviour:
     value:
     - 
     - StonePickaxe
-    - Wood:Solid
-    - Stone:Solid
+    - Wood
+    - Stone
   Recipe:
     value:
       materials:

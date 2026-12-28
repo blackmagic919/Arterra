@@ -73,9 +73,10 @@ void Generate (uint3 id : SV_DispatchThreadID)
     rawMaps[0] = frequency.x;
     rawMaps[1] = size.x;
     rawMaps[2] = shape.x;
-    rawMaps[3] = 1.0f - exp(-abs(groundHeight)/heightSFalloff);
+    rawMaps[3] = GetBiomeHeight(actualHeight, data.terrain, waterHeight, heightSFalloff);
 
     int biome; //Calculate biome
+    bool useSkyMaterialHeight = false;
     if(data.biome != _BIgnoreBiome
        && SurfaceInfluenceMinimum <= groundHeight
        && groundHeight <= data.InfMax)
@@ -84,7 +85,8 @@ void Generate (uint3 id : SV_DispatchThreadID)
         int treeOff = _BCaveStart;
         if(groundHeight > 0) treeOff = _BSkyStart;
         if(actualHeight > surfaceBase && actualHeight < waterHeight) treeOff = _BSeaStart;
-        biome = GetBiome(rawMaps, treeOff); 
+        biome = GetBiome(rawMaps, treeOff);
+        useSkyMaterialHeight = treeOff == _BSkyStart;
     }
 
     float coarseMatNoise = GetNoise(id, coarseMatSampler);
@@ -119,6 +121,7 @@ void Generate (uint3 id : SV_DispatchThreadID)
         pointData.y = pointData.x;
         bounds.x = _BiomePrefCount[biome+1].GroundEnd;
         bounds.y = _BiomePrefCount[biome+1].SurfaceEnd;
+        if(useSkyMaterialHeight) height = rawMaps[3];
     }
 
     float weight;

@@ -101,8 +101,8 @@ namespace Arterra.Data.Entity.Behavior {
 
             ArmorPanel = GameObject.Instantiate(Resources.Load<GameObject>("Prefabs/GameUI/Armor/ArmorDisplay"), GameUIManager.UIHandle.transform);
             ArmorMenu = ArmorPanel.GetComponent<RectTransform>();
-            ArmorPanel.transform.Find("Home").GetComponent<Button>().onClick.AddListener(CamMovement.ClearTransform);
-            ArmorPanel.transform.Find("Popups").GetComponent<Button>().onClick.AddListener(() => ShowAllSlots = !ShowAllSlots);
+            ArmorPanel.transform.Find("Home").GetComponent<Button>().AddClickListener(CamMovement.ClearTransform);
+            ArmorPanel.transform.Find("Popups").GetComponent<Button>().AddClickListener(() => ShowAllSlots = !ShowAllSlots);
             PlayerCamera.SetActive(false);
             ArmorPanel.SetActive(false);
 

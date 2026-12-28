@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - ""
     - CircleFunnelTrap
-    - Hardwood:Solid
+    - Hardwood
     - String
   Recipe:
     value:

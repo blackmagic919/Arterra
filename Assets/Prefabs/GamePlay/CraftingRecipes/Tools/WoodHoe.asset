@@ -20,8 +20,8 @@ MonoBehaviour:
     value:
     - 
     - WoodHoe
-    - Wood:Solid
-    - Plank:Solid
+    - Wood
+    - Plank
   Recipe:
     value:
       materials:

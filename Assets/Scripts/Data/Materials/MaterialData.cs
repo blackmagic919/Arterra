@@ -31,7 +31,7 @@ namespace Arterra.Data.Material
         public virtual void OnPlaced(int3 coord, in MapData current, in MapData desired) {}
         public virtual void OnEntityTouchSolid(Entity.Entity entity){}
         public virtual void OnEntityTouchLiquid(Entity.Entity entity){}
-        public virtual void ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) { }
+        public virtual void PrimeGeneratedMeta(in MaterialMetaContext context, ref MapMetadata metadata) { }
     }
     /// <summary> All settings related to the apperance and interaction of 
     /// materials in the game world. Different materials are allowed
@@ -128,14 +128,8 @@ namespace Arterra.Data.Material
         /// <param name="entity">The entity that is touching the solid ground</param>
         public virtual void OnEntityTouchLiquid(int3 GCoord, Entity.Entity entity) { }
 
-        /// <summary>Called to generate material-specific meta data at the given location
-        /// based on the specifications given within <paramref name="constructor"/> </summary>
-        /// <param name="GCoord">The coordinate in grid space of the material which will be populated with meta data </param> 
-        /// <param name="constructor">The <see cref="MetaConstructor"/> containing settings dictating how meta data should be generated</param>
-        public virtual void ConstructMetaData(int3 GCoord, MetaConstructor constructor) {
-            if (constructor.ModelData.Enabled)
-                CPUMapManager.SetExistingMapMeta(GCoord, constructor.ModelData.Value);
-        }
+        /// <summary>Primes local resources on the main thread and replaces any one-time inputs with installed metadata.</summary>
+        public virtual void PrimeGeneratedMeta(in MaterialMetaContext context, ref MapMetadata metadata) { }
 
         /// <summary> A static utility function to swap a mapData's material with another material
         /// handling all the necessary handler calls to <see cref="OnPlacing"/>, <see cref="OnRemoved"/>,

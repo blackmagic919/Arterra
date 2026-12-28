@@ -12,6 +12,7 @@ using TMPro;
 using Arterra.Data.Intrinsic.Furnace;
 using Arterra.Data.Item;
 using Arterra.Editor;
+using Arterra.Engine.Audio;
 using Arterra.Configuration;
 using Arterra.Utils;
 using Arterra.GamePlay.Interaction;
@@ -52,15 +53,46 @@ namespace Arterra.Data.Material
         public int MaxRecipeSlotCount;
         /// <summary>The event that is triggered when this furnace is opened.</summary>
         public Core.Events.GameEvent OpenEvent = Core.Events.GameEvent.Action_OpenFurnace;
+        [RegistryReference("AudioEvents")]
+        public string OpenSound;
+        [RegistryReference("AudioEvents")]
+        public string CloseSound;
+        [RegistryReference("AudioEvents")]
+        public string CracklingSound;
 
 
         /// <summary>Installs a furnace inventory created using the meta constructor.</summary>
-        /// <param name="GCoord">The coordinate in grid space of the material</param>
-        /// <param name="constructor">The constructor used to populate the inventory</param>
-        public override void ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) {
-            if (!InstallGeneratedLayoutPart(GCoord, constructor)) return;
-            if (!CPUMapManager.TryGetExistingMapMeta<FurnaceInventory>(GCoord, out _))
-                CPUMapManager.SetExistingMapMeta(GCoord, new FurnaceInventory(constructor, GCoord, MaxInputSlotCount, MaxOutputSlotCount, MaxFuelSlotCount));
+        public override void PrimeGeneratedMeta(in MaterialMetaContext context, ref MapMetadata metadata) {
+            if (TryConsumeGeneratedLayout(ref metadata, out var constructor) && !metadata.TryGet<FurnaceInventory>(out _))
+                metadata = metadata.Set(new FurnaceInventory(constructor, context.GCoord, MaxInputSlotCount, MaxOutputSlotCount, MaxFuelSlotCount));
+
+            if (ArterraRuntime.instance == null || !context.VoxelData.IsSolid || string.IsNullOrEmpty(CracklingSound)
+                || !metadata.TryGet<FurnaceInventory>(out _)) return;
+            var materials = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
+            if (materials.RetrieveName(context.VoxelData.material) == LitFurnaceMaterial)
+                metadata = metadata.TrackResource(new CracklingPlayback(CracklingSound, (float3)context.GCoord));
+        }
+
+        private sealed class CracklingPlayback : IDisposable {
+            private FMOD.Studio.EventInstance sound;
+            private bool active = true;
+
+            public CracklingPlayback(string soundName, float3 position) {
+                ArterraRuntime.MainCoroutines.Enqueue(Play());
+
+                IEnumerator Play() {
+                    var interval = new WaitForSeconds(0.2f);
+                    while (active) {
+                        if (!sound.isValid()) sound = AudioManager.CreateEvent(soundName, position);
+                        yield return interval;
+                    }
+                }
+            }
+
+            public void Dispose() {
+                active = false;
+                AudioManager.StopEvent(sound);
+            }
         }
 
         public override MaterialEditAction OnRemoving(int3 GCoord, Entity.Entity caller, in MapData current, ref MapData desired) {
@@ -194,6 +226,7 @@ namespace Arterra.Data.Material
                 invs[(int)InvIndex.Fuel].InitializeHorizontalDisplay(left, false);
                 invs[(int)InvIndex.Input].InitializeHorizontalDisplay(center, false);
                 invs[(int)InvIndex.Output].InitializeVerticalDisplay(right, true);
+                AudioManager.CreateEvent(settings.OpenSound, (float3)position);
 
 
                 if (FurnaceFormula.GetMatchingFormula(settings.FuelTag, FuelInventory, InputInventory, OutputInventory) == null) 
@@ -203,6 +236,7 @@ namespace Arterra.Data.Material
 
             protected override void ReleaseDisplay() {
                 if (root == null) return;
+                AudioManager.CreateEvent(settings.CloseSound, (float3)position);
                 foreach (var inv in invs)
                     inv.ReleaseStackDisplay();
                 RecipeSearch?.Deactivate();

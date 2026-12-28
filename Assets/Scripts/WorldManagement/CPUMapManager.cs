@@ -1,6 +1,5 @@
 using Arterra.Data.Material;
 using System;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
 using Unity.Collections;
@@ -23,7 +22,7 @@ namespace Arterra.Core.Storage {
     /// all operations accessing map information, and requesting the information from the GPU. </summary>
     /// <remarks>Chunk records are shared across player regions. Lifecycle changes run on Unity's main
     /// thread; background readers must finish before their chunk's final subscription is released.</remarks>
-    public static class CPUMapManager {
+    public static partial class CPUMapManager {
         /// <summary> A dictionary that maps the chunk index to the <see cref="ChunkMapInfo"/> for that chunk. 
         /// This dictionary should be consistent and readonly in multithreaded environments. 
         /// See <see cref="ChunkMapInfo"/> for more information.  </summary>
@@ -72,7 +71,10 @@ namespace Arterra.Core.Storage {
             ChunkFlags = new SharedLinkedList<ChunkMapInfo.Flags>(numChunks);
             VisualChunkGenerationDriver.InitializeChunkIndex(rSettings.MaxDepth, rSettings.Balance, mapChunkSize);
             MapChanges = new MapChangeAccumulator();
-            mapChangeUpdate = new ArterraRuntime.IndirectUpdate(_ => MapChanges.FlushChangesTick());
+            mapChangeUpdate = new ArterraRuntime.IndirectUpdate(_ => {
+                ChunkMapInfo.FlushPendingMetadata();
+                MapChanges.FlushChangesTick();
+            });
             ArterraRuntime.MainLateUpdateTasks.Enqueue(mapChangeUpdate);
             initialized = true;
         }
@@ -105,6 +107,7 @@ namespace Arterra.Core.Storage {
                 info.Generation.Subscribers.Clear();
             Task[] saves = pendingReleases.ToArray();
             Task[] releases = records.Select(info => ReleaseChunkIfUnusedAsync(info)).ToArray();
+            ChunkMapInfo.FlushPendingMetadata();
             EntityManager.FlushPendingHandlers();
             await Task.WhenAll(releases.Concat(saves));
         }
@@ -172,13 +175,13 @@ namespace Arterra.Core.Storage {
             chunk.Generation.Entities?.Release(CCoord);
             chunk.Generation.Pipeline?.Release();
             ChunkData.TryRemove(CCoord, out _);
-            foreach (var metadata in chunk.MapMetaData.Values) ReleaseMetadata(metadata);
             MapChanges?.RemoveChunk(chunk);
             VisualChunkGenerationDriver.UnsubscribeChunk(chunk);
-            OnReleaseChunk?.Invoke(CCoord);
-            var flags = ChunkFlags[(uint)chunk.FlagIndex];
-            ChunkFlags.Remove((uint)chunk.FlagIndex);
+            uint flagIndex = (uint)chunk.FlagIndex;
+            var flags = ChunkFlags[flagIndex];
             ChunkMapInfo offloaded = chunk.Offload();
+            OnReleaseChunk?.Invoke(CCoord);
+            ChunkFlags.Remove(flagIndex);
             offloaded.Generation.OffloadFlags = flags;
             return offloaded;
         }
@@ -253,7 +256,10 @@ namespace Arterra.Core.Storage {
 
             //This write operation is thread save because mapData is 32-bit 
             //and cannot be internally corrupted by any write operation
-            mapInfo.ChunkData[mapInfo.Offset + PIndex] = data;
+            int dataIndex = mapInfo.Offset + PIndex;
+            MapData previous = mapInfo.ChunkData[dataIndex];
+            mapInfo.ChunkData[dataIndex] = data;
+            mapInfo.OnVoxelChanged((uint)PIndex, previous, data);
             ChunkFlags[(uint)mapInfo.FlagIndex] = ChunkMapInfo.Flags.Dirty;
             MapChanges.TrackChange(CCoord, (uint)PIndex, data);
             if (!PropogateUpdates) return true;
@@ -338,25 +344,9 @@ namespace Arterra.Core.Storage {
         /// it means the system is not capable of tracking it and the caller should not attempt to further use/create
         ///  the meta data.</returns>
         public static bool GetOrCreateMapMeta<TMeta>(int3 GCoord, Func<TMeta> GetDefault, out TMeta ret) {
-            int3 MCoord = ((GCoord % mapChunkSize) + mapChunkSize) % mapChunkSize;
-            int3 CCoord = (GCoord - MCoord) / mapChunkSize;
             ret = default;
-
-            if (!ChunkData.TryGetValue(CCoord, out ChunkMapInfo mapInfo)) return false;
-            if (!mapInfo.HasMap || math.any(mapInfo.CCoord != CCoord))
-                return false;
-
-            uint PIndex = (uint)(MCoord.x * mapChunkSize * mapChunkSize +
-                                 MCoord.y * mapChunkSize + MCoord.z);
-            
-            mapInfo.MapMetaData.TryGetValue(PIndex, out var entries);
-            if (entries.TryGet(out ret)) return true;
-            if (!NetworkManager.IsActingServer) return false;
-
-            ret = GetDefault();
-            InstallMetadata(mapInfo, PIndex, entries.Set(ret));
-            PublishMetadata(mapInfo, PIndex, entries);
-            return true;
+            return TryFindMetadataChunk(GCoord, out var chunk, out uint index) &&
+                chunk.TryGetOrCreateMetadata(index, GetDefault, out ret);
         }
 
         /// <summary>Obtains the metadata of type <i>TMeta</i> at the location only if there exists
@@ -367,19 +357,8 @@ namespace Arterra.Core.Storage {
         /// <param name="ret">The meta data obtained at this location.</param>
         /// <returns>Whether or not there existed metaData of the requested type at the location.</returns>
         public static bool TryGetExistingMapMeta<TMeta>(int3 GCoord, out TMeta ret) {
-            int3 MCoord = ((GCoord % mapChunkSize) + mapChunkSize) % mapChunkSize;
-            int3 CCoord = (GCoord - MCoord) / mapChunkSize;
             ret = default;
-
-            if (!ChunkData.TryGetValue(CCoord, out ChunkMapInfo mapInfo)) return false;
-            if (!mapInfo.HasMap || math.any(mapInfo.CCoord != CCoord))
-                return false;
-
-            uint PIndex = (uint)(MCoord.x * mapChunkSize * mapChunkSize +
-                                 MCoord.y * mapChunkSize + MCoord.z);
-
-            return mapInfo.MapMetaData.TryGetValue(PIndex, out var entries)
-                && entries.TryGet(out ret);
+            return TryFindMetadataChunk(GCoord, out var chunk, out uint index) && chunk.TryGetMetadata(index, out ret);
         }
 
         /// <summary>Sets the metadata for a certain location or clears it. </summary>
@@ -390,23 +369,7 @@ namespace Arterra.Core.Storage {
         /// <returns>If setting, whether the value was successfully set. If removing, whether any value
         /// was successfully removed</returns>
         public static bool SetExistingMapMeta<TMeta>(int3 GCoord, TMeta value) {
-            if (!NetworkManager.IsActingServer) return false;
-            int3 MCoord = ((GCoord % mapChunkSize) + mapChunkSize) % mapChunkSize;
-            int3 CCoord = (GCoord - MCoord) / mapChunkSize;
-
-            if (!ChunkData.TryGetValue(CCoord, out ChunkMapInfo mapInfo)) return false;
-            if (!mapInfo.HasMap || math.any(mapInfo.CCoord != CCoord))
-                return false;
-
-            ChunkFlags[(uint)mapInfo.FlagIndex] = ChunkMapInfo.Flags.Dirty;
-            uint PIndex = (uint)(MCoord.x * mapChunkSize * mapChunkSize +
-                                 MCoord.y * mapChunkSize + MCoord.z);
-            mapInfo.MapMetaData.TryGetValue(PIndex, out var entries);
-            if (value == null && !entries.TryGet<TMeta>(out _)) return false;
-            var replacement = entries.Set(value);
-            InstallMetadata(mapInfo, PIndex, replacement);
-            PublishMetadata(mapInfo, PIndex, entries);
-            return true;
+            return TryFindMetadataChunk(GCoord, out var chunk, out uint index) && chunk.TrySetMetadata(index, value);
         }
 
         /// <summary> Removes the meta data at the map entry at the specified 
@@ -420,65 +383,18 @@ namespace Arterra.Core.Storage {
 
         // Replicated metadata is already captured by the server. Do not echo it through the accumulator.
         internal static void ApplyMetadataUpdates(int3 CCoord, IReadOnlyDictionary<uint, object> changes) {
-            if (!TryGetChunkInfo(CCoord, out var chunk) || !chunk.HasMap
-                || chunk.Generation.Subscribers.Count == 0) return;
-
-            foreach (var change in changes) {
-                if (change.Value == null) {
-                    if (chunk.MapMetaData.TryRemove(change.Key, out var removed)) ReleaseMetadata(removed);
-                } else InstallMetadata(chunk, change.Key, change.Value);
-            }
+            if (TryGetChunkInfo(CCoord, out var chunk)) chunk.ApplyMetadataUpdates(changes);
         }
 
         public static void MarkMetadataDirty(int3 GCoord) {
-            if (!NetworkManager.IsActingServer) return;
-            int3 MCoord = ((GCoord % mapChunkSize) + mapChunkSize) % mapChunkSize;
-            if (TryGetChunkInfo((GCoord - MCoord) / mapChunkSize, out var chunk))
-                ChunkFlags[(uint)chunk.FlagIndex] = ChunkMapInfo.Flags.Dirty;
+            if (TryGetChunkInfo(GSToCS(GCoord), out var chunk)) chunk.MarkMetadataDirty();
         }
 
-
-        private static void PublishMetadata(ChunkMapInfo chunk, uint index, MapMetadata previous) {
-            ChunkFlags[(uint)chunk.FlagIndex] = ChunkMapInfo.Flags.Dirty;
-            chunk.MapMetaData.TryGetValue(index, out var entries);
-            MapChanges.TrackMetadata(chunk.CCoord, index, entries.Count == 0 ? null : entries.Entries);
-            bool hadModel = previous.TryGet(out Arterra.Data.Models.ModelRenderInfo before);
-            bool hasModel = entries.TryGet(out Arterra.Data.Models.ModelRenderInfo after);
-            // An unchanged voxel still invalidates local and remote meshes when only facing or the model variant changed.
-            if (hadModel != hasModel || (hasModel && before.Data != after.Data))
-                MapChanges.TrackChange(chunk.CCoord, index, chunk.ChunkData[chunk.Offset + (int)index]);
-        }
-
-        internal static void InstallMetadata(ChunkMapInfo chunk, uint index, object value) {
-            var installed = MapMetadata.Normalize(value);
-            chunk.MapMetaData.TryGetValue(index, out var previous);
-            previous.TryGet(out MaterialInstance oldInstance);
-            installed.TryGet(out MaterialInstance newInstance);
-
-            // Keep the live material instance; its inventory is synchronized independently.
-            if (oldInstance != null && newInstance != null && oldInstance.Id == newInstance.Id) {
-                installed = installed.Remove<MaterialInstance>().Set(oldInstance);
-                newInstance = oldInstance;
-            }
-
-            bool instanceChanged = !ReferenceEquals(oldInstance, newInstance);
-            if (instanceChanged) oldInstance?.Dispose();
-
-            if (installed.Count == 0) chunk.MapMetaData.TryRemove(index, out _);
-            else chunk.MapMetaData[index] = installed;
-
-            if (instanceChanged && newInstance != null) {
-                newInstance.Initialize();
-                MetadataInstalled?.Invoke(newInstance);
-            }
-        }
-
-        private static void ReleaseMetadata(object metadata) {
-            if (metadata is MapMetadata values) {
-                foreach (var entry in values.Entries) ReleaseMetadata(entry.Value);
-            } else if (metadata is MapMetadata.Entry[] entries) {
-                foreach (var entry in entries) ReleaseMetadata(entry.Value);
-            } else if (metadata is MaterialInstance instance) instance.Dispose();
+        private static bool TryFindMetadataChunk(int3 coord, out ChunkMapInfo chunk, out uint index) {
+            int3 chunkCoord = GSToCS(coord);
+            int3 local = coord - chunkCoord * mapChunkSize;
+            index = (uint)((local.x * mapChunkSize + local.y) * mapChunkSize + local.z);
+            return TryGetChunkInfo(chunkCoord, out chunk) && chunk.HasMap;
         }
 
         public static void AddOnCreateChunk(Action<int3> callback) => OnCreateChunk += callback;
@@ -487,106 +403,6 @@ namespace Arterra.Core.Storage {
         public static void AddOnReleaseChunk(Action<int3> callback) => OnReleaseChunk += callback;
         public static void RemoveOnReleaseChunk(Action<int3> callback) => OnReleaseChunk -= callback;
 
-        /// <summary>
-        /// A value-type view of a shared chunk allocation. Every copy refers to the same Generation
-        /// object, so progress, metadata and subscribers change without dictionary reassignment.
-        /// </summary>
-        public struct ChunkMapInfo {
-            public readonly int3 CCoord;
-            public NativeArray<MapData> ChunkData;
-            // Shared by struct copies and the offloaded owner; modified on the main thread.
-            public readonly HashSet<Task> PendingWrites;
-            public readonly HashSet<VisualChunkGenerationDriver.Subscription> VisualSubscriptions;
-            public ChunkGenerationDriver.GenerationState Generation;
-            public readonly int FlagIndex;
-            public readonly int Offset;
-            public readonly int Length;
-            private readonly bool ownsMemory;
-
-            public State MapProgress {
-                readonly get => Generation == null ? State.Disposed : (State)Volatile.Read(ref Generation.mapProgress);
-                set {
-                    Volatile.Write(ref Generation.mapProgress, (int)value);
-                }
-            }
-            public State EntityProgress {
-                readonly get => Generation == null ? State.Disposed : (State)Volatile.Read(ref Generation.entityProgress);
-                set => Volatile.Write(ref Generation.entityProgress, (int)value);
-            }
-            public readonly bool HasMap => MapProgress == State.Finished;
-            public readonly Flags MapFlags => ChunkFlags[(uint)FlagIndex];
-            // Dirty CPU data supersedes the retained generation map.
-            public readonly bool HasGraphicsMap => Generation?.Pipeline?.IsReady == true && Generation.Pipeline.HasRetainedMap && MapFlags == Flags.Clean;
-            public readonly bool HasEntities => EntityProgress == State.Finished;
-            public readonly Task Ready => Generation.Ready;
-            public readonly ConcurrentDictionary<uint, MapMetadata> MapMetaData => Generation.MapMetaData;
-
-            public ChunkMapInfo(int3 CCoord, int flagIndex, int length, Allocator allocator = Allocator.Persistent,
-                NativeArrayOptions options = NativeArrayOptions.UninitializedMemory) {
-                this.CCoord = CCoord;
-                this.ChunkData = new NativeArray<MapData>(length, allocator, options);
-                this.FlagIndex = flagIndex;
-                this.Offset = 0;
-                this.Length = length;
-                this.Generation = new ChunkGenerationDriver.GenerationState();
-                this.PendingWrites = new HashSet<Task>();
-                this.VisualSubscriptions = new HashSet<VisualChunkGenerationDriver.Subscription>();
-                this.ownsMemory = true;
-            }
-
-            /// <summary>A view of caller-owned native memory; disposing the view does not free its owner's array.</summary>
-            public ChunkMapInfo(int3 CCoord, int flagIndex, NativeArray<MapData> chunkData, int length, int offset = 0) {
-                if (!chunkData.IsCreated || offset < 0 || length < 0 || offset > chunkData.Length - length)
-                    throw new ArgumentException("Invalid chunk data range.", nameof(chunkData));
-                this.CCoord = CCoord;
-                this.ChunkData = chunkData;
-                this.FlagIndex = flagIndex;
-                this.Offset = offset;
-                this.Length = length;
-                this.Generation = new ChunkGenerationDriver.GenerationState();
-                this.PendingWrites = new HashSet<Task>();
-                this.VisualSubscriptions = new HashSet<VisualChunkGenerationDriver.Subscription>();
-                this.ownsMemory = false;
-            }
-
-            internal readonly void CheckUnused() {
-                if (Generation != null && (Generation.Subscribers.Count != 0 || (Ready != null && !Ready.IsCompleted)))
-                    throw new InvalidOperationException("Cannot offload a chunk with subscribers or an outstanding load.");
-            }
-
-            /// <summary>Transfer CPU data without disposing it; invalidate existing views of the old record.</summary>
-            public ChunkMapInfo Offload() {
-                if (Generation == null || MapProgress == State.Disposed) { this = default; return default; }
-                CheckUnused();
-                ChunkMapInfo result = this;
-                result.Generation = new ChunkGenerationDriver.GenerationState(Generation.MapMetaData) {
-                    mapProgress = Generation.mapProgress, entityProgress = Generation.entityProgress
-                };
-                Volatile.Write(ref Generation.mapProgress, (int)State.Disposed);
-                Volatile.Write(ref Generation.entityProgress, (int)State.Disposed);
-                this = default;
-                return result;
-            }
-
-            /// <summary>Dispose owned data and clear this view. Offloaded records have no GPU resources.</summary>
-            public void Dispose() {
-                if (Generation == null || MapProgress == State.Disposed) { this = default; return; }
-                CheckUnused();
-                MapProgress = State.Disposed;
-                EntityProgress = State.Disposed;
-                try {
-                    Generation.Entities?.Release(CCoord);
-                    Generation.Pipeline?.Release();
-                }
-                finally {
-                    if (ownsMemory && ChunkData.IsCreated) ChunkData.Dispose();
-                    this = default;
-                }
-            }
-
-            public enum Flags : byte { Clean = 0, Dirty = 1, Loaded = 2 }
-            public enum State { Pending = 0, InProgress = 1, Finished = 2, Failed = 3, Disposed = 4 }
-        }
 
 #if UNITY_EDITOR
         [CustomPropertyDrawer(typeof(MapData))]

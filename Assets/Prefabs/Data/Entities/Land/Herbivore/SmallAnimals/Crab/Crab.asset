@@ -386,7 +386,7 @@ MonoBehaviour:
                 Nutrition: 5
               - EdibleType:
                   tagValue: 0
-                  registryValue: Moss:Solid
+                  registryValue: Moss
                 Policy: 0
                 Nutrition: 5
               - EdibleType:

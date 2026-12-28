@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf48acaac850943528925f56e21af8f7, type: 3}
   m_Name: ClayItemSolid
   m_EditorClassIdentifier: 
-  Name: Clay:Solid
+  Name: Clay
   Tags:
     Reg:
       value: []
-  TextureName: Clay
+  TextureName: ClayItem
   Description: Soft Moldable Material found near Bodies of Water
   MaterialName: Clay
   MaterialState: 0

@@ -333,7 +333,7 @@ MonoBehaviour:
           - ItemName: FishMeat
             DropAmount: 6.00
             DropStdDev: 0.4
-          - ItemName: FishScales:Solid
+          - ItemName: FishScales
             DropAmount: 4.00
             DropStdDev: 0.4
     - rid: 3097084037468258406
@@ -732,7 +732,7 @@ MonoBehaviour:
       data:
         StepDistance: 1.5
         TouchState: 1
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5295427382668427443
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

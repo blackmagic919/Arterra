@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Names:
     value:
-    - Furnace:Solid
+    - Furnace
     - FurnaceIcon
     - Void
     - Furnace
@@ -68,6 +68,8 @@ MonoBehaviour:
   MaxFuelSlotCount: 3
   MaxRecipeSlotCount: 12
   OpenEvent: 3012
+  OpenSound: Interaction_FurnaceOpen
+  CloseSound: Interaction_FurnaceClose
   MaterialDrops:
     SolidItem:
       DropItem: 0

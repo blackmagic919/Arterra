@@ -11,6 +11,8 @@ using Arterra.Data.Item;
 using Arterra.Data.Player;
 using Arterra.GamePlay.UI;
 using Arterra.Core.Events;
+using Arterra.Editor;
+using Arterra.Engine.Audio;
 using Newtonsoft.Json;
 using Unity.Mathematics;
 using UnityEngine;
@@ -25,12 +27,20 @@ namespace Arterra.Data.Entity.Behavior {
         [JsonIgnore] public static string Name => "Inventory";
         /// <summary> The amount of slots in the primary inventory, the hotbar. This is
         /// equivalent to the maximum amount of items that can be held in the hotbar.  </summary>
+        [UIConditional("RemoteClient:Disable")]
         public int PrimarySlotCount;
         /// <summary> The amount of slots in the secondary inventory, the hidden inventory. This is
         /// equivalent to the maximum amount of items that can be held in the hidden inventory. </summary>
+        [UIConditional("RemoteClient:Disable")]
         public int SecondarySlotCount;
 
+        [RegistryReference("AudioEvents")]
+        public string OpenSound;
+        [RegistryReference("AudioEvents")]
+        public string CloseSound;
+
 		/// <summary>How fast the player can recover items from its inventory</summary>
+		[UIConditional("RemoteClient:Disable")]
 		public float RecoverSpeedMultiplier = 25;
 
         /// <summary>
@@ -48,6 +58,8 @@ namespace Arterra.Data.Entity.Behavior {
 				RecoverSpeedMultiplier = RecoverSpeedMultiplier,
 				PrimarySlotCount = PrimarySlotCount,
 				SecondarySlotCount = SecondarySlotCount,
+				OpenSound = OpenSound,
+				CloseSound = CloseSound,
 				SelectedColor = SelectedColor,
 				BaseColor = BaseColor
 			};
@@ -351,12 +363,15 @@ namespace Arterra.Data.Entity.Behavior {
         private void Activate(float _) {
             Activate();
             PanelNavbarManager.Activate();
+            AudioManager.CreateEvent(settings.OpenSound);
         }
         private void Deactivate(float _) {
             PanelNavbarManager.Deactivate();
             Deactivate();
+            AudioManager.CreateEvent(settings.CloseSound);
         }
         public void Activate(bool clearCursor = true) {
+            if (Secondary.Display.parent.activeSelf) return;
             self.eventCtrl.RaiseEvent(GameEvent.Action_OpenInventory, self.info.rtEntityId, null);
             InputPoller.AddStackPoll(new ActionBind("Frame:Inventory", _ => InputPoller.SetCursorLock(false)), "CursorLock");
 

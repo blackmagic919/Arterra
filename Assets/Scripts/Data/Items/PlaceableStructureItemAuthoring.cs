@@ -213,6 +213,10 @@ namespace Arterra.Data.Item {
             private static bool TryResolveHitCell(PlaceableStructureMat structure, float3 hitPt, float3 playerHead,
                 out int3 target, out int3 rotation, out int layout) {
                 int3 cell = (int3)math.floor(hitPt);
+                Span<MapData> samples = stackalloc MapData[8];
+                for (int i = 0; i < samples.Length; i++)
+                    samples[i] = CPUMapManager.SampleMap(cell + CornerOffset(i));
+                int3 supportDirection = GetSupportDirection(samples, hitPt - cell, hitPt - playerHead);
                 target = default;
                 rotation = default;
                 layout = -1;
@@ -220,15 +224,16 @@ namespace Arterra.Data.Item {
                 float bestDistance = float.PositiveInfinity;
 
                 for (int i = 0; i < 8; i++) {
-                    int3 corner = cell + new int3((i >> 2) & 1, (i >> 1) & 1, i & 1);
-                    MapData sample = CPUMapManager.SampleMap(corner);
+                    int3 corner = cell + CornerOffset(i);
+                    MapData sample = samples[i];
                     if (sample.IsNull) continue;
 
                     bool aboveGround = !sample.IsSolid;
                     float distance = math.lengthsq(hitPt - corner);
                     if (!aboveGround && bestAboveGround) continue;
                     if (aboveGround == bestAboveGround && distance >= bestDistance) continue;
-                    if (!structure.TryResolveLayout(corner, playerHead - corner, out int3 candidateRotation, out int candidateLayout))
+                    if (!structure.TryResolveLayout(corner, playerHead - corner, supportDirection,
+                        out int3 candidateRotation, out int candidateLayout))
                         continue;
 
                     target = corner;
@@ -238,6 +243,25 @@ namespace Arterra.Data.Item {
                     bestDistance = distance;
                 }
                 return layout >= 0;
+            }
+
+            private static int3 CornerOffset(int index) => new((index >> 2) & 1, (index >> 1) & 1, index & 1);
+
+            private static int3 GetSupportDirection(ReadOnlySpan<MapData> samples, float3 fraction, float3 ray) {
+                // The trilinear density gradient points into the support. Use the dominant axis for attachments.
+                float4 lowX = new(samples[0].viscosity, samples[1].viscosity, samples[2].viscosity, samples[3].viscosity);
+                float4 highX = new(samples[4].viscosity, samples[5].viscosity, samples[6].viscosity, samples[7].viscosity);
+                float4 dx = highX - lowX;
+                float4 yz = math.lerp(lowX, highX, fraction.x);
+                float3 direction = new(
+                    math.lerp(math.lerp(dx.x, dx.y, fraction.z), math.lerp(dx.z, dx.w, fraction.z), fraction.y),
+                    math.lerp(yz.z - yz.x, yz.w - yz.y, fraction.z),
+                    math.lerp(yz.y - yz.x, yz.w - yz.z, fraction.y));
+                if (math.all(direction == 0)) direction = ray;
+                float3 magnitude = math.abs(direction);
+                if (magnitude.y >= magnitude.x && magnitude.y >= magnitude.z) return new int3(0, (int)math.sign(direction.y), 0);
+                if (magnitude.x >= magnitude.z) return new int3((int)math.sign(direction.x), 0, 0);
+                return new int3(0, 0, (int)math.sign(direction.z));
             }
 
             public static void Apply(PlaceableStructureItem item, ItemContext context, object argument) {

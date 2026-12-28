@@ -23,7 +23,7 @@ MonoBehaviour:
   Names:
     value:
     - Ice
-    - Water:Liquid
+    - Water
   terrainData:
     Texture: 0
     textureScale: 2

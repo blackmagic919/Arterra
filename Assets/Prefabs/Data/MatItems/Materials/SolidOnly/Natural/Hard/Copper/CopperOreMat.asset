@@ -18,7 +18,7 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Copper:Solid
+    - Copper
     - Void
     - CopperOre
   terrainData:

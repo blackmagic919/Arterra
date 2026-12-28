@@ -41,7 +41,7 @@ public class SegmentAbstractSerializer : IConverter
         bool isTypeOpen = false; bool isFieldOpen = false;
         Transform optionContent = GetSegmentContent(parent);
         Button buttonField = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/SegmentedUI/Drop_Arrow"), optionContent).GetComponent<Button>(); 
-        buttonField.onClick.AddListener(() => {
+        buttonField.AddClickListener(() => {
             isFieldOpen = !isFieldOpen;
             if(isTypeOpen) {
                 isTypeOpen = false;
@@ -59,7 +59,7 @@ public class SegmentAbstractSerializer : IConverter
         tText.text = cValue.GetType().Name;
         tButton.interactable = rule != Rule.Disable;
         
-        tButton.onClick.AddListener(() => {
+        tButton.AddClickListener(() => {
             isTypeOpen = !isTypeOpen;
             if(isFieldOpen) {
                 isFieldOpen = false;
@@ -85,7 +85,7 @@ public class SegmentAbstractSerializer : IConverter
 
             GameObject select = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/SegmentedUI/ListAdd"), newOption.transform);
             Button selectButton = select.GetComponent<Button>();
-            selectButton.onClick.AddListener(() => {
+        selectButton.AddClickListener(() => {
                 object newObject = CreateInstance(cType);
                 OnUpdate((ref object parentObj) => {
                     field.SetValue(parentObj, newObject);

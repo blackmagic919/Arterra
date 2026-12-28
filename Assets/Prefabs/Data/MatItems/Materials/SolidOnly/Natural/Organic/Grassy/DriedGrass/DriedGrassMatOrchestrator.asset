@@ -18,14 +18,14 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - TallGrass:Solid
+    - TallGrass
     - Void
     - TallGrass
     - Shell
     - WheatSeeds
     - LettuceSeeds
     - DriedGrass
-    - DriedGrass:Solid
+    - DriedGrass
   terrainData:
     Texture: 6
     textureScale: 2

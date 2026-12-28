@@ -343,7 +343,7 @@ MonoBehaviour:
           - ItemName: GameMeat
             DropAmount: 6.99999960
             DropStdDev: 0.4
-          - ItemName: Leather:Solid
+          - ItemName: Leather
             DropAmount: 1.999999980
             DropStdDev: 0.4
     - rid: 3097084037468258413
@@ -600,7 +600,7 @@ MonoBehaviour:
       data:
         StepDistance: 1
         TouchState: 0
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5295427382668427265
       type: {class: AnimalSoundBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -608,73 +608,73 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3123
+              sound: Entity_CoyoteAttack
               chance: 1
           - trigger: 39
             effect:
-              sound: 3124
+              sound: Entity_CoyoteWhine
               chance: 1
         StateSounds:
           value:
           - state: 0
             frequency: 2
             effect:
-              sound: 3120
+              sound: Entity_CoyoteGrunt
               chance: 0.25
           - state: 100
             frequency: 3
             effect:
-              sound: 3120
+              sound: Entity_CoyoteGrunt
               chance: 0.25
           - state: 200
             frequency: 3
             effect:
-              sound: 3120
+              sound: Entity_CoyoteGrunt
               chance: 0.25
           - state: 300
             frequency: 3
             effect:
-              sound: 3120
+              sound: Entity_CoyoteGrunt
               chance: 0.25
           - state: 50100
             frequency: 3
             effect:
-              sound: 3120
+              sound: Entity_CoyoteGrunt
               chance: 0.5
           - state: 30300
             frequency: 3
             effect:
-              sound: 3120
+              sound: Entity_CoyoteGrunt
               chance: 0.5
           - state: 20200
             frequency: 1.5
             effect:
-              sound: 3122
+              sound: Entity_CoyoteMate
               chance: 0.75
           - state: 0
             frequency: 3
             effect:
-              sound: 3121
+              sound: Entity_CoyoteHowl
               chance: 0.75
           - state: 40000
             frequency: 3
             effect:
-              sound: 3121
+              sound: Entity_CoyoteHowl
               chance: 0.5
           - state: 50000
             frequency: 3
             effect:
-              sound: 3121
+              sound: Entity_CoyoteHowl
               chance: 0.5
           - state: 30500
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30400
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
         triggerMode: 2
         AliveOnly: 1

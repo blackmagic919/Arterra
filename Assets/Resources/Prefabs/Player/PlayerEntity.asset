@@ -81,7 +81,7 @@ MonoBehaviour:
           y: 2
           z: 1
       BehaviorList:
-        value: 050000000600000003000000ed03000001000000fa030000690000006a0000006b0000006c00000066000000650000006800000067000000020000006d0000006e00000064000000f30300000a000000
+        value: 050000000600000003000000ed03000001000000fa03000068000000690000006a0000006b0000006c000000660000006500000067000000020000006d0000006e00000064000000f30300000a000000
       Settings:
         value:
           value:
@@ -157,6 +157,8 @@ MonoBehaviour:
       data:
         PrimarySlotCount: 5
         SecondarySlotCount: 30
+        OpenSound: UI_Open
+        CloseSound: UI_Close
         RecoverSpeedMultiplier: 25
         SelectedColor: {r: 0.6792453, g: 0.5261536, b: 0.33641866, a: 0.39215687}
         BaseColor: {r: 0.6862745, g: 0.6862745, b: 0.6862745, a: 0.39215687}
@@ -203,7 +205,7 @@ MonoBehaviour:
       data:
         StepDistance: 1.5
         TouchState: 0
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 7733755242390749357
       type: {class: HungerSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

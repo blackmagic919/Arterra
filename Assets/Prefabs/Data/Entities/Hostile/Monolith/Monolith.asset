@@ -355,7 +355,7 @@ MonoBehaviour:
       data:
         LootTable:
           value:
-          - ItemName: Stone:Solid
+          - ItemName: Stone
             DropAmount: 30.000002
             DropStdDev: 0.4
     - rid: 3097084098772992145
@@ -426,6 +426,7 @@ MonoBehaviour:
     - rid: 5205636901300338764
       type: {class: MultiPedalSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
+        StepSound: Action_StepHeavy
         AnimControl:
         - AnimName: Armature_active_idle
           LegControlBitmap: 15
@@ -539,7 +540,7 @@ MonoBehaviour:
             Projectile:
               value:
                 LaunchSpeedMultiplier: 5
-                FireSound: 2002
+                FireSound: Item_StoneHornFire
                 ProjectileEntity: StoneHorn
             HasRangedAttack: 1
             MaxTargetAngle: 20
@@ -629,7 +630,7 @@ MonoBehaviour:
       data:
         StepDistance: 4
         TouchState: 0
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5295427349367226868
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

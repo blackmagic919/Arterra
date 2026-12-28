@@ -583,7 +583,7 @@ MonoBehaviour:
       data:
         LootTable:
           value:
-          - ItemName: Stone:Solid
+          - ItemName: Stone
             DropAmount: 30.0
             DropStdDev: 0.4
     - rid: 3097084098772992145
@@ -814,7 +814,7 @@ MonoBehaviour:
             Projectile:
               value:
                 LaunchSpeedMultiplier: 10
-                FireSound: 2004
+                FireSound: Item_SonicWaveFire
                 ProjectileEntity: SonicWave
             HasRangedAttack: 1
             MaxTargetAngle: 15

@@ -38,7 +38,7 @@ MonoBehaviour:
     - Bread
     - FlintAndSteel
     - StoneArrow
-    - Leather:Solid
+    - Leather
   MapData:
     Enabled: 1
     Value:

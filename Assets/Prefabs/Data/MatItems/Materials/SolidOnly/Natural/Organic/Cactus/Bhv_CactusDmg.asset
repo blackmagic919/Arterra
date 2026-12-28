@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - Cactus
     - Void
-    - Cactus:Solid
+    - Cactus
   terrainData:
     Texture: 0
     textureScale: 2

@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9804b5e4712984896832bd9ad1917c3e, type: 3}
   m_Name: ChestItemSolid
   m_EditorClassIdentifier: 
-  Name: Chest:Solid
+  Name: Chest
   Tags:
     Reg:
       value: []

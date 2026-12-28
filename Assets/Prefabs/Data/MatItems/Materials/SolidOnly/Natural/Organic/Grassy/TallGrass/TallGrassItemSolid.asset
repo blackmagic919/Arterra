@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf48acaac850943528925f56e21af8f7, type: 3}
   m_Name: TallGrassItemSolid
   m_EditorClassIdentifier: 
-  Name: TallGrass:Solid
+  Name: TallGrass
   Tags:
     Reg:
       value: []
-  TextureName: TallGrass
+  TextureName: TallGrassItem
   Description: Luscious Dark Green Variant of Grass
   MaterialName: TallGrass
   MaterialState: 0

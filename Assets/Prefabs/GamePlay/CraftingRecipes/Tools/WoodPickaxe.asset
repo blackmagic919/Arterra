@@ -20,8 +20,8 @@ MonoBehaviour:
     value:
     - 
     - WoodPickaxe
-    - Wood:Solid
-    - Plank:Solid
+    - Wood
+    - Plank
   Recipe:
     value:
       materials:

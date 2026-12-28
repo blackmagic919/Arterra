@@ -18,7 +18,7 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Sandstone:Solid
+    - Sandstone
     - Void
     - Sandstone
   terrainData:

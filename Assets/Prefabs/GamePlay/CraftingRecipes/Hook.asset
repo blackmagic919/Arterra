@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - Hook
-    - Steel:Solid
+    - Steel
   Recipe:
     value:
       materials:

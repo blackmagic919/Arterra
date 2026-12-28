@@ -22,7 +22,7 @@ MonoBehaviour:
             rid: 5295427349367226534
   Names:
     value:
-    - Gravel:Solid
+    - Gravel
     - Void
     - Gravel
   terrainData:
@@ -63,5 +63,5 @@ MonoBehaviour:
     - rid: 5295427349367226534
       type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        OnTouchEvent: 4107
-        OnRemoveEvent: 0
+        OnTouchEvent: Action_StepGravel
+        OnRemoveEvent: ''

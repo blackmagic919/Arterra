@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf48acaac850943528925f56e21af8f7, type: 3}
   m_Name: HydrangeaItemSolid
   m_EditorClassIdentifier: 
-  Name: Hydrangea:Solid
+  Name: Hydrangea
   Tags:
     Reg:
       value: []
-  TextureName: Hydrangea
+  TextureName: HydrangeaItem
   Description: Rare Vibrant Blue Wildflower
   MaterialName: Hydrangea
   MaterialState: 0

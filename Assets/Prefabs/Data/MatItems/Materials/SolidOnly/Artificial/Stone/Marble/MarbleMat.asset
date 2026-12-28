@@ -19,7 +19,7 @@ MonoBehaviour:
   Names:
     value:
     - Marble
-    - Marble:Solid
+    - Marble
     - Void
   terrainData:
     Texture: 0

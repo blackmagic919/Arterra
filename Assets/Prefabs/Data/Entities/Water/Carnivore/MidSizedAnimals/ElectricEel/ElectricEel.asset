@@ -746,7 +746,7 @@ MonoBehaviour:
       data:
         StepDistance: 1.5
         TouchState: 1
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5778504779122606080
       type: {class: EffectorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

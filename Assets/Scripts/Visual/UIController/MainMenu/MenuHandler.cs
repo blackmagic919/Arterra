@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Arterra.Editor;
+using Arterra.Engine.Audio;
 using Arterra.Engine.Terrain;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -16,6 +18,7 @@ namespace Arterra.GamePlay.UI {
         [SerializeField] private AnimationClip optionsToMain;
         [SerializeField] private AnimationClip mainToOptions;
         [SerializeField] private AnimationClip enterWorld;
+        [SerializeField, RegistryReference("AudioEvents")] private string cameraTransitionSound;
         private MenuView currentView;
         private static MenuHandler instance;
         private Coroutine cameraTransition;
@@ -114,6 +117,7 @@ namespace Arterra.GamePlay.UI {
             OptionsHandler.SetInput(false);
             SelectionHandler.SetInput(false);
             AccountHandler.SetInput(false);
+            AudioManager.CreateEvent(cameraTransitionSound);
             cameraTransition = StartCoroutine(MoveCamera(clip, reverse, group, callback));
         }
 

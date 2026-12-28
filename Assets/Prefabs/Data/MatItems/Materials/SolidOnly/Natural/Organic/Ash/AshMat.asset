@@ -34,7 +34,7 @@ MonoBehaviour:
             rid: 5295427349367226527
   Names:
     value:
-    - Ash:Solid
+    - Ash
     - Void
     - Ash
   terrainData:
@@ -75,8 +75,8 @@ MonoBehaviour:
     - rid: 5295427349367226527
       type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        OnTouchEvent: 4107
-        OnRemoveEvent: 0
+        OnTouchEvent: Action_StepGravel
+        OnRemoveEvent: ''
     - rid: 5778504664064983160
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:

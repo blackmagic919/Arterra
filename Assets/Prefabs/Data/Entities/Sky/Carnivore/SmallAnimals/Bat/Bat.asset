@@ -340,7 +340,7 @@ MonoBehaviour:
                 Nutrition: 10
               - EdibleType:
                   tagValue: 0
-                  registryValue: Moss:Solid
+                  registryValue: Moss
                 Policy: 0
                 Nutrition: 4
         ConsumptionRate: 0.4
@@ -791,7 +791,7 @@ MonoBehaviour:
       data:
         StepDistance: 0.5
         TouchState: 0
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5295427670493102189
       type: {class: AnimalSoundBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -799,68 +799,68 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3431
+              sound: Entity_BatAttack
               chance: 1
           - trigger: 39
             effect:
-              sound: 3433
+              sound: Entity_BatHurt
               chance: 1
         StateSounds:
           value:
           - state: 0
             frequency: 2
             effect:
-              sound: 3430
+              sound: Entity_BatSqueak
               chance: 0.25
           - state: 100
             frequency: 3
             effect:
-              sound: 3430
+              sound: Entity_BatSqueak
               chance: 0.25
           - state: 200
             frequency: 3
             effect:
-              sound: 3430
+              sound: Entity_BatSqueak
               chance: 0.25
           - state: 300
             frequency: 3
             effect:
-              sound: 3430
+              sound: Entity_BatSqueak
               chance: 0.25
           - state: 50100
             frequency: 3
             effect:
-              sound: 3430
+              sound: Entity_BatSqueak
               chance: 0.5
           - state: 30300
             frequency: 3
             effect:
-              sound: 3430
+              sound: Entity_BatSqueak
               chance: 0.5
           - state: 40000
             frequency: 3
             effect:
-              sound: 3430
+              sound: Entity_BatSqueak
               chance: 0.5
           - state: 50000
             frequency: 3
             effect:
-              sound: 3430
+              sound: Entity_BatSqueak
               chance: 0.5
           - state: 20200
             frequency: 1.5
             effect:
-              sound: 3432
+              sound: Entity_BatMate
               chance: 0.75
           - state: 30500
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30400
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
         triggerMode: 2
         AliveOnly: 1
@@ -868,7 +868,7 @@ MonoBehaviour:
           value:
           - Start: 3020
             Stop: 3021
-            Sound: 4005
+            Sound: Action_FlapWings
             WeightParameter: weight
     - rid: 5295427670493102190
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}

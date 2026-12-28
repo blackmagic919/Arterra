@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Sandstone:Solid
-    - Sand:Solid
+    - Sandstone
+    - Sand
   Recipe:
     value:
       materials:

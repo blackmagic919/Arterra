@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf48acaac850943528925f56e21af8f7, type: 3}
   m_Name: OakLeavesItemSolid
   m_EditorClassIdentifier: 
-  Name: OakLeaves:Solid
+  Name: OakLeaves
   Tags:
     Reg:
       value: []
-  TextureName: OakLeaves
+  TextureName: OakLeavesItem
   Description: Bright Green Leaves of an Oak Tree
   MaterialName: OakLeaves
   MaterialState: 0

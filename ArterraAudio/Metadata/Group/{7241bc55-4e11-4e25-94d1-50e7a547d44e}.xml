@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="MixerGroup" id="{7241bc55-4e11-4e25-94d1-50e7a547d44e}">
+		<property name="name">
+			<value>Traps</value>
+		</property>
+		<relationship name="effectChain">
+			<destination>{6783a4ca-3122-4414-8816-23338311b30c}</destination>
+		</relationship>
+		<relationship name="panner">
+			<destination>{5a89853e-d059-40e8-9e7c-272ef16d99c4}</destination>
+		</relationship>
+		<relationship name="output">
+			<destination>{116a3af9-55c3-40e0-976c-afdc1d1a733b}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusEffectChain" id="{6783a4ca-3122-4414-8816-23338311b30c}">
+		<relationship name="effects">
+			<destination>{d2c1f609-9063-4327-a958-2288b53e552b}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusPanner" id="{5a89853e-d059-40e8-9e7c-272ef16d99c4}" />
+	<object class="MixerBusFader" id="{d2c1f609-9063-4327-a958-2288b53e552b}" />
+</objects>

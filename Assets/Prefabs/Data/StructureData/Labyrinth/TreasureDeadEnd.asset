@@ -30,8 +30,8 @@ MonoBehaviour:
     - M:Air
     - M:BedrockBrick
     - M:Chest
-    - Iron:Solid
-    - Copper:Solid
+    - Iron
+    - Copper
     - BronzeHelmet
     - BronzeBoots
     - BronzeSword

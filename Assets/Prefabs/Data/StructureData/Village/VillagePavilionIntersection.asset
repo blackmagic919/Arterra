@@ -35,7 +35,7 @@ MonoBehaviour:
     - M:Glass
     - M:Chest
     - Torch
-    - Plank:Solid
+    - Plank
     - String
   MapData:
     Enabled: 1

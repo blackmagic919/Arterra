@@ -43,9 +43,7 @@ namespace Arterra.Data.Material
         public override void OnEntityTouchLiquid(int3 GCoord, Entity.Entity entity)
             => Logic.value?.OnEntityTouchLiquid(GCoord, entity);
 
-        public override void ConstructMetaData(int3 GCoord, MetaConstructor constructor) {
-            base.ConstructMetaData(GCoord, constructor);
-            Logic.value?.ConstructMetaData(GCoord, constructor);
-        }
+        public override void PrimeGeneratedMeta(in MaterialMetaContext context, ref MapMetadata metadata)
+            => Logic.value?.PrimeGeneratedMeta(context, ref metadata);
     }
 }

@@ -76,3 +76,6 @@ MonoBehaviour:
   MaxSlotCount: 10
   MaxRecipeSlotCount: 20
   OpenEvent: 3013
+  OpenSound: Interaction_MortarOpen
+  CloseSound: Interaction_MortarClose
+  GrindingSound: Interaction_MortarGrinding

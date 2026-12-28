@@ -50,9 +50,8 @@ public static class Indicators {
             indicator.SetActive(false);
         }
         static void OnDeactivateStackable(GameObject indicator) {
-            indicator.transform.GetComponentInChildren<TMPro.TextMeshProUGUI>().text = "";
-            indicator.transform.SetParent(null, false);
-            indicator.SetActive(false);
+            indicator.GetComponentInChildren<TextMeshProUGUI>(true).text = string.Empty;
+            OnDeactivate(indicator);
         }
         static void OnDestroy(GameObject indicator) {
 #if UNITY_EDITOR
@@ -77,7 +76,7 @@ public static class Indicators {
         }, OnActivate, OnDeactivate, OnDestroy, true, 25, 100);
         StackableItems = new ObjectPool<GameObject>(() => {
             return GameObject.Instantiate(StackableItem);
-        }, OnActivate, OnDeactivate, OnDestroy, true, 5, 40);
+        }, OnActivate, OnDeactivateStackable, OnDestroy, true, 5, 40);
         HolderItems = new ObjectPool<GameObject>(() => {
             return GameObject.Instantiate(HolderItem);
         }, OnActivate, OnDeactivate, OnDestroy, true, 5, 20);
@@ -134,12 +133,12 @@ public static class Indicators {
         strength *= weight / 1500; //arbitrary rescaling
         strength = math.clamp(strength, 0, 1 - 1e3f);
 
-        FMOD.Studio.EventInstance evnt = AudioManager.CreateEvent(AudioEvents.Action_WaterSplash, entity.position);
+        FMOD.Studio.EventInstance evnt = AudioManager.CreateEvent("Action_WaterSplash", entity.position);
         evnt.setParameterByName("Splash Strength", (float)strength);
     }
 
     public static void PlayDamageTick(Entity entity, float healthPercent) {
-        FMOD.Studio.EventInstance evnt = AudioManager.CreateEvent(AudioEvents.Action_Damage, entity.position);
+        FMOD.Studio.EventInstance evnt = AudioManager.CreateEvent("Action_Damage", entity.position);
         evnt.setParameterByName("Damage", healthPercent);
     }
 

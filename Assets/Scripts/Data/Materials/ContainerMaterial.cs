@@ -10,6 +10,7 @@ using Arterra.Data.Item;
 using Arterra.Configuration;
 using Arterra.GamePlay.Interaction;
 using Arterra.Editor;
+using Arterra.Engine.Audio;
 using Arterra.GamePlay.UI;
 using Arterra.GamePlay;
 
@@ -30,6 +31,10 @@ namespace Arterra.Data.Material
         public int MaxSlotCount;
         /// <summary>The event that is triggered when this chest is opened.</summary>
         public Core.Events.GameEvent OpenEvent = Core.Events.GameEvent.Action_OpenChest;
+        [RegistryReference("AudioEvents")]
+        public string OpenSound;
+        [RegistryReference("AudioEvents")]
+        public string CloseSound;
 
         /// <summary> Even though it does nothing, it needs to fufill the contract so
         /// that it can be used in the same way as other materials. </summary>
@@ -41,12 +46,10 @@ namespace Arterra.Data.Material
         }
 
         /// <summary>Links generated container parts and fills the inventory at the keystone.</summary>
-        /// <param name="GCoord">The coordinate in grid space of the material</param>
-        /// <param name="constructor">The constructor used to populate the inventory</param>
-        public override void ConstructMetaData(int3 GCoord, MaterialData.MetaConstructor constructor) {
-            if (!InstallGeneratedLayoutPart(GCoord, constructor)) return;
-            if (!CPUMapManager.TryGetExistingMapMeta<ContainerInventory>(GCoord, out _))
-                CPUMapManager.SetExistingMapMeta(GCoord, new ContainerInventory(constructor, GCoord, MaxSlotCount));
+        public override void PrimeGeneratedMeta(in MaterialMetaContext context, ref MapMetadata metadata) {
+            if (!TryConsumeGeneratedLayout(ref metadata, out var constructor)) return;
+            if (!metadata.TryGet<ContainerInventory>(out _))
+                metadata = metadata.Set(new ContainerInventory(constructor, context.GCoord, MaxSlotCount));
         }
 
         public override MaterialEditAction OnRemoving(int3 GCoord, Entity.Entity caller, in MapData current, ref MapData desired) {
@@ -113,10 +116,13 @@ namespace Arterra.Data.Material
 
             protected override void CreateDisplay() {
                 inv.InitializeDisplay(GameUIManager.UIHandle);
-
+                AudioManager.CreateEvent(settings.OpenSound, (float3)position);
             }
 
-            protected override void ReleaseDisplay() => inv.ReleaseDisplay();
+            protected override void ReleaseDisplay() {
+                AudioManager.CreateEvent(settings.CloseSound, (float3)position);
+                inv.ReleaseDisplay();
+            }
             protected override GameEvent OpenEvent => settings.OpenEvent;
             public override Sprite GetNavIcon() => Config.CURRENT.Generation.Textures.Retrieve(
                 settings.Names.value[settings.DisplayIcon]).self;

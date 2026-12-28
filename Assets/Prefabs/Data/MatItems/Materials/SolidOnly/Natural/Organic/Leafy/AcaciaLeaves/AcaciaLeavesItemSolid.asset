@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf48acaac850943528925f56e21af8f7, type: 3}
   m_Name: AcaciaLeavesItemSolid
   m_EditorClassIdentifier: 
-  Name: AcaciaLeaves:Solid
+  Name: AcaciaLeaves
   Tags:
     Reg:
       value: []
-  TextureName: AcaciaLeaves
+  TextureName: AcaciaLeavesItem
   Description: Tanned Green Leaves of an Acacia Tree
   MaterialName: AcaciaLeaves
   MaterialState: 0

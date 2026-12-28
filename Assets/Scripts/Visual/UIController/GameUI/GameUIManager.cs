@@ -121,8 +121,8 @@ namespace Arterra.GamePlay.UI {
             nextButton = next;
             prev.onClick.RemoveAllListeners();
             next.onClick.RemoveAllListeners();
-            prev.onClick.AddListener(PreviousPage);
-            next.onClick.AddListener(NextPage);
+            prev.AddClickListener(PreviousPage);
+            next.AddClickListener(NextPage);
             ResetPaginateButtons();
             void NextPage() {
                 ProcessSearchRequest(SearchQuery, PageIndex + 1);

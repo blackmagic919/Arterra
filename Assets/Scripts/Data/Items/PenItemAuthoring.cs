@@ -11,6 +11,8 @@ using Arterra.Configuration;
 using Arterra.GamePlay.Interaction;
 using Arterra.GamePlay.UI;
 using Arterra.Data.Entity.Behavior;
+using Arterra.Editor;
+using Arterra.Engine.Audio;
 
 namespace Arterra.Data.Item
 {
@@ -20,6 +22,10 @@ namespace Arterra.Data.Item
         public float SelectionRefreshDist;
         public float MaximumSelectionVolume;
         public float MaxDurability = 100;
+        [RegistryReference("AudioEvents")]
+        public string DragSound;
+        [RegistryReference("AudioEvents")]
+        public string VolumeLimitSound;
     }
 
     [Serializable]
@@ -110,6 +116,8 @@ namespace Arterra.Data.Item
         private Bounds SelectBounds; //Inclusive
         private bool hasSelection;
         private PenSelectionIndicator selector;
+        private FMOD.Studio.EventInstance dragSound;
+        private bool volumeLimitReached;
         private uint SelectedCorner;
         private float3 grabOffset;
         private PenItem item;
@@ -138,6 +146,7 @@ namespace Arterra.Data.Item
         public void Release()
         {
             hasSelection = false;
+            AudioManager.StopEvent(dragSound);
             if (selector != null) {
                 selector.gameObject.SetActive(false);
                 UnityEngine.Object.Destroy(selector.gameObject);
@@ -175,6 +184,7 @@ namespace Arterra.Data.Item
         }
 
         private void BeginDrag(Ray ray) {
+            volumeLimitReached = false;
             float3 corner = PenSelectionIndicator.GetPreviewCorner(SelectBounds, SelectedCorner);
             // Preserve where the ray grabbed the handle so the selection stays put on press.
             grabOffset = corner - GetProjOntoRay(ray, corner);
@@ -194,10 +204,15 @@ namespace Arterra.Data.Item
             uint nextCorner = SelectedCorner;
             Bounds nextBounds = SetCorner(SelectBounds, ref nextCorner, math.round(GetCorner(SelectBounds, SelectedCorner) + movement));
             if (GetVolume(nextBounds.size + Vector3.one) <= item.settings.MaximumSelectionVolume) {
+                if (nextBounds != SelectBounds && !dragSound.isValid())
+                    dragSound = AudioManager.CreateEvent(item.settings.DragSound, (float3)nextBounds.center);
+                volumeLimitReached = false;
                 SelectBounds = nextBounds;
                 SelectedCorner = nextCorner;
                 ShowSelection(restartPulse: false);
             } else if (selector != null) {
+                if (!volumeLimitReached) AudioManager.CreateEvent(item.settings.VolumeLimitSound);
+                volumeLimitReached = true;
                 selector.ShowVolumeLimit();
             }
         }

@@ -309,7 +309,7 @@ MonoBehaviour:
                 Nutrition: 4
               - EdibleType:
                   tagValue: 0
-                  registryValue: Moss:Solid
+                  registryValue: Moss
                 Policy: 0
                 Nutrition: 4
         ConsumptionRate: 0.2
@@ -641,7 +641,7 @@ MonoBehaviour:
       data:
         StepDistance: 2
         TouchState: 0
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5295427382668427417
       type: {class: AnimalSoundBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:
@@ -649,73 +649,73 @@ MonoBehaviour:
           value:
           - trigger: 23
             effect:
-              sound: 3150
+              sound: Entity_HorseAttack
               chance: 1
           - trigger: 39
             effect:
-              sound: 3191
+              sound: Entity_GoatHurt
               chance: 1
         StateSounds:
           value:
           - state: 20300
             frequency: 2
             effect:
-              sound: 3190
+              sound: Entity_GoatBleat
               chance: 0.5
           - state: 0
             frequency: 2
             effect:
-              sound: 3190
+              sound: Entity_GoatBleat
               chance: 0.25
           - state: 100
             frequency: 3
             effect:
-              sound: 3190
+              sound: Entity_GoatBleat
               chance: 0.25
           - state: 200
             frequency: 3
             effect:
-              sound: 3190
+              sound: Entity_GoatBleat
               chance: 0.25
           - state: 300
             frequency: 3
             effect:
-              sound: 3190
+              sound: Entity_GoatBleat
               chance: 0.25
           - state: 50100
             frequency: 3
             effect:
-              sound: 3190
+              sound: Entity_GoatBleat
               chance: 0.5
           - state: 30300
             frequency: 3
             effect:
-              sound: 3190
+              sound: Entity_GoatBleat
               chance: 0.5
           - state: 20200
             frequency: 1.5
             effect:
-              sound: 3192
+              sound: Entity_GoatMate
               chance: 0.75
           - state: 40000
             frequency: 3
             effect:
-              sound: 3190
+              sound: Entity_GoatBleat
               chance: 0.5
           - state: 50000
             frequency: 3
             effect:
-              sound: 3190
+              sound: Entity_GoatBleat
               chance: 0.5
           - state: 30500
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
           - state: 30400
             frequency: 0.75
             effect:
-              sound: 4003
+              sound: Action_Chew
               chance: 1
         triggerMode: 2
         AliveOnly: 1

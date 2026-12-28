@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - PlantMatter:Solid
-    - Grass:Solid
+    - PlantMatter
+    - Grass
   Recipe:
     value:
       materials:

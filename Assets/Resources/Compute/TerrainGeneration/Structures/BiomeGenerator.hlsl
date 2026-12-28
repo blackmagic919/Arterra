@@ -52,7 +52,7 @@ int SampleBiome(float3 position, out float heightFactor)
     mapData[0] = GetRawNoise(position, caveFreqSampler);
     mapData[1] = GetRawNoise(position, caveSizeSampler);
     mapData[2] = GetRawNoise(position, caveShapeSampler);
-    mapData[3] = 1.0f - exp(-abs(groundHeight)/heightSFalloff);
+    mapData[3] = GetBiomeHeight(actualHeight, terrainHeight, waterHeight, heightSFalloff);
 
     int offset = _BCaveStart;
     if (groundHeight > 0)

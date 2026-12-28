@@ -8,6 +8,7 @@ using Arterra.Core.Events;
 using System.Collections.Generic;
 using System.Linq;
 using Arterra.Engine.Terrain;
+using Arterra.Engine.Audio;
 using Arterra.Configuration;
 using Arterra.GamePlay.Interaction;
 using TerrainCollider = Arterra.GamePlay.Interaction.TerrainCollider;
@@ -34,6 +35,10 @@ namespace Arterra.Data.Item
         public float MaxLaunchSpeed = 20.0f;
         public float MinLaunchSpeed = 5.0f;
         public float ReelSpeed = 0.5f;
+        [RegistryReference("AudioEvents")]
+        public string ReelSound;
+        [RegistryReference("AudioEvents")]
+        public string RelaxSound;
 
         [RegistryReference("Entities")]
         public string HookEntity;
@@ -53,6 +58,8 @@ namespace Arterra.Data.Item
         public uint data;
         public float durability;
         private FishingLine line;
+        private FMOD.Studio.EventInstance lineSound;
+        private GameEvent lineSoundAction;
         private bool castPending;
         protected static Catalogue<Authoring> ItemInfo => Config.CURRENT.Generation.Items;
         protected static Catalogue<MaterialData> MatInfo => Config.CURRENT.Generation.Materials.value.MaterialDictionary;
@@ -225,12 +232,21 @@ namespace Arterra.Data.Item
         private void RequestLineChange(ItemContext context, GameEvent type, string binding) {
             if (line == null || !line.Active) return;
             InputPoller.SuspendKeybindPropogation(binding);
+            bool reeling = type == GameEvent.Apply_ReelRod;
+            if ((reeling ? line.LineSegments > 2 : line.CanRelease) &&
+                (!lineSound.isValid() || lineSoundAction != type)) {
+                AudioManager.StopEvent(lineSound);
+                lineSoundAction = type;
+                lineSound = AudioManager.CreateEvent(reeling ? settings.ReelSound : settings.RelaxSound, line.Holder.position);
+            }
             context.RaiseEvent(type);
         }
 
         private void CancelLine(ItemContext context) {
             castPending = false;
             drawTime = 0;
+            AudioManager.StopEvent(lineSound);
+            lineSound = default;
             if (line == null) return;
             if (line.Authority && line.Active) TryRecollectBait(context, line);
             line.Release();
@@ -316,6 +332,7 @@ namespace Arterra.Data.Item
 
             private int HookEntityType;
             public int RealSegments => Mathf.CeilToInt(LineSegments);
+            public bool CanRelease => LineSegments < MaxLineSegs;
             public float LineSegments;
             private float LineSegLength;
             private float damping;

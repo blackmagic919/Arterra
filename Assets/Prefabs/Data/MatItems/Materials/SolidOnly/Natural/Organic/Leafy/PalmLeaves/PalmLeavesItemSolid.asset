@@ -12,11 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cf48acaac850943528925f56e21af8f7, type: 3}
   m_Name: PalmLeavesItemSolid
   m_EditorClassIdentifier: 
-  Name: PalmLeaves:Solid
+  Name: PalmLeaves
   Tags:
     Reg:
       value: []
-  TextureName: PalmLeaf
+  TextureName: PalmLeavesItem
   Description: Light Green Leaves of a Palm Tree
   MaterialName: PineLeaves
   MaterialState: 0

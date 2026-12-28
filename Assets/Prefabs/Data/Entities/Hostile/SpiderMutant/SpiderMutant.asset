@@ -725,7 +725,7 @@ MonoBehaviour:
             Projectile:
               value:
                 LaunchSpeedMultiplier: 5
-                FireSound: 2003
+                FireSound: Item_WebFire
                 ProjectileEntity: SpiderWeb
             HasRangedAttack: 1
             MaxTargetAngle: 20
@@ -818,7 +818,7 @@ MonoBehaviour:
       data:
         StepDistance: 5
         TouchState: 0
-        entityStepSound: 0
+        entityStepSound: ''
     - rid: 5295427349367226869
       type: {class: TimedDecaySettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

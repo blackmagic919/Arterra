@@ -18,7 +18,7 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Coal:Solid
+    - Coal
     - Void
     - CoalRaw
   terrainData:

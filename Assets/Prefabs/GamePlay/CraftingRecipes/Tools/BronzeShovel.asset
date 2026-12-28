@@ -20,8 +20,8 @@ MonoBehaviour:
     value:
     - 
     - BronzeShovel
-    - Wood:Solid
-    - Bronze:Solid
+    - Wood
+    - Bronze
   Recipe:
     value:
       materials:

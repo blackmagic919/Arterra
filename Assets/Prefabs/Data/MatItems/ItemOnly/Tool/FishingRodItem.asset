@@ -27,13 +27,15 @@ MonoBehaviour:
   MaxLaunchSpeed: 50
   MinLaunchSpeed: 5
   ReelSpeed: 0.5
+  ReelSound: Interaction_ReelLine
+  RelaxSound: Interaction_RelaxLine
   HookEntity: Hook
   ItemHolderEntity: HookedItem
   HookEntityEvent: 18
   HookProjectile:
     value:
       LaunchSpeedMultiplier: 1
-      FireSound: 2001
+      FireSound: Item_PlainArrowFire
   BaitTag: 10001
   Model:
     Enabled: 1

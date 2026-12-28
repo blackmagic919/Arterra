@@ -37,7 +37,7 @@ MonoBehaviour:
     - M:Chest
     - Bread
     - CookedRedMeat
-    - Leather:Solid
+    - Leather
     - M:Furnace
   MapData:
     Enabled: 1

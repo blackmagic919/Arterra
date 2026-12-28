@@ -30,7 +30,7 @@ MonoBehaviour:
             rid: 5295427349367226538
   Names:
     value:
-    - Dirt:Solid
+    - Dirt
     - Void
     - TilledSoil
     - Dirt
@@ -75,8 +75,8 @@ MonoBehaviour:
     - rid: 5295427349367226538
       type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        OnTouchEvent: 4105
-        OnRemoveEvent: 0
+        OnTouchEvent: Action_StepDirt
+        OnRemoveEvent: ''
     - rid: 5778504664064983178
       type: {class: ConvertibleTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:

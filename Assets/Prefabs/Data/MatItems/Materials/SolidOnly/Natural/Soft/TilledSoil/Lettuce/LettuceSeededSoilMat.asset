@@ -21,7 +21,7 @@ MonoBehaviour:
     - Lettuce
     - LettuceSeededSoil
     - Void
-    - Dirt:Solid
+    - Dirt
   terrainData:
     Texture: 1
     textureScale: 1

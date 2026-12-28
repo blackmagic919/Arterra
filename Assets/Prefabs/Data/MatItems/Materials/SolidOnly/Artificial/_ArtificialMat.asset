@@ -36,5 +36,5 @@ MonoBehaviour:
     - rid: 5295427349367226539
       type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
-        OnTouchEvent: 4103
-        OnRemoveEvent: 0
+        OnTouchEvent: Action_StepStone
+        OnRemoveEvent: ''

@@ -19,7 +19,7 @@ MonoBehaviour:
   Names:
     value:
     - TomatoSeededSoil
-    - Dirt:Solid
+    - Dirt
     - 
     - Tomato
     - TomatoStem

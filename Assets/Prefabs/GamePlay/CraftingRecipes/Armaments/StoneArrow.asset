@@ -21,8 +21,8 @@ MonoBehaviour:
     - 
     - StoneArrow
     - Feather
-    - Wood:Solid
-    - Stone:Solid
+    - Wood
+    - Stone
   Recipe:
     value:
       materials:

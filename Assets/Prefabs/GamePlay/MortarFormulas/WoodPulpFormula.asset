@@ -18,8 +18,8 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Wood:Solid
-    - WoodPulp:Solid
+    - Wood
+    - WoodPulp
   Inputs:
     value:
     - Index: 0

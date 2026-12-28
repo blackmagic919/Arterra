@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - ""
     - CrabPot
-    - Steel:Solid
+    - Steel
     - String
   Recipe:
     value:

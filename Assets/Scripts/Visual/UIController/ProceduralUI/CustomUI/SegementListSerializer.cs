@@ -25,16 +25,16 @@ public class SegmentListSerializer : IConverter{
 
         Transform optionContent = GetSegmentContent(parent);
         Button buttonField1 = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/SegmentedUI/Drop_Arrow"), optionContent).GetComponent<Button>(); bool isOpen1 = false;
-        Button listAdd = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/SegmentedUI/ListAdd"), optionContent).GetComponent<Button>();
+        Button listAdd = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/SegmentedUI/ListRowAdd"), optionContent).GetComponent<Button>();
         Button listRemove = UnityEngine.Object.Instantiate(Resources.Load<GameObject>("Prefabs/SegmentedUI/ListRemove"), optionContent).GetComponent<Button>();
-        buttonField1.onClick.AddListener(() => { 
+        buttonField1.AddClickListener(() => {
             isOpen1 = !isOpen1;
             if(isOpen1) CreateList((IList)cValue, parent, ChildRequest, rule, displayFlags);
             else ReleaseDisplay(parent); 
             ForceLayoutRefresh(parent.transform);
         });
         listAdd.interactable = rule != Rule.Disable;
-        listAdd.onClick.AddListener(() => {
+        listAdd.AddClickListener(() => {
             ChildRequest((ref object parentObj) => {
                 cValue = parentObj; ((IList)cValue).Add(CreateInstance(field.FieldType.GetGenericArguments()[0]));
                 if (isOpen1) ReleaseDisplay(parent);
@@ -43,7 +43,7 @@ public class SegmentListSerializer : IConverter{
             }); isOpen1 = true;
         });
         listRemove.interactable = rule != Rule.Disable;
-        listRemove.onClick.AddListener(() => {
+        listRemove.AddClickListener(() => {
             if(!isOpen1) isOpen1 = true;
             if(((IList)cValue).Count == 0) return;
             ChildRequest((ref object parentObj) => {

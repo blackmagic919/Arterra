@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - Void
     - StoneBrick
-    - StoneBrick:Solid
+    - StoneBrick
   terrainData:
     Texture: 1
     textureScale: 4

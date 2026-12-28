@@ -33,7 +33,7 @@ public class PageKeybindSerializer : IConverter{
         GameObject KeybindName = parent.transform.Find("Name").gameObject;
         Button RebindButton = parent.AddComponent<Button>();
         RebindButton.interactable = rule != Rule.Disable;
-        RebindButton.onClick.AddListener(async () => {
+        RebindButton.AddClickListener(async () => {
             ClearKeybinds(parent.transform);
             Option<List<KeyBind.Binding>> nBindings = await ListenKeypress();
             nBindings.IsDirty = true;
@@ -90,7 +90,7 @@ public class PageKeybindSerializer : IConverter{
             int index = i;//capture index
             Button pollTypeButton = bindKey.AddComponent<Button>();
             pollTypeButton.interactable = rule != Rule.Disable;
-            pollTypeButton.onClick.AddListener(() => {
+            pollTypeButton.AddClickListener(() => {
                 binding.PollType = (KeyBind.BindPoll)(((int)binding.PollType + 1) % Enum.GetValues(typeof(KeyBind.BindPoll)).Length);
                 GetKeyBind(index, (KeyBind.Binding Binding) => {
                     Binding.PollType = binding.PollType;
@@ -101,7 +101,7 @@ public class PageKeybindSerializer : IConverter{
 
             Button conjButton = bindConjunction.AddComponent<Button>();
             conjButton.interactable = rule != Rule.Disable;
-            conjButton.onClick.AddListener(() => {
+            conjButton.AddClickListener(() => {
                 binding.IsAlias = !binding.IsAlias;
                 GetKeyBind(index, (KeyBind.Binding Binding) => {
                     Binding.IsAlias = !binding.IsAlias;

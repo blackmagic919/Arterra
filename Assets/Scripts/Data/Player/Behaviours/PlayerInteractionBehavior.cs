@@ -27,23 +27,31 @@ namespace Arterra.Data.Entity.Behavior {
         /// <summary>
         /// Radius, in grid space, of the spherical region modified during terrain edits.
         /// </summary>
+        [UIConditional("RemoteClient:Disable")]
         public int TerraformRadius = 1;
         /// <summary>
         /// Default terraform behavior used when no material-specific tag overrides it.
         /// </summary>
+        [UIConditional("RemoteClient:Disable")]
         public Option<ToolTag> DefaultTerraform;
         /// <summary>
         /// Maximum distance (in grid space) for interaction ray checks.
         /// </summary>
+        [UIConditional("RemoteClient:Disable")]
         public float ReachDistance = 8f;
         /// <summary>
         /// Radius used by cylinder casts around the view ray when removing terrain.
         /// </summary>
+        [UIConditional("RemoteClient:Disable")]
         public float CylinderRadius = 0.25f;
         /// <summary> Collection speed when looting dead entities. </summary>
+        [UIConditional("RemoteClient:Disable")]
         public float PickupRate = 1.5f;
+        [UIConditional("RemoteClient:Disable")]
         public float AttackDamage = 2f;
+        [UIConditional("RemoteClient:Disable")]
         public float AttackFrequency = 0.25f;
+        [UIConditional("RemoteClient:Disable")]
         public float KnockBackStrength = 10f;
 
         public object Clone() {

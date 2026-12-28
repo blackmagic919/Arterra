@@ -12,6 +12,7 @@ using Arterra.Configuration;
 using Arterra.Data.Item;
 using Arterra.Data.Intrinsic;
 using Arterra.Engine.Terrain;
+using Arterra.Engine.Audio;
 using Arterra.GamePlay.Interaction;
 using Arterra.GamePlay.UI;
 using Arterra.Core.Events;
@@ -93,6 +94,7 @@ namespace Arterra.Data.Entity.Behavior {
         private int2 GridSize => (int2)(float2)(Rendering.crafting.display.Transform.sizeDelta
             * Rendering.crafting.display.Transform.lossyScale) / GridWidth;
         private int FitRecipe = -1;
+        private int lastCraftSoundFrame = -1;
 
         // Start is called before the first frame update
         public override void InitializeVisual(BehaviorEntity.Animal self) {
@@ -133,6 +135,7 @@ namespace Arterra.Data.Entity.Behavior {
 
         public void Activate() {
             self.eventCtrl.AddEventHandler(GameEvent.Entity_CraftInsufficient, FlashIndicator);
+            self.eventCtrl.AddEventHandler(GameEvent.Action_CraftItem, PlayCraftSound);
             self.eventCtrl.RaiseEvent(Core.Events.GameEvent.Action_OpenCrafting, self.info.rtEntityId, null);
             InputPoller.AddContextFence("PlayerCraft", "3.5::Window", ActionBind.Exclusion.None);
             InputPoller.AddBinding(new ActionBind("Craft", CraftEntry, policy: ActionBind.Policy.Down),
@@ -154,6 +157,7 @@ namespace Arterra.Data.Entity.Behavior {
 
         public void Deactivate() {
             self.eventCtrl.RemoveEventHandler(GameEvent.Entity_CraftInsufficient, FlashIndicator);
+            self.eventCtrl.RemoveEventHandler(GameEvent.Action_CraftItem, PlayCraftSound);
             Request(GameEvent.Apply_ClearCrafting);
             InputPoller.RemoveContextFence("PlayerCraft", "3.5::Window");
             InputPoller.RemoveBinding("PlayerCraft:SELA", "3.0::AllWindow");
@@ -286,6 +290,7 @@ namespace Arterra.Data.Entity.Behavior {
 
         private void FlashIndicator(object source, object target, object context) {
             if (context is not int recipeIndex) return;
+            AudioManager.CreateEvent(settings.InsufficientIngredientsSound);
             CraftingRecipe recipe = GetRecipe(recipeIndex);
             int2 offset = GetNormalizationOffset();
             GetInsufficientEntries(Rendering.MainGridMatItems.Info, recipe.materials.value, AxisWidth,
@@ -314,6 +319,12 @@ namespace Arterra.Data.Entity.Behavior {
                     }
                 }
             }
+        }
+
+        private void PlayCraftSound(object source, object target, object context) {
+            if (lastCraftSoundFrame == Time.frameCount) return;
+            lastCraftSoundFrame = Time.frameCount;
+            AudioManager.CreateEvent(settings.CraftSound);
         }
 
         public List<int> FindRecipes(int count) =>

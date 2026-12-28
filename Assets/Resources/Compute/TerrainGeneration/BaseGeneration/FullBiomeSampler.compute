@@ -46,7 +46,7 @@ void CSMain (uint3 id : SV_DispatchThreadID)
     rawMaps[0] = GetRawNoise(id, caveFreqSampler);
     rawMaps[1] = GetRawNoise(id, caveSizeSampler);
     rawMaps[2] = GetRawNoise(id, caveShapeSampler);
-    rawMaps[3] = 1 - exp(-abs(groundHeight)/heightSFalloff);
+    rawMaps[3] = GetBiomeHeight(actualHeight, data.terrain, waterHeight, heightSFalloff);
 
     uint biome;
     if(data.biome != _BIgnoreBiome

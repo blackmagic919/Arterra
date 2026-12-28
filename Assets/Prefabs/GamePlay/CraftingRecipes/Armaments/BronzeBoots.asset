@@ -20,7 +20,7 @@ MonoBehaviour:
     value:
     - 
     - BronzeBoots
-    - Bronze:Solid
+    - Bronze
   Recipe:
     value:
       materials:

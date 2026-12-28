@@ -14,6 +14,8 @@ namespace Arterra.Data.Material {
         [Serializable]
         public struct Attachment {
             public string Name;
+            [Tooltip("Local direction from the placed layout toward the supporting face. Zero accepts any face.")]
+            public int3 SupportDirection;
             public Option<List<MapSamplePoint>> Checks;
             public StructureLayout Layout;
         }
@@ -22,6 +24,13 @@ namespace Arterra.Data.Material {
         public override bool LinksAllMembers => true;
 
         public override StructureLayout GetLayout(int layout = 0) => Attachments.value[layout].Layout;
+
+        protected override bool MatchesSupportDirection(int layout, int3 rotation, int3 supportDirection) {
+            int3 local = Attachments.value[layout].SupportDirection;
+            if (math.all(local == 0)) return true;
+            int3x3 basis = CustomUtility.RotationLookupTable[rotation.y, rotation.x, rotation.z];
+            return math.all(math.mul(basis, local) == supportDirection);
+        }
 
         public override int GetPlacementItemMaterial(int material, int layout) {
             var placement = GetLayout(layout);
