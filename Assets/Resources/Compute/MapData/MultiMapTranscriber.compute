@@ -1,4 +1,5 @@
 #pragma kernel Transcribe
+#pragma kernel TranscribeVisual
 #pragma warning( disable: 3556) //stop warning about uint better than int
 
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
@@ -29,6 +30,20 @@ bool IsDirty(uint data) { return (data & 0x80000000) >> 31; }
 //should be same as numPointsPerAxis
 int mapChunkSize;
 int skipInc;
+
+// Compact cache cells can enter the lookup later. Keep the whole subscribed map current.
+StructuredBuffer<uint2> _AddressDict;
+uint addressIndex;
+
+[numthreads(numThreads,numThreads,numThreads)]
+void TranscribeVisual(uint3 id : SV_DispatchThreadID)
+{
+    if(any(id >= numPointsPerAxis)) return;
+    uint index = indexFromCoord(id);
+    uint data = chunkData[index + bSTART_map];
+    uint address = _AddressDict[addressIndex].y;
+    if(address != 0 && IsDirty(data)) _MemoryBuffer[address + index] = data;
+}
 
 [numthreads(numThreads,numThreads,numThreads)]
 void Transcribe (uint3 id : SV_DispatchThreadID)

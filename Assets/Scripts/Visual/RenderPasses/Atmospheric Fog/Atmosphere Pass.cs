@@ -169,9 +169,8 @@ namespace Arterra.Engine.Rendering
                 {
                     CommandBuffer cmd = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
                     SetGlobalLightProperties(cmd, data);
-                    data.atmosphereSettings.EnsureRemainderBuffer(data.width, data.height, material);
                     data.atmosphereSettings.ExecuteOptical(cmd);
-                    data.atmosphereSettings.ExecuteRemainder(cmd, data.depth, data.width, data.height);
+                    data.atmosphereSettings.PrepareComposite(cmd, data.depth, data.width, data.height, material);
                     context.cmd.SetRenderTarget(data.destination, 0, CubemapFace.Unknown, -1);
                     Blitter.BlitTexture(cmd, data.source, new Vector4(1f, 1f, 0f, 0f), material, 0);
                 });

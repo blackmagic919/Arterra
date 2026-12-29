@@ -53,7 +53,7 @@ namespace Arterra.Engine.Terrain{
 
             instance = new OctreeTerrain();
             octree = new BalancedOctree(
-                s.MaxDepth, s.Balance,
+                s.RenderDepth, s.Balance,
                 s.MinChunkRadius, s.mapChunkSize
             );
 
@@ -76,7 +76,7 @@ namespace Arterra.Engine.Terrain{
             float3 sceneViewPos = octreeCamera.transform.position;
             int3 GCoord = (int3)CPUMapManager.WSToGS(math.floor(sceneViewPos));
             BalancedOctree.Node node = new() { };
-            for (int depth = s.MaxDepth; depth >= 0; depth--) {
+            for (int depth = s.RenderDepth; depth >= 0; depth--) {
                 int size = s.mapChunkSize * (1 << depth);
                 int3 MCoord = ((GCoord % size) + size) % size;
                 int3 CCoord = (GCoord - MCoord) / s.mapChunkSize;
@@ -107,7 +107,10 @@ namespace Arterra.Engine.Terrain{
             int3 ViewerPosition = (int3)((float3)viewer.position / s.lerpScale);
             if (math.distance(prevViewerPos, ViewerPosition) < s.viewDistUpdate) return;
             prevViewerPos = ViewerPosition;
+            int3 previous = ViewPosCS;
             UpdateViewerPos();
+            bool movedCache = s.LowGpuMemory && !previous.Equals(ViewPosCS);
+            if (movedCache) GPUMapManager.EvictOutsideView(previous, ViewPosCS);
 
             //This is buffered because Verifying Leaf Chunks may change octree structure
             Queue<TerrainChunk> frameChunks = new Queue<TerrainChunk>();
@@ -116,6 +119,8 @@ namespace Arterra.Engine.Terrain{
                 TerrainChunk chunk = frameChunks.Dequeue();
                 if (!chunk.active) continue;
                 chunk.VerifyChunk();
+                if (movedCache && chunk.active && chunk is TerrainChunk.VisualChunk visual)
+                    visual.RefreshCache(previous);
             }
         }
 
@@ -175,7 +180,21 @@ namespace Arterra.Engine.Terrain{
             }
 
             /// <summary> Populates the initial octree with root nodes (may not be 8) </summary>
-            public void Initialize() => Initialize(RootDim);
+            public void Initialize() {
+                if (!s.LowGpuMemory) {
+                    Initialize(RootDim);
+                    return;
+                }
+                // Match RemapRoot's lattice even when loading far from world origin.
+                int size = MinChunkSize * (1 << MaxDepth);
+                int3 first = FirstRoot(size);
+                Initialize(RootDim, (first + (RootDim + 1) / 2) * size);
+            }
+
+            private int3 FirstRoot(int size) {
+                int offset = RootDim % 2 != 0 ? size / 2 : 0;
+                return FloorCCoord(ViewPosGS - offset - size / 2, size);
+            }
 
             /// <summary> Gets the maximum amount of octree nodes in an octree of a given depth, balance factor, and chunk radius.
             /// This is calculated by summing the maximum amount of nodes in each layer from 0 to <paramref name="depth"/>.
@@ -259,7 +278,7 @@ namespace Arterra.Engine.Terrain{
                 //For odd root dims we need to offset our hash lattice
                 int latticeOffset = RootDim % 2 != 0 ? maxChunkSize / 2 : 0;
                 int3 rootCoord = FloorCCoord(node.origin - latticeOffset, maxChunkSize);
-                int3 VCoord = FloorCCoord(ViewPosGS - latticeOffset - maxChunkSize / 2, maxChunkSize);
+                int3 VCoord = FirstRoot(maxChunkSize);
                 int3 offset = ((rootCoord - VCoord) % RootDim + RootDim) % RootDim;
 
                 int3 newOrigin = (VCoord + offset) * maxChunkSize + latticeOffset;

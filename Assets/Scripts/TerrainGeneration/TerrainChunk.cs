@@ -157,11 +157,11 @@ namespace Arterra.Engine.Terrain{
         /// A container containing instances of systems pertinent to
         /// different processes in terrain generation
         /// </summary>
-        protected readonly struct GeneratorInfo {
+        protected struct GeneratorInfo {
             public readonly AsyncMeshReadback MeshReadback;
             public readonly MeshGenerator MeshCreator;
             // Real chunks share their pipeline through the driver; visual LoDs own one directly.
-            public readonly MapGenerationPipeline Pipeline;
+            public MapGenerationPipeline Pipeline;
 
             public GeneratorInfo(TerrainChunk chunk) {
                 MeshCreator = new MeshGenerator();
@@ -484,7 +484,7 @@ namespace Arterra.Engine.Terrain{
         /// Fake chunks hence only reflect a chunk's default map data while normal chunks are capable of displaying dirty map information loaded from storage.
         /// </summary>
         public class VisualChunk : TerrainChunk, IChunkConsumer {
-            private readonly VisualChunkGenerationDriver.Subscription subscription;
+            private VisualChunkGenerationDriver.Subscription subscription;
             private Task<MapData[]> ReadSaveState;
             private int3 sOrigin;
             private int sChunkSize;
@@ -501,16 +501,53 @@ namespace Arterra.Engine.Terrain{
                 mapHandle = -1;
             }
 
+            // Only surviving leaves need refresh: newly built leaves already use the current view.
+            internal void RefreshCache(int3 previous) {
+                bool cached = GPUMapManager.IsChunkRegisterable(CCoord, depth);
+                if (cached && subscription?.Active == true) {
+                    if (mapHandle != -1) GPUMapManager.ExtendRegistration(CCoord, depth, mapHandle, previous);
+                    return;
+                }
+                if (!cached && subscription == null) return;
+
+                subscription?.Release();
+                subscription = cached ? VisualChunkGenerationDriver.Local.Allocate(this, CCoord, depth) : null;
+                status.SetMap = Status.State.Finished;
+                if (status.PublishMap is Status.State.Pending or Status.State.InProgress) {
+                    // An already queued publication must wait for the new source, not the canceled read.
+                    if (status.ReadSaveState == Status.State.Finished) ReadSavedState();
+                    return;
+                }
+
+                if (mapHandle != -1) GPUMapManager.UnsubscribeHandle(mapHandle);
+                mapHandle = -1;
+                unmanagedMap?.Release(GraphicsContextId.Generation);
+                unmanagedMap = null;
+                // Keep the displayed mesh on exit; a fake map is only needed for a remesh.
+                if (cached || status.UpdateMesh == Status.State.InProgress) RestartMap();
+            }
+
+            private void RestartMap() {
+                Generator.Pipeline.Release();
+                Generator.Pipeline = MapGenerationPipeline.Build(origin, depth, true);
+                status.ReadSaveState = status.PublishMap = Status.State.Pending;
+                if (status.UpdateMesh != Status.State.InProgress) status.UpdateMesh = Status.State.Pending;
+            }
+
             /// <summary> Based upon the chunk's status, enqueues generation tasks to the <see cref="RequestQueue"/>
             /// to reflect the flags. The status is updated accordingly after the tasks are enqueued/finished. </summary>
             public override void Update() {
                 base.Update();
+                if (rSettings.LowGpuMemory && active && status.UpdateMesh == Status.State.Pending
+                    && status.PublishMap == Status.State.Finished && mapHandle == -1 && unmanagedMap == null)
+                    RestartMap();
                 if (subscription?.Active == true && status.PublishMap == Status.State.Finished
                     && status.SetMap == Status.State.Pending) {
                     status.SetMap = Status.State.InProgress;
+                    var source = subscription;
                     ArterraRuntime.Register(new () {
                         task = ApplyMapChanges, id = (int)priorities.generation,
-                        cancelToken = () => !Active,
+                        cancelToken = () => !Active || subscription != source,
                         processToken = () => GPUMapManager.TryAccessRegionWithGraphics(origin, origin + size, GraphicsGeneration)
                     });
                 }
@@ -555,7 +592,7 @@ namespace Arterra.Engine.Terrain{
                 foreach (var change in subscription.Changes) map[change.Key] = change.Value;
                 subscription.Changes.Clear();
                 Generator.Pipeline.MapCreator.SetMapInfo(mapChunkSize, 0, map);
-                GPUMapManager.TranscribeMultiMap(GraphicsGeneration.Work.Transfer, CCoord, depth);
+                GPUMapManager.TranscribeMultiMap(GraphicsGeneration.Work.Transfer, CCoord, depth, visualHandle: rSettings.LowGpuMemory ? mapHandle : -1);
                 status.SetMap = Status.State.Finished;
                 status.UpdateMesh = Status.Initiate(status.UpdateMesh);
             }
@@ -622,7 +659,7 @@ namespace Arterra.Engine.Terrain{
                 ReadSaveState.Dispose(); ReadSaveState = null;
 
                 Generator.Pipeline.MapCreator.SetMapInfo(mapChunkSize, 0, info);
-                GPUMapManager.TranscribeMultiMap(gpuContext.Work.Transfer, CCoord, depth);
+                GPUMapManager.TranscribeMultiMap(gpuContext.Work.Transfer, CCoord, depth, visualHandle: rSettings.LowGpuMemory ? mapHandle : -1);
                 //Subscribe once more so the chunk can't be released while we hold its handle
                 GPUMapManager.SubscribeHandle((uint)mapHandle);
                 status.UpdateMap = Status.State.Finished;

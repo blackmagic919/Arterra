@@ -64,18 +64,22 @@ namespace Arterra.Engine.Rendering
         {
             GraphicsResourceContext gpuContext = GraphicsGeneration;
             Arterra.Configuration.Quality.Terrain terrain = Config.CURRENT.Quality.Terrain;
-            int NumChunks = OctreeTerrain.BalancedOctree.GetMaxNodes(terrain.MaxDepth, terrain.Balance, terrain.MinChunkRadius);
-            int SubChunkCount = Settings.SubChunkDivisions * Settings.SubChunkDivisions * Settings.SubChunkDivisions;
+            gpuContext.SetBool(ChunkLightPrimer, "compactLightCache", terrain.LowGpuMemory);
+            gpuContext.SetBool(LightSetupPrimer, "compactLightCache", terrain.LowGpuMemory);
+            gpuContext.SetBool(ShadowShader, "compactLightCache", terrain.LowGpuMemory);
+            gpuContext.SetBool(ObjectLightShader, "compactLightCache", terrain.LowGpuMemory);
+            int NumChunks = OctreeTerrain.BalancedOctree.GetMaxNodes(terrain.RenderDepth, terrain.Balance, terrain.MinChunkRadius);
+            int SubChunkCount = SubChunksPerMap;
             int SubChunkSize = terrain.mapChunkSize / Settings.SubChunkDivisions;
-            SubChunkCount *= NumChunks;
+            SubChunkCount = checked(SubChunkCount * NumChunks);
 
-            DirtyShadowSubChunks = new ComputeBuffer(SubChunkCount + 1, sizeof(uint) * 2, ComputeBufferType.Structured);
-            DirtyObjectSubChunks = new ComputeBuffer(SubChunkCount + 1, sizeof(uint) * 2, ComputeBufferType.Structured);
+            DirtyShadowSubChunks = new ComputeBuffer(SubChunkCount + 1, sizeof(uint) * 4, ComputeBufferType.Structured);
+            DirtyObjectSubChunks = new ComputeBuffer(SubChunkCount + 1, sizeof(uint) * 4, ComputeBufferType.Structured);
             DirtyQueueOffsets = new BakeQueueOffsets(0, SubChunkCount);
             TickUpdateOffsets = new UpdateQueueOffsets(0, Settings.MaxShadowSubChunkUpdatesPerTick, Settings.MaxObjectSubChunkUpdatesPerTick);
             SubChunkUpdateBuffer = new ComputeBuffer(TickUpdateOffsets.bufferEnd * 2, sizeof(uint), ComputeBufferType.Structured);
-            gpuContext.SetBufferData(DirtyShadowSubChunks, new uint2[] { 0 }, 0, DirtyQueueOffsets.QueueCount, 1);
-            gpuContext.SetBufferData(DirtyObjectSubChunks, new uint2[] { 0 }, 0, DirtyQueueOffsets.QueueCount, 1);
+            gpuContext.SetBufferData(DirtyShadowSubChunks, new uint4[] { 0 }, 0, DirtyQueueOffsets.QueueCount, 1);
+            gpuContext.SetBufferData(DirtyObjectSubChunks, new uint4[] { 0 }, 0, DirtyQueueOffsets.QueueCount, 1);
 
             int mapSize = terrain.mapChunkSize * terrain.mapChunkSize * terrain.mapChunkSize;
             int mapFullSize = mapSize + (terrain.mapChunkSize + 3) * (terrain.mapChunkSize + 3) * 9;
@@ -100,6 +104,8 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetInt(LightSetupPrimer, "ShadowUpdateCount", Settings.MaxShadowSubChunkUpdatesPerTick);
             gpuContext.SetInt(LightSetupPrimer, "ObjectUpdateCount", Settings.MaxObjectSubChunkUpdatesPerTick);
             gpuContext.SetInt(LightSetupPrimer, "QueueSize", SubChunkCount);
+            gpuContext.SetInt(LightSetupPrimer, "mapChunkSize", terrain.mapChunkSize);
+            gpuContext.SetInt(LightSetupPrimer, "subChunksAxis", Settings.SubChunkDivisions);
 
             kernel = ObjectLightShader.FindKernel("BakeLights");
             gpuContext.SetBuffer(ObjectLightShader, kernel, "_MemoryBuffer", GPUMapManager.Storage);
@@ -153,6 +159,7 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetInt(ChunkLightPrimer, "subChunkSize", SubChunkSize);
             gpuContext.SetInt(ChunkLightPrimer, "subChunksAxis", Settings.SubChunkDivisions);
             gpuContext.SetInt(ChunkLightPrimer, "QueueSize", SubChunkCount);
+            gpuContext.SetInt(ChunkLightPrimer, "mapChunkSize", terrain.mapChunkSize);
             gpuContext.SetInt(ChunkLightPrimer, "numPointsPerAxis", terrain.mapChunkSize); //as uint
             gpuContext.SetInt(ChunkLightPrimer, "IsoLevel", IsoValue); //as int
 
@@ -171,13 +178,21 @@ namespace Arterra.Engine.Rendering
             Shader.SetGlobalInteger(ShaderIDProps.BakedLightChunkLMOffset, 0);
         }
 
+        private static int SubChunksPerMap {
+            get {
+                int axis = Settings.SubChunkDivisions;
+                return checked(axis * axis * axis);
+            }
+        }
+
         public static int GetLightMapLength()
         {
             int mapChunkSize = Config.CURRENT.Quality.Terrain.value.mapChunkSize;
             int mapSize = mapChunkSize * mapChunkSize * mapChunkSize;
-            int SubChunkAxis = mapChunkSize / Settings.SubChunkDivisions;
-            int SubChunkCount = SubChunkAxis * SubChunkAxis * SubChunkAxis;
-            return Mathf.CeilToInt(mapSize / 2.0f) + Mathf.CeilToInt(SubChunkCount / 4.0f);
+            int axis = Settings.SubChunkDivisions;
+            if (axis <= 0 || axis > mapChunkSize || mapChunkSize % axis != 0)
+                throw new ArgumentException("Lighting subdivisions must evenly divide the terrain chunk.");
+            return (mapSize + 1) / 2 + (SubChunksPerMap + 3) / 4;
         }
 
         public static int GetLightMapStart()
@@ -200,8 +215,9 @@ namespace Arterra.Engine.Rendering
         public static void RegisterChunk(int3 CCoord, int mapChunkSize, uint nAddress, int wSkipInc)
         {
             GraphicsResourceContext gpuContext = GraphicsGeneration;
-            int SubChunkAxis = mapChunkSize / Settings.SubChunkDivisions;
-            int numSubChunks = SubChunkAxis * SubChunkAxis * SubChunkAxis;
+            int numSubChunks = SubChunksPerMap;
+            int3 cell = math.max(CCoord, OctreeTerrain.ViewPosCS - GPUMapManager.numChunksRadius);
+            gpuContext.SetInts(ChunkLightPrimer, "lookupCell", cell.x, cell.y, cell.z);
             gpuContext.SetInts(ChunkLightPrimer, "CCoord", new int[] { CCoord.x, CCoord.y, CCoord.z });
             gpuContext.SetInt(ChunkLightPrimer, "numLightUnits", Mathf.CeilToInt(numSubChunks / 4.0f));
             gpuContext.SetInt(ChunkLightPrimer, "nChunkAddress", (int)nAddress);
@@ -232,6 +248,13 @@ namespace Arterra.Engine.Rendering
             LightSetupPrimer.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out _, out _);
             int maxUpdates = Math.Max(Settings.MaxShadowSubChunkUpdatesPerTick, Settings.MaxObjectSubChunkUpdatesPerTick);
             if (maxUpdates == 0) return;
+            if (Config.CURRENT.Quality.Terrain.value.LowGpuMemory) {
+                int3 min = OctreeTerrain.ViewPosCS - GPUMapManager.numChunksRadius;
+                int[] cacheMin = { min.x, min.y, min.z };
+                gpuContext.SetInts(LightSetupPrimer, "lightCacheMin", cacheMin);
+                gpuContext.SetInts(ShadowShader, "lightCacheMin", cacheMin);
+                gpuContext.SetInts(ObjectLightShader, "lightCacheMin", cacheMin);
+            }
 
             int numThreads = Mathf.CeilToInt(maxUpdates / (float)threadGroupSize);
             gpuContext.Dispatch(LightSetupPrimer, kernel, numThreads, 1, 1);

@@ -17,7 +17,9 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
 
     uint ind = bSTART.y + id.x;
     uint2 SubChunkInfo = LoadLightUpdate(ind); //x -> chunk index, y -> subchunk index
-    CInfo cHandle = LoadChunkAddress(SubChunkInfo.x);
+    if(SubChunkInfo.x == 0xffffffffu) return;
+    CInfo queued;
+    CInfo cHandle = LoadLightHandle(SubChunkInfo.x, queued);
     if(cHandle.address == 0) return;
 
     uint3 SubChunkOrigin;
@@ -50,12 +52,12 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
     }
 
     SubChunkOrigin /= subChunkSize;
-    if(isDirty & 0x1) AddDirtySubchunk(cHandle, SubChunkOrigin, 0x80);
+    if(isDirty & 0x1) AddDirtySubchunk(queued, SubChunkOrigin, 0x80);
     if(!(isDirty & 0x2)) return;
 
     //Add Neighboring Subchunk
     int3 nCoord = ((int3)SubChunkOrigin) - int3(0, 1, 0);
-    if(nCoord.y >= 0) AddDirtySubchunk(cHandle, nCoord, 0x80);
+    if(nCoord.y >= 0) AddDirtySubchunk(queued, nCoord, 0x80);
     //dp[3] = (0, 0, -1)
     else AddDirtyNeighboringChunkSubChunks(cHandle.CCoord, SubChunkOrigin, skipInc, 0x8000 | (3));
 }

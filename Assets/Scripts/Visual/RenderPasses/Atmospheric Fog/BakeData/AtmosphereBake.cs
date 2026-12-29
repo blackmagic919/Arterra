@@ -93,6 +93,7 @@ namespace Arterra.Engine.Rendering {
         private Vector3 luminanceSpacing;
         private bool singleOriginReadbackPending;
         private Vector3 singleOriginLuminanceCached = Vector3.one;
+        private readonly bool lowGpuMemory;
         private Arterra.Configuration.Quality.Atmosphere settings;
         public int NumInScatterPoints => 1 << settings.InScatterDetail;
         int LuminanceTextureSizePX => Mathf.Max(settings.LuminanceTextureSizePX, 1);
@@ -104,6 +105,12 @@ namespace Arterra.Engine.Rendering {
 
         public AtmosphereBake(float atmosphereRadius) {
             this.settings = Config.CURRENT.Quality.Atmosphere.value;
+            lowGpuMemory = Config.CURRENT.Quality.Terrain.value.LowGpuMemory;
+            if (lowGpuMemory) {
+                // Cap only the local copy; keep depth layers for fog interpolation and single-ray lighting.
+                settings.BakedTextureSizePX = Mathf.Min(settings.BakedTextureSizePX, 96);
+                settings.LuminanceTextureSizePX = Mathf.Min(settings.LuminanceTextureSizePX, 128);
+            }
             this.atmosphereRadius = atmosphereRadius;
             luminanceWidth = LuminanceTextureSizePX;
             luminanceHeight = LuminanceTextureSizePX;
@@ -186,6 +193,7 @@ namespace Arterra.Engine.Rendering {
         }
 
         public void SetBakedData(Material material) {
+            CoreUtils.SetKeyword(material, "INTERPOLATE_FOG_LAYERS", lowGpuMemory);
             material.SetBuffer("_OpticalInfo", OpticalInfo);
             material.SetBuffer("_InScatterDistances", inScatterDistances);
             material.SetVector("_InScatterDistribution", inScatterDistribution);
@@ -330,7 +338,7 @@ namespace Arterra.Engine.Rendering {
             GPUMapManager.SetDensitySampleData(OpticalDataCompute, kernel);
         }
 
-        public void EnsureRemainderBuffer(int width, int height, Material material) {
+        void EnsureRemainderBuffer(int width, int height, Material material) {
             int count = width * height;
             if (remainderScatter != null && remainderScatter.count >= count)
                 return;
@@ -342,8 +350,14 @@ namespace Arterra.Engine.Rendering {
             material.SetBuffer("_RemainderScatter", remainderScatter);
         }
 
-        public void ExecuteRemainder(CommandBuffer cmd, RTHandle depthTexture, int width, int height) {
+        public void PrepareComposite(CommandBuffer cmd, RTHandle depthTexture, int width, int height, Material material) {
             cmd.SetGlobalVector("_AtmospherePixelSize", new Vector4(width, height, 1f / width, 1f / height));
+            if (lowGpuMemory) {
+                material.SetTexture("_FogDepth", depthTexture.rt);
+                return;
+            }
+
+            EnsureRemainderBuffer(width, height, material);
             cmd.SetComputeTextureParam(OpticalDataCompute, correctRemainderKernel, "_CameraDepthTexture", depthTexture);
             int groupsX = (width + remainderGroupSizeX - 1) / remainderGroupSizeX;
             int groupsY = (height + remainderGroupSizeY - 1) / remainderGroupSizeY;

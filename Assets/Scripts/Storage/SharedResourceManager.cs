@@ -13,11 +13,12 @@ namespace Arterra.Core.Storage {
         public static GraphicsResourceContext GraphicsRendering;
 
         public static void Initialize(bool minimal = false) {
+            GpuProfile.Initialize();
             WorkBuffers.Initialize();
             ArgBuffers.Initialize();
 
             GraphicsRendering = new GraphicsResourceContext(GraphicsContextId.Rendering, autoFlush: minimal);
-            if (SystemInfo.supportsAsyncCompute && !minimal) {
+            if (!minimal && SystemInfo.supportsAsyncCompute && !Config.CURRENT.Quality.Terrain.value.LowGpuMemory) {
                 GraphicsGeneration = new GraphicsResourceContext(GraphicsContextId.Generation, asyncCompute: true);
             } else GraphicsGeneration = GraphicsRendering;
             GraphicsContexts = new GraphicsResourceContext[2] {

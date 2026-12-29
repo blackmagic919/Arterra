@@ -187,6 +187,8 @@ namespace Arterra.Engine.Rendering
         {
             this.parent = parent;
             sortedSubChunks = SortedSubChunks;
+            if (!parent.IsRealChunk && Config.CURRENT.Quality.Terrain.value.LowGpuMemory) return;
+
             this.tree = new FixedOctree(this, rSettings.levels);
             this.tree.Initialize(parent.origin + parent.size / 2);
         }
@@ -212,12 +214,13 @@ namespace Arterra.Engine.Rendering
 
         public void ComputeGeoShaderGeometry(GeometryHandle vertHandle, GeometryHandle triHandle)
         {
+            if (tree == null) return;
             GraphicsResourceContext gpuContext = GraphicsRendering;
             ReleaseGeometry();
             var newGeometry = new BaseGeoHandle(vertHandle, triHandle);
             if (!newGeometry.IsUsable(gpuContext.Memory)) return;
             baseHandle = newGeometry;
-            tree?.VerifyChunks();
+            tree.VerifyChunks();
             this.executor = new ArterraRuntime.IndirectUpdate(Update);
             ArterraRuntime.MainLoopUpdateTasks.Enqueue(executor);
 
