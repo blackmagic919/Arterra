@@ -27,7 +27,7 @@ struct AtmosphericData{
 StructuredBuffer<AtmosphericData> _MatAtmosphericData; 
 RWStructuredBuffer<uint> _MemoryBuffer;
 
-RWStructuredBuffer<uint2> DirtySubChunks;
+RWStructuredBuffer<uint4> DirtySubChunks;
 uint3 bCOUNT; //x -> Dirty, y -> CurrentShadow, z -> CurrentObject
 uint3 bSTART;
 uint QueueSize;
@@ -38,6 +38,32 @@ uint chunkLMOffset; //Light Map
 uint chunkLHOffset; //Light Hash
 uint subChunkSize;
 uint IsoLevel;
+int3 lightCacheMin;
+
+// Compact maps extend with the viewer; full maps keep the first registered cell.
+bool compactLightCache;
+int3 LightKey(int3 origin, int3 registeredCell){
+    return compactLightCache ? origin : registeredCell;
+}
+
+uint4 LightRequest(int3 key, uint skip, uint subIndex){
+    return uint4(asuint(key), (skip << 24) | subIndex);
+}
+
+int3 LightOrigin(CInfo info, int3 cell){
+    int3 offset = int3(info.offset >> 24, (info.offset >> 16) & 255u, (info.offset >> 8) & 255u);
+    return cell - offset * int(info.offset & 255u) / mapChunkSize;
+}
+
+CInfo LoadLightHandle(uint hash, out CInfo queued){
+    CInfo info = LoadChunkAddress(hash);
+    int3 registeredCell = info.CCoord;
+    int3 cell = compactLightCache ? max(registeredCell, lightCacheMin) : registeredCell;
+    info.CCoord = LightOrigin(info, cell);
+    queued = info;
+    queued.CCoord = LightKey(info.CCoord, registeredCell);
+    return info;
+}
 
 bool IsInShadowDirect(uint3 SamplePointMS, uint address){
     uint index = indexFromCoord(SamplePointMS);
@@ -87,8 +113,7 @@ uint SampleLumin(int3 SamplePointMS, CInfo cHandle){
         SamplePointMS = ((SampleGS % mapChunkSize) + mapChunkSize) % mapChunkSize;
         int3 CCoord = (SampleGS - SamplePointMS) / mapChunkSize;
         cHandle = LoadChunkAddress(HashCoord(CCoord));
-        if(!Contains(cHandle, CCoord)) 
-            cHandle.address = 0; 
+        if(!Contains(cHandle, CCoord)) return 0;
         SamplePointMS /= (cHandle.offset & 0xFF);
         SamplePointMS.x += (cHandle.offset >> 24) & 0xFF;
         SamplePointMS.y += (cHandle.offset >> 16) & 0xFF;
@@ -108,8 +133,7 @@ bool IsInShadow(int3 SamplePointMS, CInfo cHandle){
         int3 CCoord = (SampleGS - SamplePointMS) / mapChunkSize;
         cHandle = LoadChunkAddress(HashCoord(CCoord));
         //IMPORTANT: If above chunk doesn't exist, it is not in shadow
-        if(!Contains(cHandle, CCoord)) 
-            cHandle.address = 0; 
+        if(!Contains(cHandle, CCoord)) return 0;
         SamplePointMS /= (cHandle.offset & 0xFF);
         SamplePointMS.x += (cHandle.offset >> 24) & 0xFF;
         SamplePointMS.y += (cHandle.offset >> 16) & 0xFF;
@@ -132,8 +156,7 @@ void AddDirtySubchunk(CInfo cHandle, int3 SCoord, uint HashInd){
     InterlockedAdd(DirtySubChunks[bCOUNT.x].y, 1, value);
     uint ind = bSTART.x + ((value + DirtySubChunks[bCOUNT.x].x) % QueueSize);
 
-    //Note cHandle.CCoord is NOT necessarily CCoord
-    DirtySubChunks[ind] = uint2(HashCoord(cHandle.CCoord), SIndex);
+    DirtySubChunks[ind] = LightRequest(cHandle.CCoord, cHandle.offset & 255u, SIndex);
 }
 
 void AddDirtyNeighboringChunkSubChunks(int3 CCoord, int3 SCoord, int skipInc, uint cxt){
@@ -151,7 +174,8 @@ void AddDirtyNeighboringChunkSubChunks(int3 CCoord, int3 SCoord, int skipInc, ui
     if(!Contains(nHandle, CCoord)) return;
     //Note: nHandle.CCoord is coord of the origin of the actual chunk
     //While CCoord is the CCoord of a chunk possibly with the actual adjacent chunk
-    uint nSkip = (nHandle.offset & 0xFF);
+    nHandle.CCoord = LightKey(LightOrigin(nHandle, CCoord), nHandle.CCoord);
+    int nSkip = int(nHandle.offset & 255u);
     SCoord = (SCoord - (((SCoord % nSkip) + nSkip) % nSkip)) / nSkip;  //takes floor of the division
     SCoord = ((SCoord % subChunksAxis) + subChunksAxis) % subChunksAxis;
 
@@ -172,7 +196,7 @@ bool IsNeighborPropogating(int3 CCoord, int3 SCoord, int skipInc){
         CInfo nHandle = LoadChunkAddress(HashCoord(nCCoord));
         if(!Contains(nHandle, nCCoord)) continue;
 
-        uint nSkip = (nHandle.offset & 0xFF); 
+        int nSkip = int(nHandle.offset & 255u);
         nSCoord = (nSCoord - (((nSCoord % nSkip) + nSkip) % nSkip)) / nSkip; 
         nSCoord = ((nSCoord % subChunksAxis) + subChunksAxis) % subChunksAxis;
 

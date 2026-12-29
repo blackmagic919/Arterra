@@ -46,11 +46,13 @@ namespace Arterra.Core.Storage{
 
             lerpScale = rSettings.lerpScale;
             int BaseMapLength = OctreeTerrain.BalancedOctree.GetAxisChunksDepth(0, rSettings.Balance, (uint)rSettings.MinChunkRadius);
-            int MapDiameter = BaseMapLength + rSettings.MapExtendDist * 2;
+            int MapDiameter = BaseMapLength + rSettings.MapExtension * 2;
 
             mapChunkSize = rSettings.mapChunkSize;
             numChunksRadius = (MapDiameter + MapDiameter % 2) / 2;
-            numChunksAxis = numChunksRadius * 2;
+            // Registration includes both endpoints; the compact cache needs both neighbor faces.
+            numChunksAxis = numChunksRadius * 2 + (rSettings.LowGpuMemory ? 1 : 0);
+            Debug.Assert(!rSettings.LowGpuMemory || HashCoord(new int3(-numChunksRadius)) != HashCoord(new int3(numChunksRadius)));
             int numChunks = numChunksAxis * numChunksAxis * numChunksAxis;
 
             MapLookup = new uint[numChunks];
@@ -71,6 +73,16 @@ namespace Arterra.Core.Storage{
             int mapSize = numPoints + Arterra.Engine.Rendering.LightBaker.GetLightMapLength();
             int depth = OctreeTerrain.BalancedOctree.GetDepthOfDistance(numChunksRadius, rSettings.Balance, (uint)rSettings.MinChunkRadius);
             int memSize = (int)math.min(mapSize * OctreeTerrain.BalancedOctree.GetMaxNodes(depth, rSettings.Balance, rSettings.MinChunkRadius) * 1.5f, SystemInfo.maxGraphicsBufferSize/4.0f);
+            if (rSettings.LowGpuMemory && mapChunkSize == 64 && rSettings.Balance == 2
+                && rSettings.MinChunkRadius == 1 && rSettings.RenderDepth == 4 && numChunksRadius == 4
+                && Config.CURRENT.Quality.Lighting.value.SubChunkDivisions == 8) {
+                // The 9³ window intersects at most 5³ parents. Splitting 27 adds 7 each: 314 maps.
+                // Allow 26 transient maps and one isolated free block per live map (no exact-fit reuse).
+                const int mapBudget = 2 * (314 + 26);
+                int wordsPerMap = mapSize + (mapChunkSize + 3) * (mapChunkSize + 3) * 9;
+                // One padding word and three heap words per allocation; initial header plus strict fit.
+                memSize = math.min(memSize, checked(mapBudget * (wordsPerMap + 4) + 4));
+            }
             Memory settings = ScriptableObject.CreateInstance<Memory>();
             settings.StorageSize = memSize;
             memorySpace = new MemoryBufferHandler(settings);
@@ -89,6 +101,27 @@ namespace Arterra.Core.Storage{
             Shader.SetGlobalInteger(ShaderIDProps.WorldMapChunkSize, 0);
             Shader.SetGlobalInteger(ShaderIDProps.ChunkMapNumChunksPerAxis, 0);
             initialized = false;
+        }
+
+        // Leaving a compact cache cell must release its lookup reference even if no
+        // replacement is generated (e.g. teleports with unfinished visual chunks).
+        internal static void EvictOutsideView(int3 previous, int3 current) {
+            if (!initialized || previous.Equals(current)) return;
+            int r = numChunksRadius;
+            uint[] empty = new uint[5];
+            for (int x = -r; x <= r; x++)
+            for (int y = -r; y <= r; y++)
+            for (int z = -r; z <= r; z++) {
+                int3 coord = previous + new int3(x, y, z);
+                if (math.all(math.abs(coord - current) <= r)) continue;
+                int hash = HashCoord(coord);
+                int handle = (int)MapLookup[hash];
+                if (handle == 0) continue;
+                Debug.Assert(HandleDict[handle].Subscribers > 0);
+                MapLookup[hash] = 0;
+                GraphicsGeneration.SetBufferData(_ChunkAddressDict, empty, 0, hash * 5, 5);
+                UnsubscribeHandle(handle);
+            }
         }
 
         public static bool CanAccessChunk(int handle, GraphicsResourceContext graphicsContext) {
@@ -275,6 +308,15 @@ namespace Arterra.Core.Storage{
             });
         }
 
+        internal static void ExtendRegistration(int3 origin, int depth, int handle, int3 previous) {
+            int3 viewer = OctreeTerrain.ViewPosCS;
+            int3 min = math.max(origin, viewer - numChunksRadius);
+            int3 max = math.min(origin + (1 << depth) - 1, viewer + numChunksRadius);
+            if (math.any(min < previous - numChunksRadius) || math.any(max > previous + numChunksRadius))
+                RegisterChunk(origin, depth, (uint)handle);
+            Debug.Assert(GetChunkHandle(min) == handle && GetChunkHandle(max) == handle);
+        }
+
         //Origin Chunk Coord, Viewer Chunk Coord(where the map is centered), depth
         private static void RegisterChunk(int3 oCCoord, int depth, uint handleAddress) {
             int3 eCCoord = oCCoord + (1 << depth); int3 cOff = oCCoord;
@@ -408,23 +450,29 @@ namespace Arterra.Core.Storage{
         /// <param name="depth">The <see cref="TerrainChunk.depth">depth</see> of the chunk; this must match the depth given when
         /// registering the chunk</param>
         /// <param name="rStart">The offset within <i>mapData</i> where the sparse map information of the chunk begins.</param>
-        public static void TranscribeMultiMap(ComputeBuffer mapData, int3 CCoord, int depth, int rStart = 0) {
+        /// <param name="visualHandle">For a compact cache, write the complete visual map even outside the current lookup window.</param>
+        public static void TranscribeMultiMap(ComputeBuffer mapData, int3 CCoord, int depth, int rStart = 0, int visualHandle = -1) {
             GraphicsResourceContext gpuContext = GraphicsGeneration;
             int skipInc = 1 << depth;
             int numPointsPerAxis = mapChunkSize;
 
-            gpuContext.SetBuffer(multiMapTranscribe, 0, ShaderIDProps.MemoryBuffer, memorySpace.Storage);
-            gpuContext.SetBuffer(multiMapTranscribe, 0, ShaderIDProps.ChunkAddressDict, _ChunkAddressDict);
-            gpuContext.SetBuffer(multiMapTranscribe, 0, ShaderIDProps.ChunkData, mapData);
+            int kernel = visualHandle < 0 ? 0 : multiMapTranscribe.FindKernel("TranscribeVisual");
+            gpuContext.SetBuffer(multiMapTranscribe, kernel, ShaderIDProps.MemoryBuffer, memorySpace.Storage);
+            if (visualHandle < 0) gpuContext.SetBuffer(multiMapTranscribe, kernel, ShaderIDProps.ChunkAddressDict, _ChunkAddressDict);
+            else {
+                gpuContext.SetBuffer(multiMapTranscribe, kernel, ShaderIDProps.AddressDict, memorySpace.Address);
+                gpuContext.SetInt(multiMapTranscribe, ShaderIDProps.AddressIndex, HandleDict[visualHandle].Address);
+            }
+            gpuContext.SetBuffer(multiMapTranscribe, kernel, ShaderIDProps.ChunkData, mapData);
             gpuContext.SetInts(multiMapTranscribe, ShaderIDProps.OriginCCoord, new int[3] { CCoord.x, CCoord.y, CCoord.z });
             gpuContext.SetInt(multiMapTranscribe, ShaderIDProps.NumPointsPerAxis, numPointsPerAxis);
             gpuContext.SetInt(multiMapTranscribe, ShaderIDProps.StartMap, rStart);
             gpuContext.SetInt(multiMapTranscribe, ShaderIDProps.MapChunkSize, mapChunkSize);
             gpuContext.SetInt(multiMapTranscribe, ShaderIDProps.SkipInc, skipInc);
 
-            multiMapTranscribe.GetKernelThreadGroupSizes(0, out uint threadGroupSize, out _, out _);
+            multiMapTranscribe.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out _, out _);
             int numThreadsAxis = Mathf.CeilToInt(numPointsPerAxis / (float)threadGroupSize);
-            gpuContext.Dispatch(multiMapTranscribe, 0, numThreadsAxis, numThreadsAxis, numThreadsAxis);
+            gpuContext.Dispatch(multiMapTranscribe, kernel, numThreadsAxis, numThreadsAxis, numThreadsAxis);
             // Called immediately after registration, before a collector can acquire it.
             if (!TryBindRegionOperation(CCoord * mapChunkSize,
                 (CCoord + skipInc) * mapChunkSize, gpuContext))

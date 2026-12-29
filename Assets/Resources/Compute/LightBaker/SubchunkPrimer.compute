@@ -1,52 +1,47 @@
 #pragma kernel PrimeSubchunks
 #pragma kernel PrimeQueue
 
-#include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
-#include "Assets/Resources/Compute/Bindings/Utility/ChunkAddress.hlsl"
+#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
+#include "Assets/Resources/Compute/LightBaker/LightLookup.hlsl"
 #include "Assets/Resources/Compute/Bindings/LightBaker/WriteLightUpdates.hlsl"
 
 const static int numThreads = 128;
-
-RWStructuredBuffer<uint> _MemoryBuffer;
-
-RWStructuredBuffer<uint2> DirtyShadowSubChunks;
-RWStructuredBuffer<uint2> DirtyObjectSubChunks;
-uint3 bCOUNT; //x -> Dirty, y -> CurrentShadow, z -> CurrentObject
-uint3 bSTART; //x -> Dirty, y -> CurrentShadow, z -> CurrentObject
-
-// Size of LightMap + MapSize in 4-bytes
-uint chunkLHOffset;
+RWStructuredBuffer<uint4> DirtyShadowSubChunks;
+RWStructuredBuffer<uint4> DirtyObjectSubChunks;
 uint ShadowUpdateCount;
 uint ObjectUpdateCount;
-uint QueueSize;
+
+uint2 ResolveRequest(uint4 request, uint bitIndex){
+    int3 key = asint(request.xyz);
+    int3 cell = compactLightCache ? max(key, lightCacheMin) : key;
+    uint hash = HashCoord(cell);
+    CInfo info = LoadChunkAddress(hash);
+    uint subIndex = request.w & 0xffffffu;
+    if(!Contains(info, cell) || (info.offset & 255u) != (request.w >> 24) ||
+        any(LightKey(LightOrigin(info, cell), info.CCoord) != key) || subIndex >= uint(subChunksAxis * subChunksAxis * subChunksAxis))
+        return uint2(0xffffffffu, 0u);
+
+    uint address = info.address + chunkLHOffset + subIndex / 4u;
+    uint mask = 1u << ((subIndex % 4u) * 8u + bitIndex);
+    uint prior;
+    InterlockedAnd(_MemoryBuffer[address], ~mask, prior);
+    if((prior & mask) == 0u) return uint2(0xffffffffu, 0u);
+    return uint2(hash, subIndex);
+}
 
 [numthreads(numThreads,1,1)]
 void PrimeSubchunks (uint3 id : SV_DispatchThreadID)
 {
-    //x -> start of queue, y -> count
     uint count = min(DirtyShadowSubChunks[bCOUNT.x].y, ShadowUpdateCount);
-    if(id.x < count) { //Add Shadow Subchunks
-        int ind = bSTART.x + ((id.x + DirtyShadowSubChunks[bCOUNT.x].x) % QueueSize);
-        uint2 SubChunkInfo = DirtyShadowSubChunks[ind]; //x -> chunk index, y -> subchunk index
-        CInfo cHandle = LoadChunkAddress(SubChunkInfo.x);
-
-        //Set HashBit to zero(removed from dirty list)
-        uint lHashAdd = cHandle.address + chunkLHOffset + SubChunkInfo.y / 4;
-        InterlockedAnd(_MemoryBuffer[lHashAdd], ~(1u << ((SubChunkInfo.y % 4) * 8 + 7)));
-        StoreLightUpdate(bSTART.y + id.x, SubChunkInfo);
-    } 
+    if(id.x < count) {
+        uint ind = bSTART.x + ((id.x + DirtyShadowSubChunks[bCOUNT.x].x) % QueueSize);
+        StoreLightUpdate(bSTART.y + id.x, ResolveRequest(DirtyShadowSubChunks[ind], 7u));
+    }
     count = min(DirtyObjectSubChunks[bCOUNT.x].y, ObjectUpdateCount);
-    if(id.x < count) { //Add Object Light Subchunks
-        int ind = bSTART.x + ((id.x + DirtyObjectSubChunks[bCOUNT.x].x) % QueueSize);
-        uint2 SubChunkInfo = DirtyObjectSubChunks[ind]; //x -> chunk index, y -> subchunk index
-        CInfo cHandle = LoadChunkAddress(SubChunkInfo.x);
-
-        //Set HashBit to zero(removed from dirty list)
-        uint lHashAdd = cHandle.address + chunkLHOffset + SubChunkInfo.y / 4;
-        InterlockedAnd(_MemoryBuffer[lHashAdd], ~(1u << ((SubChunkInfo.y % 4) * 8 + 6)));
-        StoreLightUpdate(bSTART.z + id.x, SubChunkInfo);
-    } 
-
+    if(id.x < count) {
+        uint ind = bSTART.x + ((id.x + DirtyObjectSubChunks[bCOUNT.x].x) % QueueSize);
+        StoreLightUpdate(bSTART.z + id.x, ResolveRequest(DirtyObjectSubChunks[ind], 6u));
+    }
 }
 
 [numthreads(1,1,1)]

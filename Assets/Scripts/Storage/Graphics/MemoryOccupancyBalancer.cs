@@ -15,7 +15,7 @@ namespace Arterra.Configuration.Quality {
     /// </summary>
     public class MemoryOccupancyBalancer : MemoryBufferHandler {
         private const int EmptyBlockIndex = -3;
-        private readonly BalancedMemory settings;
+        private readonly int longTermBlockWords;
         private readonly Allocation[] addressBuffers;
         private readonly DirectManagedAllocation[] directlManagedAllocations;
         private readonly List<PendingOperation> oppToAddressIndex = new();
@@ -29,7 +29,9 @@ namespace Arterra.Configuration.Quality {
 
         public MemoryOccupancyBalancer(BalancedMemory settings, GraphicsResourceContext graphicsContext = null)
             : base(settings, graphicsContext) {
-            this.settings = settings;
+            longTermBlockWords = Config.CURRENT.Quality.Terrain.value.LowGpuMemory
+                ? Math.Min(settings.LongTermBlockSize, 12_500_000) // 50 MB, not 50 million words
+                : settings.LongTermBlockSize;
             journalCapacity = settings.MaxAllocationsPerSnapshot > 0
                 ? settings.MaxAllocationsPerSnapshot : 1024;
             allocationSizes = new ComputeBuffer(journalCapacity * 2, sizeof(uint),
@@ -253,7 +255,7 @@ namespace Arterra.Configuration.Quality {
             }
 
             if (index < 0) {
-                int configuredSize = Math.Min(Math.Max(2, settings.LongTermBlockSize),
+                int configuredSize = Math.Min(Math.Max(2, longTermBlockWords),
                     MaxStorageBufferWords);
                 int size = Math.Max(configuredSize, (int)required);
                 index = blockStorage.FindIndex(block => block == null);

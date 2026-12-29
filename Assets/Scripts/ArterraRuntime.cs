@@ -112,15 +112,15 @@ public class ArterraRuntime : MonoBehaviour {
         GraphicsResourceContext generation = GraphicsGeneration;
         GraphicsResourceContext rendering = GraphicsRendering;
         if (generation == null || rendering == null) return;
-        generation.AnswerPolls();
+        if (generation != rendering) generation.AnswerPolls();
         rendering.AnswerPolls();
 
-        if (generation.Commands.sizeInBytes != 0) {
-            if (SystemInfo.supportsAsyncCompute) {
+        // A shared context records rendering commands and readbacks, even on async-capable GPUs.
+        if (generation != rendering) {
+            if (generation.Commands.sizeInBytes != 0)
                 UnityEngine.Graphics.ExecuteCommandBufferAsync(generation.Commands, UnityEngine.Rendering.ComputeQueueType.Background);
-            } else UnityEngine.Graphics.ExecuteCommandBuffer(generation.Commands);
+            generation.ClearCommands();
         }
-        generation.ClearCommands(); //Clear here so we safeguard in case they are the same command buffer
 
         if (rendering.Commands.sizeInBytes != 0)
             UnityEngine.Graphics.ExecuteCommandBuffer(rendering.Commands);
@@ -131,7 +131,7 @@ public class ArterraRuntime : MonoBehaviour {
         var generation = GraphicsGeneration;
         var rendering = GraphicsRendering;
         if (generation == null || rendering == null) return;
-        generation.Memory.DrainReadbacks();
+        if (generation != rendering) generation.Memory.DrainReadbacks();
         rendering.Memory.DrainReadbacks();
         do {
             var fence = generation.Commands.CreateGraphicsFence(

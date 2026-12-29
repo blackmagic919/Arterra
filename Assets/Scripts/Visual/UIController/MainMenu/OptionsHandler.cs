@@ -5,6 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using static SegmentedUIEditor;
 using Arterra.Configuration;
+using GpuProfile = Arterra.Configuration.Quality.GpuProfile;
 using Unity.Mathematics;
 using Arterra.Engine.Terrain;
 using Arterra.Core.Storage;
@@ -38,6 +39,11 @@ namespace Arterra.Data.Intrinsic {
 
 namespace Arterra.GamePlay.UI {
     public class OptionsHandler : MonoBehaviour {
+        private sealed class DeviceOptions {
+            [UISetting(Alias = "GPU Profile", Message = "This device only. Applies on world load.")]
+            public GpuProfile.Mode Profile = GpuProfile.Preference;
+        }
+
         [SerializeField] private CanvasGroup panel;
         [SerializeField] private ScrollRect settingsScroll;
         [SerializeField] private TMP_InputField worldNameField;
@@ -227,6 +233,11 @@ namespace Arterra.GamePlay.UI {
             if (cWorld.Type != GalaxyType.Local) displayFlags.Add("RemoteClient");
             else displayFlags.Remove("RemoteClient");
 
+            object device = new DeviceOptions();
+            CreateOptionDisplay(device, infoContent, cb => {
+                cb(ref device);
+                GpuProfile.Preference = ((DeviceOptions)device).Profile;
+            }, displayFlags: displayFlags);
             CreateOptionDisplay(Config.CURRENT, infoContent, (ChildUpdate cb) => {
                 object wo = Config.CURRENT;
                 cb.Invoke(ref wo);

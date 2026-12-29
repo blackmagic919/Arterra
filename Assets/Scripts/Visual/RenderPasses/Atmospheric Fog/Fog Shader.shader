@@ -35,9 +35,13 @@ Shader "Hidden/Fog"
         };
 
         TEXTURE2D_X(_BlitTexture);
-        Texture2D<float> _CameraDepthTexture;
         StructuredBuffer<ScatterData> _OpticalInfo;
+#if defined(INTERPOLATE_FOG_LAYERS)
+        Texture2D<float> _FogDepth;
+#else
+        Texture2D<float> _CameraDepthTexture;
         StructuredBuffer<ScatterData> _RemainderScatter;
+#endif
         float _GroundExtinctionMultiplier;
 
         v2f vert(Attributes IN)
@@ -62,26 +66,44 @@ Shader "Hidden/Fog"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_local_fragment _ INTERPOLATE_FOG_LAYERS
 
             half4 frag(v2f IN) : SV_TARGET
             {
                 half4 originalColor = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, IN.uv);
                 uint2 pixel = (uint2)IN.positionHCS.xy;
                 float2 uv = GetAtmospherePixelUV(pixel);
+#if defined(INTERPOLATE_FOG_LAYERS)
+                float rawDepth = _FogDepth.Load(int3(pixel, 0));
+#else
                 float rawDepth = _CameraDepthTexture.Load(int3(pixel, 0));
+#endif
                 float rayLength = GetAtmosphereRayLength(rawDepth, GetViewVectorWS(uv));
                 if(rayLength <= 0.0f) return originalColor;
 
                 uint layer = GetScatterLayer(rayLength);
+#if defined(INTERPOLATE_FOG_LAYERS)
+                // Approximate the final segment from the two cumulative samples bracketing this depth.
+                uint upper = min(layer + 1u, _NumInScatterPoints - 1u);
+                float start = GetScatterDistance(layer);
+                float t = saturate((rayLength - start) / max(GetScatterDistance(upper) - start, 1e-6f));
+                ScatterData scatter = (ScatterData)0;
+#else
+                uint upper = layer;
                 ScatterData scatter = _RemainderScatter[GetRemainderIndex(pixel)];
-
-                if(layer > 0u) {
+#endif
+                if(upper > 0u) {
                     Influences2D blend = GetLookupBlend(uv);
                     [unroll]for(uint i = 0u; i < 4u; i++) {
                         if(blend.corner[i] == 0.0f) continue;
 
                         uint2 sampleCoord = blend.origin + uint2(i & 1u, i >> 1);
                         ScatterData cached = _OpticalInfo[GetTextureIndex(sampleCoord, layer)];
+#if defined(INTERPOLATE_FOG_LAYERS)
+                        ScatterData nextSample = _OpticalInfo[GetTextureIndex(sampleCoord, upper)];
+                        cached.inScatteredLight = lerp(cached.inScatteredLight, nextSample.inScatteredLight, t);
+                        cached.extinction = lerp(cached.extinction, nextSample.extinction, t);
+#endif
                         scatter.inScatteredLight += cached.inScatteredLight * blend.corner[i];
                         scatter.extinction += cached.extinction * blend.corner[i];
                     }

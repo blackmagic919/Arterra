@@ -126,7 +126,11 @@ namespace Arterra.Engine.Rendering
             {
                 accDist += Details[i].Distance;
                 if (viewerDist < accDist)
+                {
+                    if (Config.CURRENT.Quality.Terrain.value.LowGpuMemory && i + 1 < Details.Count)
+                        return Details[i + 1].Level;
                     return Details[i].Level;
+                }
             }
             return Details[^1].Level;
         }

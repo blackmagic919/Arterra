@@ -37,6 +37,7 @@ namespace Arterra.Core.Storage {
         public VisualChunkGenerationDriver(ChunkSource source) {
             Source = source ?? throw new ArgumentNullException(nameof(source));
             var settings = Config.CURRENT.Quality.Terrain.value;
+            // A low-profile host must still accept a high-profile client's visual requests.
             maxDepth = settings.MaxDepth;
             chunkSize = settings.mapChunkSize;
             rootOffset = settings.Balance == 1 && maxDepth > 0 ? 1 << (maxDepth - 1) : 0;

@@ -1,5 +1,4 @@
-using System.Collections;
-using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace Arterra.Configuration.Quality
@@ -27,6 +26,12 @@ public class Terrain : ScriptableObject
     /// Given the size of the smallest leaf node is <see cref="MinChunkRadius"/>, the size of the root node is (<see cref="MinChunkRadius"/> * 2^<see cref="MaxDepth"/>).
     /// </summary>
     public int MaxDepth;
+
+    [Newtonsoft.Json.JsonIgnore]
+    public bool LowGpuMemory => GpuProfile.LowMemory;
+
+    internal int RenderDepth => LowGpuMemory ? Mathf.Min(MaxDepth, 4) : MaxDepth;
+    internal int MapExtension => LowGpuMemory ? 1 : MapExtendDist;
     
     /// <summary>
     /// The <see cref="Core.Terrain.OctreeTerrain.Octree.Node.GetMaxDist(Unity.Mathematics.int3)"> component distance </see>, 
@@ -98,6 +103,47 @@ public class Terrain : ScriptableObject
     private void OnEnable()
     {
         IsoLevel = Mathf.Clamp(IsoLevel, 0.00001f, 0.99999f);
+    }
+}
+
+// Device preference, deliberately outside the saved/published world configuration.
+internal static class GpuProfile
+{
+    internal enum Mode { Auto, Low, High }
+    private const string Key = "Arterra.GpuProfile";
+
+    internal static Mode Preference {
+        get {
+            var mode = (Mode)PlayerPrefs.GetInt(Key);
+            return mode is Mode.Low or Mode.High ? mode : Mode.Auto;
+        }
+        set {
+            if (value == Mode.Auto) PlayerPrefs.DeleteKey(Key);
+            else PlayerPrefs.SetInt(Key, (int)value);
+            PlayerPrefs.Save();
+        }
+    }
+
+    internal static bool LowMemory { get; private set; } = true;
+
+    internal static void Initialize() {
+        LowMemory = SelectLow(Preference, Application.platform, SystemInfo.systemMemorySize,
+            SystemInfo.graphicsMemorySize, SystemInfo.graphicsDeviceName);
+    }
+
+    internal static bool SelectLow(Mode mode, RuntimePlatform platform, int ramMB, int vramMB, string gpu) {
+        if (mode != Mode.Auto) return mode == Mode.Low;
+        if (platform is RuntimePlatform.OSXEditor or RuntimePlatform.OSXPlayer)
+            return ramMB < 12 * 1024;
+        if (platform != RuntimePlatform.WindowsEditor && platform != RuntimePlatform.WindowsPlayer)
+            return true;
+        if (ramMB < 16 * 1024 || vramMB < 6 * 1024 || string.IsNullOrWhiteSpace(gpu)) return true;
+
+        // Unity can report shared memory as VRAM. Only recognize discrete product lines, not vendors.
+        const string discrete = @"\b(?:GeForce GTX\s*\d|Quadro |RTX (?:A|PRO )?\d|" +
+            @"Radeon(?:\s*\(TM\))? (?:RX (?:\d{4}|[45]\d{2}\b|Vega (?:56|64))|Pro [VW]\d)|" +
+            @"Arc(?:\(TM\))? (?:Pro )?[AB]\d{2,3})";
+        return !Regex.IsMatch(gpu, discrete, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 }
 }

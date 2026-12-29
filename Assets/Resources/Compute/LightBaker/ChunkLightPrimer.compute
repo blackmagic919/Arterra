@@ -9,14 +9,14 @@
 StructuredBuffer<uint2> _AddressDict;
 
 const static int numThreads = 8;
-RWStructuredBuffer<uint2> DirtyShadowSubChunks;
+RWStructuredBuffer<uint4> DirtyShadowSubChunks;
 uint nChunkAddress;
 uint SkipInc;
 //This is the coordinate of the origin
 int3 CCoord;
 
 bool IsRealChunk(in CInfo cHandle){ return cHandle.address != 0 && (cHandle.offset & 0xFF) == 1; }
-bool IsHashOrigin(in CInfo cHandle, in uint CIndex){ return cHandle.address != 0 && CIndex == HashCoord(cHandle.CCoord); }
+int3 lookupCell;
 
 [numthreads(numThreads,numThreads,numThreads)]
 void CleanChunk (uint3 id : SV_DispatchThreadID)
@@ -32,13 +32,14 @@ void CleanChunk (uint3 id : SV_DispatchThreadID)
 
     CInfo wHandle; 
     wHandle.address = _AddressDict[nChunkAddress].y;
+    if(wHandle.address == 0) return;
     wHandle.offset = SkipInc; 
-    wHandle.CCoord = CCoord;
+    wHandle.CCoord = LightKey(CCoord, lookupCell);
 
     uint rLight = 0;
     uint CIndex = HashCoord(sCCoord);
     CInfo rHandle = LoadChunkAddress(CIndex);
-    if(Overlaps(wHandle, rHandle)){
+    if(Contains(rHandle, sCCoord)){
         MCoord /= (rHandle.offset & 0xFF);
         MCoord += int3((rHandle.offset >> 24) & 0xFF, (rHandle.offset >> 16) & 0xFF, (rHandle.offset >> 8) & 0xFF);
         uint rAddress = rHandle.address + chunkLMOffset + (indexFromCoord(MCoord) / 2);
@@ -86,9 +87,12 @@ void CopyHash (uint3 id : SV_DispatchThreadID)
     if(id.x >= numLightUnits) return;
 
     uint bitMap = 0;
-    uint CIndex = HashCoord(CCoord);
-    CInfo cHandle = LoadChunkAddress(CIndex);
-    if(IsHashOrigin(cHandle, CIndex)){
+    uint address = _AddressDict[nChunkAddress].y;
+    if(address == 0) return;
+    CInfo cHandle = LoadChunkAddress(HashCoord(lookupCell));
+    if(Contains(cHandle, lookupCell) && (cHandle.offset & 255u) == SkipInc &&
+        (compactLightCache || all(cHandle.CCoord == lookupCell)) &&
+        all(LightOrigin(cHandle, lookupCell) == CCoord)){
         uint rAddress = cHandle.address + chunkLHOffset + id.x;
         bitMap = _MemoryBuffer[rAddress];
     }
@@ -100,11 +104,11 @@ void CopyHash (uint3 id : SV_DispatchThreadID)
 
         InterlockedAdd(DirtyShadowSubChunks[bCOUNT.x].y, 1, ind);
         ind = bSTART.x + ((ind + DirtyShadowSubChunks[bCOUNT.x].x) % QueueSize);
-        DirtyShadowSubChunks[ind] = uint2(CIndex, SIndex);
+        DirtyShadowSubChunks[ind] = LightRequest(LightKey(CCoord, lookupCell), SkipInc, SIndex);
     } 
 
     //Add object subchunks only if its boundary is lit
-    [unroll]for(i = 0; i < 4; i++){
+    [unroll]for(int i = 0; i < 4; i++){
         if((bitMap >> (i*8 + 6)) & 0x1) continue;
         int SIndex = id.x * 4 + i;
         int3 SCoord = int3(SIndex / (subChunksAxis * subChunksAxis), (SIndex / subChunksAxis) % subChunksAxis, SIndex % subChunksAxis);
@@ -113,11 +117,11 @@ void CopyHash (uint3 id : SV_DispatchThreadID)
         uint ind;
         InterlockedAdd(DirtySubChunks[bCOUNT.x].y, 1, ind);
         ind = bSTART.x + ((ind + DirtySubChunks[bCOUNT.x].x) % QueueSize);
-        DirtySubChunks[ind] = uint2(CIndex, SIndex);
+        DirtySubChunks[ind] = LightRequest(LightKey(CCoord, lookupCell), SkipInc, SIndex);
         bitMap |= (0x1 << (i*8 + 6));
     } 
 
-    uint wAddress = _AddressDict[nChunkAddress].y + chunkLHOffset + id.x;
+    uint wAddress = address + chunkLHOffset + id.x;
     //shadow subchunks are always dirty
     _MemoryBuffer[wAddress] = bitMap | 0x80808080;  
 }

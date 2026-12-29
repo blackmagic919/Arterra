@@ -17,7 +17,9 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
 
     uint ind = bSTART.z + id.x;
     uint2 SubChunkInfo = LoadLightUpdate(ind); //x -> chunk index, y -> subchunk index
-    CInfo cHandle = LoadChunkAddress(SubChunkInfo.x);
+    if(SubChunkInfo.x == 0xffffffffu) return;
+    CInfo queued;
+    CInfo cHandle = LoadLightHandle(SubChunkInfo.x, queued);
     if(cHandle.address == 0) return;
 
     uint3 SubChunkOrigin; uint sChunkAxis = subChunksAxis;
@@ -78,12 +80,12 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
     InterlockedAnd(_MemoryBuffer[address], ~(0x3F << shift));
     InterlockedOr(_MemoryBuffer[address], ((isDirty >> 8) & 0x3F) << shift);
     //Set the new neighboring bits as well as add dirty subchunk if not already
-    if(isDirty & 0x40) AddDirtySubchunk(cHandle, SubChunkOrigin, 0x40);
+    if(isDirty & 0x40) AddDirtySubchunk(queued, SubChunkOrigin, 0x40);
     [unroll]for(int j = 0; j < 6; j++){
         if(!((isDirty >> j) & 0x1)) continue;
         int3 nCoord = ((int3)SubChunkOrigin) + dp[j];
         if(all(nCoord >= 0 && nCoord < subChunksAxis)){
-            AddDirtySubchunk(cHandle, nCoord, 0x40);
+            AddDirtySubchunk(queued, nCoord, 0x40);
         } else { 
             AddDirtyNeighboringChunkSubChunks(cHandle.CCoord, SubChunkOrigin, skipInc, 0x4000 | j);
         }
