@@ -11,6 +11,7 @@ Shader "Arterra/Custom Model" {
             #pragma fragment frag
             #pragma multi_compile _ INDIRECT
             #pragma multi_compile _ NO_EDITORLIGHTING
+            #pragma multi_compile _ REGION_MAP_PAGED
             #pragma multi_compile _ ATMOSPHERE_DEFERRED
             #include "CustomModel.hlsl"
             ENDHLSL

@@ -1,17 +1,14 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel Bake
 #pragma kernel SampleSingleOrigin
+#pragma multi_compile _ REGION_MAP_PAGED
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-#include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
-#include "Assets/Resources/Compute/MapData/WSDensitySampler.hlsl"
+#include "Assets/Resources/Compute/Atmosphere/AtmosphereMapSampler.hlsl"
 #include "Assets/Resources/Compute/Atmosphere/FrustumLightSpace.hlsl"
 
-// Create a RenderTexture with enableRandomWrite flag and set it
-// with cs.SetTexture
-RWStructuredBuffer<float3> luminance;
-RWStructuredBuffer<float2> sunRayDepthBounds;
+RWTexture3D<float4> _SunLuminanceWrite;
 RWByteAddressBuffer singleOriginLuminanceAccum;
 
 const static uint numThreads = 8;
@@ -56,14 +53,12 @@ void Bake (uint3 id : SV_DispatchThreadID)
 
     float2 fsUV = (float2(viewX, viewY) + 0.5f) / float2(max(sunWidth, 1u), max(sunHeight, 1u));
     float3 frustumOriginWS = FSUVToWSPos(fsUV);
-    uint pixelIndex = indexFromCoord2DManual(viewX, viewY, sunHeight);
 
     float3 rayDir = -normalize(_LightDirection);
     float2 sphere = raySphere(_WorldSpaceCameraPos, _AtmosphereRadius, frustumOriginWS, rayDir);
     float entry = max(sphere.x, 0.0f);
     float exit = entry + max(sphere.y, 0.0f);
     float2 depthBounds = float2(entry, exit) / _FrustumLightDepthStep;
-    sunRayDepthBounds[pixelIndex] = depthBounds;
 
     uint opticalSampleCount = max(_NumLuminanceOpticalDepthPoints, 1u);
     float invOpticalSampleCount = 1.0f / (float)opticalSampleCount;
@@ -71,8 +66,8 @@ void Bake (uint3 id : SV_DispatchThreadID)
     float3 cumulativeDepth = 0;
 
     for(uint depth = 0; depth < _NumSunDepthPoints; depth++) {
-        uint texelIndex = indexFromCoordIrregular(viewX, viewY, depth, sunHeight, _NumSunDepthPoints);
-        luminance[texelIndex] = _MainLightColor.rgb * exp(-cumulativeDepth);
+        float3 light = _MainLightColor.rgb * exp(-cumulativeDepth);
+        _SunLuminanceWrite[uint3(id.xy, depth)] = float4(light, 0.0f);
         if(depth + 1u >= _NumSunDepthPoints) break;
 
         // Fixed planes and fixed substeps; only the sphere boundary clips an interval.
@@ -86,7 +81,8 @@ void Bake (uint3 id : SV_DispatchThreadID)
             float intervalT = ((float)opticalSample + 0.5f) * invOpticalSampleCount;
             float distance = lerp(start, end, intervalT) * _FrustumLightDepthStep;
             float3 samplePointWS = frustumOriginWS + rayDir * distance;
-            segmentOpticalAccum += SampleMapData(samplePointWS).extinctionCoeff / isoScale;
+            uint unusedLight;
+            segmentOpticalAccum += SampleAtmosphereMap(samplePointWS, unusedLight).extinctionCoeff / isoScale;
         }
         cumulativeDepth += segmentOpticalAccum * (invOpticalSampleCount * length);
     }

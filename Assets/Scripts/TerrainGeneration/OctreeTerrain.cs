@@ -63,7 +63,9 @@ namespace Arterra.Engine.Terrain{
             ArterraRuntime.MainLoopUpdateTasks.Enqueue(instance);
         }
 
-        public static void Disable() => octree.ForEachChunk(chunk => chunk.Destroy());
+        public static void Disable() {
+            octree?.ForEachChunk(chunk => chunk.Destroy());
+        }
 
 #if UNITY_EDITOR
         public static void OnDrawGizmos() {
@@ -78,9 +80,7 @@ namespace Arterra.Engine.Terrain{
             BalancedOctree.Node node = new() { };
             for (int depth = s.MaxDepth; depth >= 0; depth--) {
                 int size = s.mapChunkSize * (1 << depth);
-                int3 MCoord = ((GCoord % size) + size) % size;
-                int3 CCoord = (GCoord - MCoord) / s.mapChunkSize;
-                node.origin = CCoord * s.mapChunkSize;
+                node.origin = octree.AlignOrigin(GCoord, size);
                 node.size = (uint)size;
                 if (octree.IsBalanced(ref node)) break;
             }
@@ -123,6 +123,7 @@ namespace Arterra.Engine.Terrain{
             int3 ViewerPosition = (int3)((float3)viewer.position / s.lerpScale + s.mapChunkSize / 2);
             int3 intraOffset = ((ViewerPosition % s.mapChunkSize) + s.mapChunkSize) % s.mapChunkSize;
             ViewPosCS = (ViewerPosition - intraOffset) / s.mapChunkSize;
+            octree.SetViewerPosition(ViewPosGS);
         }
 
         /// <summary>Gets the lowest/first state any chunk in the dependent region is blocked on.
@@ -155,13 +156,20 @@ namespace Arterra.Engine.Terrain{
 
 
         /// <summary>
-        /// An <see cref="Octree{T}"/> that infinitely tiles <see cref="TerrainChunk"/>s and is balanced using an 
-        /// explicit balancing factor (e.g. 1:2, 1:3) to determine different depth regions.
+        /// An <see cref="Octree{T}"/> that tiles <see cref="TerrainChunk"/>s around the viewer and limits the
+        /// difference in depth across shared faces.
         /// See <see cref="Octree{T}"/> for more information.
         /// </summary>
         public class BalancedOctree : Octree<TerrainChunk> {
-            private int MinChunkRadius;
-            private int Balance;
+            private readonly int Balance;
+            private readonly int finestParentSize;
+            private readonly int finestSplitRadius;
+            private readonly int rootSize;
+            private readonly int latticeOffset;
+            private int3 finestSplitMin;
+            private int3 finestSplitMax;
+            private int3 rootWindowOrigin;
+            private uint[] roots;
             private int RootDim => Balance == 1 ? 3 : 2;
             /// <summary> Creates an octree with the specified settings--depth, balance factor, and chunk radius. </summary>
             /// <param name="depth">The maximum depth of the octree</param>
@@ -170,15 +178,87 @@ namespace Arterra.Engine.Terrain{
             /// <param name="minChunkSize"> The size in grid space of the smallest chunk(depth = 0) handled by the octree, see <see cref="Quality.Terrain.mapChunkSize"/> for more info. </param>
             public BalancedOctree(int depth, int balanceF, int chunksRadius, int minChunkSize)
                 : base(depth, minChunkSize, GetMaxNodes(depth, balanceF, chunksRadius)) {
-                MinChunkRadius = chunksRadius;
                 Balance = balanceF;
+                finestParentSize = 2 * minChunkSize;
+                finestSplitRadius = minChunkSize * chunksRadius + (finestParentSize >> (Balance - 1));
+                rootSize = minChunkSize * (1 << depth);
+                latticeOffset = RootDim % 2 != 0 ? rootSize / 2 : 0;
             }
 
             /// <summary> Populates the initial octree with root nodes (may not be 8) </summary>
-            public void Initialize() => Initialize(RootDim);
+            public void Initialize() {
+                rootWindowOrigin = new int3(-rootSize * RootDim / 2);
+                Initialize(RootDim);
+                roots = new uint[RootDim * RootDim * RootDim];
+                int count = 0;
+                for (uint index = 1; count < roots.Length && index < nodes.Length; index++) {
+                    if (nodes[index].parent == 0 && nodes[index].size == rootSize) roots[count++] = index;
+                }
+            }
 
-            /// <summary> Gets the maximum amount of octree nodes in an octree of a given depth, balance factor, and chunk radius.
-            /// This is calculated by summing the maximum amount of nodes in each layer from 0 to <paramref name="depth"/>.
+            internal void SetViewerPosition(int3 position) {
+                // Keep the same set of finest parents, with an exclusive upper bound.
+                finestSplitMin = AlignOrigin(position - finestSplitRadius, finestParentSize);
+                finestSplitMax = AlignOrigin(position + finestSplitRadius - 1, finestParentSize) + finestParentSize;
+                rootWindowOrigin = AlignOrigin(position - rootSize / 2, rootSize);
+            }
+
+            internal int3 AlignOrigin(int3 position, int size) => FloorCCoord(position - latticeOffset, size) * size + latticeOffset;
+
+            internal bool TryGetLeafStatus(int3 origin, int depth, out TerrainChunk.Status status) {
+                status = default;
+                if (roots == null) return false;
+                int size = MinChunkSize << depth;
+                foreach (uint rootIndex in roots) {
+                    if (rootIndex == 0 || !Contains(nodes[rootIndex], origin)) continue;
+                    uint index = rootIndex;
+                    while (nodes[index].size > size && !nodes[index].IsLeaf) {
+                        uint first = nodes[index].child;
+                        index = first;
+                        while (!Contains(nodes[index], origin)) {
+                            index = nodes[index].sibling;
+                            if (index == first) return false;
+                        }
+                    }
+
+                    ref Node node = ref nodes[index];
+                    if (node.size != size || !node.origin.Equals(origin) || !node.HasChunk) return false;
+                    var chunk = chunks.nodes[node.Chunk].Value;
+                    if (!chunk.Active) return false;
+                    status = chunk.status;
+                    return true;
+                }
+                return false;
+            }
+
+            private static bool Contains(Node node, int3 coordinate) =>
+                math.all((coordinate >= node.origin) & (coordinate < node.origin + (int)node.size));
+
+            /// <summary>Visits predicted leaves intersecting the half-open grid region.</summary>
+            internal bool VisitLeaves(int3 min, int3 end, Func<int3, int, bool> visit) {
+                int3 firstRoot = AlignOrigin(min, rootSize);
+                for (int x = firstRoot.x; x < end.x; x += rootSize)
+                    for (int y = firstRoot.y; y < end.y; y += rootSize)
+                        for (int z = firstRoot.z; z < end.z; z += rootSize)
+                            if (!VisitLeaves(new int3(x, y, z), rootSize, MaxDepth, min, end, visit)) return false;
+                return true;
+            }
+
+            private bool VisitLeaves(int3 origin, int size, int depth, int3 min, int3 end, Func<int3, int, bool> visit) {
+                if (math.any((origin + size <= min) | (origin >= end))) return true;
+                Node node = new Node { origin = origin, size = (uint)size };
+                if (IsBalanced(ref node)) return visit(origin, depth);
+
+                int half = size / 2;
+                for (int i = 0; i < 8; i++) {
+                    int3 offset = new int3(i & 1, (i >> 1) & 1, i >> 2) * half;
+                    if (!VisitLeaves(origin + offset, half, depth - 1, min, end, visit)) return false;
+                }
+                return true;
+            }
+
+            /// <summary> Estimates capacity for an octree of the given depth, balance factor, and chunk radius
+            /// using the per-layer bounds through <paramref name="depth"/>.
             /// <seealso cref="GetAxisChunksDepth"/>. </summary>
             /// <param name="depth">The maximum depth of the octree</param>
             /// <param name="balanceF">The balance factor of the octree(<paramref name="balanceF"/> + 1 : 1))</param>
@@ -197,13 +277,10 @@ namespace Arterra.Engine.Terrain{
             }
 
             /// <summary>
-            /// Gets the diameter of an octree defined by balanceFactor, and chunkRadius for nodes at a specified depth. 
-            /// This is calculated by determining the maximum radius of chunks at the given depth which can be 
-            /// balanced given any viewer position. 
+            /// Gets the side length of a conservative capacity bound, in chunks, at the specified depth.
             /// </summary>
             /// <remarks>
-            /// Since the octree is centered around a viewer, nodes of a certain depth form a cubic shell around the viewer.
-            /// The diameter thus is the side length of this cube. 
+            /// The cube covers the face-balanced region at any viewer position.
             /// </remarks>
             /// <param name="depth">The specific depth of the given octree whose maximum node diameter is queried</param>
             /// <param name="balanceF">The balance factor of the octree(<paramref name="balanceF"/> + 1 : 1)</param>
@@ -220,15 +297,33 @@ namespace Arterra.Engine.Terrain{
             }
 
             /// <summary>
-            /// Determines whether an octree node is balanced based on its current size
-            /// and distance from the viewer. A node is balanced if it obeys the balance factor
-            /// of the tree; if it is  1:(<see cref="Quality.Terrain.Balance">Balance</see> + 1) balanced.
+            /// Determines whether a node can remain a leaf while preserving the finest region and
+            /// allowing at most <see cref="Quality.Terrain.Balance"/> levels of difference across a face.
             /// </summary>
             /// <param name="node">The octree node whose current state is tested to be balanced</param>
             /// <returns>Whether or not the node is balanced</returns>
             public override bool IsBalanced(ref Node node) {
-                int balance = (int)(node.size >> (Balance - 1));
-                return node.GetMaxDist(ViewPosGS) - MinChunkSize * MinChunkRadius >= balance;
+                int size = (int)node.size;
+                if (size < finestParentSize || finestSplitRadius <= 0) return true;
+
+                // Close the gaps far enough for one finest parent to overlap the node.
+                int3 gap = math.max(finestSplitMin - (node.origin + size), node.origin - finestSplitMax) + finestParentSize;
+                // A split node Balance levels down forces subdivision across its face.
+                // Each step extends the split region along one axis by that finer node's width.
+                // Take the largest available stride first. All smaller strides together are shorter.
+                return !NeedsSplit(gap.x, gap.y, gap.z, size >> Balance, finestParentSize, Balance);
+            }
+
+            internal static bool NeedsSplit(int x, int y, int z, int stride, int seed, int balance) {
+                for (; stride >= seed; stride >>= balance) {
+                    int largest = math.max(x, math.max(y, z));
+                    if (largest <= 0) return true;
+                    if (largest >= 2 * stride) return false;
+                    if (x == largest) x -= stride;
+                    else if (y == largest) y -= stride;
+                    else z -= stride;
+                }
+                return math.max(x, math.max(y, z)) <= 0;
             }
 
             /// <summary> Associates a <see cref="TerrainChunk"/> to the given octree node.
@@ -255,14 +350,10 @@ namespace Arterra.Engine.Terrain{
             /// if it currently occupies the closest exclusive position. </returns>
             protected override bool RemapRoot(uint octreeNode) {
                 ref Node node = ref nodes[octreeNode];
-                int maxChunkSize = MinChunkSize * (1 << MaxDepth);
-                //For odd root dims we need to offset our hash lattice
-                int latticeOffset = RootDim % 2 != 0 ? maxChunkSize / 2 : 0;
-                int3 rootCoord = FloorCCoord(node.origin - latticeOffset, maxChunkSize);
-                int3 VCoord = FloorCCoord(ViewPosGS - latticeOffset - maxChunkSize / 2, maxChunkSize);
-                int3 offset = ((rootCoord - VCoord) % RootDim + RootDim) % RootDim;
+                int3 rootCoord = (node.origin - rootWindowOrigin) / rootSize;
+                int3 offset = (rootCoord % RootDim + RootDim) % RootDim;
 
-                int3 newOrigin = (VCoord + offset) * maxChunkSize + latticeOffset;
+                int3 newOrigin = rootWindowOrigin + offset * rootSize;
                 if (newOrigin.Equals(node.origin)) return true;
 
                 //Force destroy it without creating zombies
@@ -278,55 +369,51 @@ namespace Arterra.Engine.Terrain{
             }
 
             /// <summary>
-            /// Determines the positive difference in <see cref="TerrainChunk.depth">depth</see> between a chunk and its 6 neighbors.
-            /// If the parent is of a smaller depth(i.e. smaller) than the current chunk, 0 will be returned as there would be multiple nodes
-            /// that border that side of the chunk. This information is not found through traversal of the octree, but mathematical
-            /// evaluation off the current state of the game--the real neighbors may be at a different depth if not properly updated.
+            /// Predicts coarser face neighbors from the chunk lattice and the current split rule.
             /// </summary> <param name="index">The index of the octree node within the
             /// <see cref="octree">octree</see> structure. </param>
             /// <returns>A bitmask of 3 bytes describing the positive depth difference between the chunk and its neighbor in the
             /// <c>x, y, z</c> directions. The highest bit of every byte is set if describing the positive face</returns>
-            /// <remarks>The difference in depth is found using progressive analysis of whether neighbor chunks of 
-            /// larger and larger depths would be <see cref="IsBalanced">balanced</see>. There may be a way to find this 
-            /// mathematically instead.</remarks>
             public uint GetNeighborDepths(uint index) {
-                Node node = octree.nodes[index];
-                int3 center = node.origin + (int3)node.size / 2;
-                // viewer < center => far side is +; else far side is -
-                int3 delta = math.select(new int3(-1), new int3(1), ViewPosGS < center);
+                Node node = nodes[index];
+                int size = (int)node.size;
+                if (size >= rootSize) return 0;
+
+                int3 parentOrigin = AlignOrigin(node.origin, 2 * size);
+                int3 rootWindowEnd = rootWindowOrigin + rootSize * RootDim;
+                int maxDifference = math.min(Balance, math.floorlog2(rootSize / size));
                 uint neighborDepths = 0;
-                for (int i = 0; i < 3; i++) {
-                    int3 axisDelta = math.select(0, delta, new bool3(i == 0, i == 1, i == 2));
-                    int3 origin = node.origin + axisDelta * (int)node.size; int dDepth;
-                    for (dDepth = 1; dDepth <= s.Balance; dDepth++) {
-                        int parentSize = (int)node.size << dDepth;
-                        int3 nOrigin = origin - ((origin % parentSize) + parentSize) % parentSize; //make sure offset is not off -> get its parent's origin
-                        Node neighbor = new Node { origin = nOrigin, size = (uint)parentSize };
+                for (int axis = 0; axis < 3; axis++) {
+                    // The face inside the parent borders a sibling or its descendants.
+                    bool upperFace = node.origin[axis] != parentOrigin[axis];
+                    int face = node.origin[axis] + (upperFace ? size : 0);
+                    int3 acrossFace = node.origin;
+                    acrossFace[axis] = upperFace ? face : face - 1;
+                    if (math.any((acrossFace < rootWindowOrigin) | (acrossFace >= rootWindowEnd))) continue;
+
+                    int difference = 0;
+                    for (int level = 1; level <= maxDifference; level++) {
+                        int neighborSize = size << level;
+                        int3 neighborOrigin = AlignOrigin(acrossFace, neighborSize);
+                        int neighborFace = neighborOrigin[axis] + (upperFace ? 0 : neighborSize);
+                        if (neighborFace != face) break;
+
+                        Node neighbor = new Node { origin = neighborOrigin, size = (uint)neighborSize };
                         if (!IsBalanced(ref neighbor)) break;
+                        difference = level;
                     }
-                    dDepth--;
-                    neighborDepths |= ((uint)dDepth & 0x7F) << i * 8;
-                    if (dDepth > 0) neighborDepths |= (uint)(math.cmax(axisDelta) & 0x1) << (i * 8 + 7);
+                    if (difference > 0)
+                        neighborDepths |= (uint)(difference | (upperFace ? 0x80 : 0)) << (axis * 8);
                 }
                 return neighborDepths;
             }
 
             /// <summary>
-            /// Determines whether an octree node is bordering a chunk of a larger size.
-            /// This is determined by checking if its neighbor farthest from the viewer is
-            /// balanced if it were of a larger size than the current chunk.
+            /// Determines whether an octree node has a coarser face neighbor.
             /// </summary> <param name="index"> The index of the octree node within the
             /// <see cref="octree">octree</see> structure.  </param>
             /// <returns>Whether or not the node is bordering a larger chunk</returns>
-            public bool IsBordering(int index) {
-                Node node = nodes[index];
-                int3 nOrigin = node.origin + ((int3)math.sign(node.origin - ViewPosGS)) * (int)node.size;
-                int parentSize = (int)node.size * 2;
-                nOrigin -= ((nOrigin % parentSize) + parentSize) % parentSize; //make sure offset is not off -> get its parent's origin
-
-                Node neighbor = new Node { origin = nOrigin, size = (uint)parentSize };
-                return IsBalanced(ref neighbor);
-            }
+            public bool IsBordering(int index) => GetNeighborDepths((uint)index) != 0;
         }
     }
 }

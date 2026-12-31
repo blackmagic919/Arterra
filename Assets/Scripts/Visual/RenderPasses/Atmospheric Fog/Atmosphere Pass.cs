@@ -45,6 +45,12 @@ namespace Arterra.Engine.Rendering
 
         public static void Initialize()
         {
+            if (!AtmosphereBake.SupportsLuminanceVolume)
+            {
+                Debug.LogWarning("Atmosphere requires a writable, filterable RGBA16F 3D texture.");
+                return;
+            }
+
             if (depthCopyPass == null)
             {
                 Shader copyDepthShader = Shader.Find("Hidden/Universal Render Pipeline/CopyDepth");
@@ -105,9 +111,11 @@ namespace Arterra.Engine.Rendering
                 return;
             }
 
-            cmd.EnableShaderKeyword(DeferredKeyword);
             SetGlobalLightProperties(cmd, lightDirection, lightColor);
-            AtmosphereSettings.ExecuteLuminance(cmd, lightDirection);
+            if (AtmosphereSettings.ExecuteLuminance(cmd, lightDirection))
+                cmd.EnableShaderKeyword(DeferredKeyword);
+            else
+                DisableDeferredState(cmd);
         }
 
         internal static void DisableDeferredState(CommandBuffer cmd)
@@ -169,11 +177,13 @@ namespace Arterra.Engine.Rendering
                 {
                     CommandBuffer cmd = CommandBufferHelpers.GetNativeCommandBuffer(context.cmd);
                     SetGlobalLightProperties(cmd, data);
-                    data.atmosphereSettings.EnsureRemainderBuffer(data.width, data.height, material);
-                    data.atmosphereSettings.ExecuteOptical(cmd);
-                    data.atmosphereSettings.ExecuteRemainder(cmd, data.depth, data.width, data.height);
+                    bool baked = data.atmosphereSettings.ExecuteOptical(cmd, data.depth, data.width, data.height);
                     context.cmd.SetRenderTarget(data.destination, 0, CubemapFace.Unknown, -1);
-                    Blitter.BlitTexture(cmd, data.source, new Vector4(1f, 1f, 0f, 0f), material, 0);
+                    var scaleBias = new Vector4(1f, 1f, 0f, 0f);
+                    if (baked)
+                        Blitter.BlitTexture(cmd, data.source, scaleBias, material, 0);
+                    else
+                        Blitter.BlitTexture(cmd, data.source, scaleBias, 0f, false);
                 });
             }
 

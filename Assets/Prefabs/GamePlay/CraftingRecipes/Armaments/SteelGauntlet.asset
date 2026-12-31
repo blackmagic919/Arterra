@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - SteelGauntlet
-    - Steel
-    - Iron
+    - M:SteelGauntlet
+    - M:Steel
+    - M:Iron
   Recipe:
     value:
       materials:

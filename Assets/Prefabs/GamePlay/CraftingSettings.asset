@@ -21,6 +21,7 @@ MonoBehaviour:
   MaxRecipeDistance: 2
   NumMaxSelections: 5
   MaxRecipeSearchDisplay: 20
+  RecipeVariantCycleSeconds: 2
   Recipes:
     Category:
       value: {fileID: 11400000, guid: ee7d1d539469b426aba308ae37b1074d, type: 2}

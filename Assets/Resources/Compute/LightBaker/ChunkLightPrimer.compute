@@ -1,6 +1,7 @@
 // Each #kernel tells which function to compile; you can have many kernels
 #pragma kernel CleanChunk
 #pragma kernel CopyHash
+#pragma multi_compile _ REGION_MAP_PAGED
 
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
@@ -16,8 +17,6 @@ uint SkipInc;
 int3 CCoord;
 
 bool IsRealChunk(in CInfo cHandle){ return cHandle.address != 0 && (cHandle.offset & 0xFF) == 1; }
-bool IsHashOrigin(in CInfo cHandle, in uint CIndex){ return cHandle.address != 0 && CIndex == HashCoord(cHandle.CCoord); }
-
 [numthreads(numThreads,numThreads,numThreads)]
 void CleanChunk (uint3 id : SV_DispatchThreadID)
 {
@@ -38,14 +37,13 @@ void CleanChunk (uint3 id : SV_DispatchThreadID)
     uint rLight = 0;
     uint CIndex = HashCoord(sCCoord);
     CInfo rHandle = LoadChunkAddress(CIndex);
-    if(Overlaps(wHandle, rHandle)){
+    if(Contains(rHandle, sCCoord) && Overlaps(wHandle, rHandle)){
         MCoord /= (rHandle.offset & 0xFF);
         MCoord += int3((rHandle.offset >> 24) & 0xFF, (rHandle.offset >> 16) & 0xFF, (rHandle.offset >> 8) & 0xFF);
-        uint rAddress = rHandle.address + chunkLMOffset + (indexFromCoord(MCoord) / 2);
-        rLight = _MemoryBuffer[rAddress]; // reads two voxel lights at once(cur voxel and z axis neighbor)
+        rLight = ReadLightMapWord(rHandle.address, chunkLMOffset + indexFromCoord(MCoord) / 2);
     }
 
-    uint wAddress = wHandle.address + chunkLMOffset + (indexFromCoord(id) / 2);
+    uint wAddress = RegionMapOffset(wHandle.address) + chunkLMOffset + indexFromCoord(id) / 2;
     _MemoryBuffer[wAddress] = rLight;
 
     int3 SCoord = id / subChunkSize;
@@ -70,9 +68,9 @@ void CleanChunk (uint3 id : SV_DispatchThreadID)
         isDirty |= 0x20;
     
     uint SIndex = indexFromCoordManual(SCoord, subChunksAxis);
-    int address = wHandle.address + chunkLHOffset + SIndex/4; uint shift = (SIndex % 4) * 8;
+    uint shift = (SIndex % 4) * 8;
     //Set neighboring dirty info
-    InterlockedOr(_MemoryBuffer[address], (isDirty & 0x3F) << shift); 
+    InterlockedOr(LightDirtyWord(wHandle.address, SIndex / 4), (isDirty & 0x3F) << shift);
 
     AddDirtySubchunk(wHandle, SCoord, 0x40);
 }
@@ -88,15 +86,16 @@ void CopyHash (uint3 id : SV_DispatchThreadID)
     uint bitMap = 0;
     uint CIndex = HashCoord(CCoord);
     CInfo cHandle = LoadChunkAddress(CIndex);
-    if(IsHashOrigin(cHandle, CIndex)){
-        uint rAddress = cHandle.address + chunkLHOffset + id.x;
-        bitMap = _MemoryBuffer[rAddress];
+    if(cHandle.address != 0 && all(cHandle.CCoord == CCoord)){
+        bitMap = LightDirtyWord(cHandle.address, id.x);
     }
 
+    uint subChunkCount = (uint)(subChunksAxis * subChunksAxis * subChunksAxis);
     //Add all shadow subchunks if not added
-    [unroll]for(int i = 0; i < 4; i++){
+    [unroll]for(uint i = 0; i < 4; i++){
         if((bitMap >> (i*8 + 7)) & 0x1) continue;
         uint SIndex = id.x * 4 + i; uint ind;
+        if (SIndex >= subChunkCount) break;
 
         InterlockedAdd(DirtyShadowSubChunks[bCOUNT.x].y, 1, ind);
         ind = bSTART.x + ((ind + DirtyShadowSubChunks[bCOUNT.x].x) % QueueSize);
@@ -104,9 +103,10 @@ void CopyHash (uint3 id : SV_DispatchThreadID)
     } 
 
     //Add object subchunks only if its boundary is lit
-    [unroll]for(i = 0; i < 4; i++){
+    [unroll]for(uint i = 0; i < 4; i++){
         if((bitMap >> (i*8 + 6)) & 0x1) continue;
-        int SIndex = id.x * 4 + i;
+        uint SIndex = id.x * 4 + i;
+        if (SIndex >= subChunkCount) break;
         int3 SCoord = int3(SIndex / (subChunksAxis * subChunksAxis), (SIndex / subChunksAxis) % subChunksAxis, SIndex % subChunksAxis);
         if(!IsNeighborPropogating(CCoord, SCoord, SkipInc)) continue;
         
@@ -117,7 +117,6 @@ void CopyHash (uint3 id : SV_DispatchThreadID)
         bitMap |= (0x1 << (i*8 + 6));
     } 
 
-    uint wAddress = _AddressDict[nChunkAddress].y + chunkLHOffset + id.x;
     //shadow subchunks are always dirty
-    _MemoryBuffer[wAddress] = bitMap | 0x80808080;  
+    LightDirtyWord(_AddressDict[nChunkAddress].y, id.x) = bitMap | 0x80808080;
 }

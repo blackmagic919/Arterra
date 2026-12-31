@@ -81,25 +81,25 @@ MonoBehaviour:
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 16
-        ToolDamage: 2
+        ToolDamage: 1
         GivesItem: 0
     - rid: 5273703469288783959
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 1000
-        ToolDamage: 1
+        ToolDamage: 0.5
         GivesItem: 1
     - rid: 5273703469288783975
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 12
-        ToolDamage: 2
+        ToolDamage: 1
         GivesItem: 0
     - rid: 5273703469288783976
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 800
-        ToolDamage: 1
+        ToolDamage: 0.5
         GivesItem: 1
     - rid: 5273703790595276884
       type: {class: TooltipTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
@@ -128,23 +128,23 @@ MonoBehaviour:
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 400
-        ToolDamage: 1
+        ToolDamage: 0.5
         GivesItem: 1
     - rid: 5818089297814487234
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 8
-        ToolDamage: 2
+        ToolDamage: 1
         GivesItem: 0
     - rid: 6083762182251610189
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 12
-        ToolDamage: 2
+        ToolDamage: 1
         GivesItem: 0
     - rid: 6083762182251610190
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 600
-        ToolDamage: 1
+        ToolDamage: 0.5
         GivesItem: 1

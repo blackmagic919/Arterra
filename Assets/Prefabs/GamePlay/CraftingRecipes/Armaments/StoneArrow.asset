@@ -19,10 +19,10 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - StoneArrow
-    - Feather
-    - Wood
-    - Stone
+    - M:StoneArrow
+    - M:Feather
+    - M:Wood
+    - M:Stone
   Recipe:
     value:
       materials:

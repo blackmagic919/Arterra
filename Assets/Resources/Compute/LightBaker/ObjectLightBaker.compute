@@ -1,4 +1,5 @@
 #pragma kernel BakeLights
+#pragma multi_compile _ REGION_MAP_PAGED
 
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -19,6 +20,8 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
     uint2 SubChunkInfo = LoadLightUpdate(ind); //x -> chunk index, y -> subchunk index
     CInfo cHandle = LoadChunkAddress(SubChunkInfo.x);
     if(cHandle.address == 0) return;
+    if(!IsLightWritePage(cHandle.address)) return;
+    uint mapOffset = RegionMapOffset(cHandle.address);
 
     uint3 SubChunkOrigin; uint sChunkAxis = subChunksAxis;
     SubChunkOrigin.x = (SubChunkInfo.y / (sChunkAxis * sChunkAxis));
@@ -36,7 +39,7 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
         uint mIndex = indexFromCoord(mapCoord);
 
         int3 mC = 0; uint Shadow = 0;
-        if (((_MemoryBuffer[cHandle.address + mIndex] >> 8) & 0xFF) < IsoLevel) {
+        if (((_MemoryBuffer[mapOffset + mIndex] >> 8) & 0xFF) < IsoLevel) {
             [unroll] for(int j = 0; j < 6; j++){
                 int3 nCoord = ((int3)mapCoord) + dp[j];
                 uint light = SampleLumin(nCoord, cHandle);
@@ -47,7 +50,7 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
         mC = max(mC - skipInc, (int3)SampleBaseLight(mapCoord, cHandle.address)); 
         uint light = (mC.x & 0x1F) | ((mC.y & 0x1F) << 5) | ((mC.z & 0x1F) << 10);
 
-        uint address = cHandle.address + chunkLMOffset + mIndex/2;
+        uint address = mapOffset + chunkLMOffset + mIndex/2;
         uint Illumin = _MemoryBuffer[address];
         uint nIllumin = (mIndex % 2 == 0) ? (Illumin & 0xFFFF8000) | light
                     :  (Illumin & 0x8000FFFF) | (light << 16);
@@ -73,10 +76,10 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
     SubChunkOrigin /= subChunkSize;
     //Set Neighbor Propogation Flags
     uint SIndex = indexFromCoordManual(SubChunkOrigin, subChunksAxis);
-    int address = cHandle.address + chunkLHOffset + SIndex/4; uint shift = (SIndex % 4) * 8;
+    uint shift = (SIndex % 4) * 8;
     //Set the neighboring bits
-    InterlockedAnd(_MemoryBuffer[address], ~(0x3F << shift));
-    InterlockedOr(_MemoryBuffer[address], ((isDirty >> 8) & 0x3F) << shift);
+    InterlockedAnd(LightDirtyWord(cHandle.address, SIndex / 4), ~(0x3F << shift));
+    InterlockedOr(LightDirtyWord(cHandle.address, SIndex / 4), ((isDirty >> 8) & 0x3F) << shift);
     //Set the new neighboring bits as well as add dirty subchunk if not already
     if(isDirty & 0x40) AddDirtySubchunk(cHandle, SubChunkOrigin, 0x40);
     [unroll]for(int j = 0; j < 6; j++){

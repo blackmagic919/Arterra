@@ -297,13 +297,19 @@ namespace Arterra.GamePlay{
                 token.ThrowIfCancellationRequested();
                 uint index = (uint)Config.CURRENT.Generation.Entities.RetrieveIndex("Player");
                 replacement = (BehaviorEntity.Animal)Config.CURRENT.Generation.Entities.Reg[(int)index].Entity;
-                SetLocalPlayer(replacement);
-                await CreatePendingPlayerAsync(replacement, index, anchor, token);
+                if (initializing) {
+                    SetLocalPlayer(replacement);
+                    await CreatePendingPlayerAsync(replacement, index, anchor, token);
 
-                // A first player starts the streaming driver before its placement can finish.
-                if (initializing) completed?.Invoke();
-                await StartupPlacer.ResolveAsync(anchor, replacement, () => ReferenceEquals(data, replacement), token,
-                    () => FinishLocalPlayer(initializing ? null : completed, previous));
+                    // A first player starts the streaming driver before its placement can finish.
+                    completed?.Invoke();
+                    await StartupPlacer.ResolveAsync(anchor, replacement, () => ReferenceEquals(data, replacement), token,
+                        () => FinishLocalPlayer(null, previous));
+                } else {
+                    await PlaceRespawnAsync(previous, replacement, index, anchor, token,
+                        () => ReferenceEquals(data, previous), () => SetLocalPlayer(replacement),
+                        () => FinishLocalPlayer(completed));
+                }
             } catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception exception) {
                 Debug.LogException(exception);
@@ -311,7 +317,7 @@ namespace Arterra.GamePlay{
                     SetLocalPlayer(previous);
                 ReleasePendingPlayer(replacement);
                 if (initializing) PauseHandler.Exit();
-                else GameOverHandler.Activate();
+                else GameOverHandler.RestoreAfterFailedRespawn();
             } finally {
                 if (!token.IsCancellationRequested) {
                     if (replacement != null) pendingPlacement.Remove(replacement);
@@ -330,23 +336,23 @@ namespace Arterra.GamePlay{
                 throw new OperationCanceledException();
             uint index = (uint)Config.CURRENT.Generation.Entities.RetrieveIndex("Player");
             var replacement = (BehaviorEntity.Animal)Config.CURRENT.Generation.Entities.Reg[(int)index].Entity;
-            RegisterPlayer(peer, replacement);
-            await PlacePeerAsync(peer, replacement, index, anchor, previous, token, () => {
-                previous.eventCtrl.RaiseEvent(GameEvent.Entity_Respawn, previous.info.rtEntityId,
-                    replacement.info.rtEntityId, null, local: true);
-                capture(replacement);
-            });
+            await PlacePeerAsync(peer, replacement, index, anchor, previous, token, () => capture(replacement));
             return replacement;
         }
 
         private static async Task PlacePeerAsync(NetPeer peer, BehaviorEntity.Animal player, uint index, int3 anchor,
             BehaviorEntity.Animal previous, CancellationToken token, Action placed = null) {
             try {
-                await CreatePendingPlayerAsync(player, index, anchor, token);
-                await StartupPlacer.ResolveAsync(anchor, player, IsCurrent, token, placed);
+                if (previous == null) {
+                    await CreatePendingPlayerAsync(player, index, anchor, token);
+                    await StartupPlacer.ResolveAsync(anchor, player, () => IsCurrent(player), token);
+                } else {
+                    await PlaceRespawnAsync(previous, player, index, anchor, token,
+                        () => IsCurrent(previous), () => RegisterPlayer(peer, player), placed);
+                }
             } catch {
                 if (!token.IsCancellationRequested) {
-                    if (IsCurrent()) {
+                    if (IsCurrent(player)) {
                         if (previous == null) Players.TryRemove(peer, out _);
                         else RegisterPlayer(peer, previous);
                     }
@@ -357,16 +363,31 @@ namespace Arterra.GamePlay{
                 if (!token.IsCancellationRequested) pendingPlacement.Remove(player);
             }
 
-            bool IsCurrent() => Players.TryGetValue(peer, out var current) && ReferenceEquals(current, player);
+            bool IsCurrent(BehaviorEntity.Animal expected) =>
+                Players.TryGetValue(peer, out var current) && ReferenceEquals(current, expected);
         }
 
-        private static async Task CreatePendingPlayerAsync(BehaviorEntity.Animal player, uint index, int3 anchor,
-            CancellationToken token) {
+        private static Task PlaceRespawnAsync(BehaviorEntity.Animal previous, BehaviorEntity.Animal replacement,
+            uint index, int3 anchor, CancellationToken token, Func<bool> isCurrent, Action bind, Action placed) {
+            // Chunk offload retains the current player. Keep that protection until the spawn terrain is ready.
+            return StartupPlacer.ResolvePositionAsync(anchor, () => previous.active && isCurrent(), token, position => {
+                bind();
+                return CreatePendingPlayerAsync(replacement, index, position, token, () => {
+                    previous.eventCtrl.RaiseEvent(GameEvent.Entity_Respawn, previous.info.rtEntityId,
+                        replacement.info.rtEntityId, null, local: true);
+                    placed?.Invoke();
+                });
+            });
+        }
+
+        private static async Task CreatePendingPlayerAsync(BehaviorEntity.Animal player, uint index, int3 position,
+            CancellationToken token, Action initialized = null) {
             pendingPlacement.Add(player);
             var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var cancellation = token.Register(() => completion.TrySetCanceled());
-            EntityManager.CreateEntity(anchor, index, player, () => {
+            EntityManager.CreateEntity(position, index, player, () => {
                 playerIds.Add(player.info.rtEntityId);
+                initialized?.Invoke();
                 completion.TrySetResult(true);
             }, error => completion.TrySetException(error), token);
             await completion.Task;
@@ -383,31 +404,52 @@ namespace Arterra.GamePlay{
             if (respawning || data == null) return;
             respawning = true;
             var previous = data;
+            var transport = TransportManager.Instance;
+            uint session = transport.SessionVersion;
             try {
                 var replacement = await PlayerConnection.RespawnAsync(previous.info.rtEntityId);
+                var install = new CancellationTokenSource();
+                Exception preparationError = null;
+
+                // Chunk streaming can install a replica before the host finishes transferring the old player's state.
+                // Queue the release directly before deserialization so the respawn snapshot takes precedence.
                 EntityManager.AddHandlerEvent(() => {
-                    if (!ReferenceEquals(data, previous) || !TransportManager.Instance.IsRunning) {
-                        respawning = false;
+                    if (!ReferenceEquals(data, previous) || !IsCurrentSession()) {
+                        install.Cancel();
                         return;
                     }
-                    bool exists = EntityManager.TryGetEntity(replacement.info.rtEntityId, out var existing);
-                    SetLocalPlayer(exists ? (BehaviorEntity.Animal)existing : replacement);
-                    if (exists) {
-                        SetPlayerBindings(data, false);
-                        SetPlayerBindings(data, true);
-                        FinishLocalPlayer(completed);
-                    } else EntityManager.DeserializeEntity(data, () => FinishLocalPlayer(completed), error => {
-                        respawning = false;
-                        Debug.LogException(error);
-                        GameOverHandler.Activate();
-                    });
+                    try {
+                        EntityManager.ReleaseE(replacement.info.rtEntityId);
+                        SetLocalPlayer(replacement);
+                    } catch (Exception exception) {
+                        preparationError = exception;
+                        install.Cancel();
+                    }
                 });
+                EntityManager.DeserializeEntity(replacement, () => {
+                    FinishLocalPlayer(completed);
+                    install.Dispose();
+                }, error => {
+                    bool canceled = install.IsCancellationRequested;
+                    install.Dispose();
+                    if (preparationError != null || !canceled) FailRespawn(preparationError ?? error);
+                    else if (IsCurrentSession()) {
+                        respawning = false;
+                        LoadingHandler.Dismiss();
+                    }
+                }, install.Token);
             } catch (Exception exception) {
-                respawning = false;
-                Debug.LogException(exception);
-                if (ReferenceEquals(data, previous) && TransportManager.Instance.IsRunning) GameOverHandler.Activate();
+                FailRespawn(exception);
             }
 
+            bool IsCurrentSession() => transport.IsRunning && transport.SessionVersion == session;
+
+            void FailRespawn(Exception exception) {
+                Debug.LogException(exception);
+                if (!IsCurrentSession()) return;
+                respawning = false;
+                GameOverHandler.RestoreAfterFailedRespawn();
+            }
         }
 
         private static BehaviorEntity.Animal SetLocalPlayer(BehaviorEntity.Animal replacement) {

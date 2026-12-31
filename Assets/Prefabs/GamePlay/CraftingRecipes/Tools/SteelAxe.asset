@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - SteelAxe
-    - Wood
-    - Steel
+    - M:SteelAxe
+    - M:Wood
+    - M:Steel
   Recipe:
     value:
       materials:

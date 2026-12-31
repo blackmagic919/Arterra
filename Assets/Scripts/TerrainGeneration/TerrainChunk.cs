@@ -52,14 +52,13 @@ namespace Arterra.Engine.Terrain{
         protected Configuration.Quality.Terrain rSettings;
         /// <exclude />
         protected MeshRenderer meshRenderer;
+        private GPUMapManager.Map mapSource;
         /// <exclude />
         protected readonly MeshFilter meshFilter;
         /// <exclude />
         protected readonly float IsoLevel;
         /// <exclude />
         protected readonly int mapChunkSize;
-        /// <exclude />
-        protected int mapSkipInc => 1 << depth;
         /// <summary> The manager for geo-shaded geometry generation </summary>
         public readonly SubChunkShaderGraph GeoShaders;
         /// <summary> The status of the chunk which describes the type of generation that needs to be done. </summary>
@@ -257,8 +256,12 @@ namespace Arterra.Engine.Terrain{
         public void Kill() {
             if (!active) return;
             active = false;
+            CancelMapGeneration();
+            GPUMapManager.ReleaseMap(mapSource);
             octree.ReapChunk(index);
         }
+
+        protected virtual void CancelMapGeneration() { }
 
         /// <summary>
         /// Releases all information associated with the chunk in various systems
@@ -280,6 +283,7 @@ namespace Arterra.Engine.Terrain{
         /// additional information that needs to be released, it should override this function to release that information.
         /// </summary>
         public virtual void ReleaseChunk() {
+            GPUMapManager.ReleaseMap(mapSource);
             ClearFilter(); //Releases Mesh Data
             GeoShaders?.Release(); //Release geoShader Geometry
             Generator.Pipeline?.Release();
@@ -292,6 +296,7 @@ namespace Arterra.Engine.Terrain{
         /// </summary>
         public void ReflectChunk() {
             if (!active) return; //Can't reflect a chunk that hasn't been read yet
+            if (mapSource != null) mapSource.NeedsUpdate = true;
             status.SetMap = Status.Initiate(status.SetMap);
             status.UpdateMesh = Status.Initiate(status.UpdateMesh);
         }
@@ -302,7 +307,8 @@ namespace Arterra.Engine.Terrain{
         /// </summary>
         public void ReflectChunkThread() {
             if (!active) return;
-            System.Threading.Interlocked.CompareExchange(ref status._setMap, (int)Status.State.Pending, (int)Status.State.Finished);
+            if (System.Threading.Interlocked.CompareExchange(ref status._setMap, (int)Status.State.Pending,
+                (int)Status.State.Finished) == (int)Status.State.Finished && mapSource != null) mapSource.NeedsUpdate = true;
             System.Threading.Interlocked.CompareExchange(ref status._updateMesh, (int)Status.State.Pending, (int)Status.State.Finished);
         }
 
@@ -339,13 +345,14 @@ namespace Arterra.Engine.Terrain{
             meshInfo.Release();
         }
 
-        /// <summary> Whether or not <see cref="CreateMesh"/> can be called safely for this chunk.</summary>
-        /// <returns></returns>
-        protected virtual bool CanCreateMesh() {
-            int3 MinGCoord = origin - mapChunkSize; int3 MaxGCoord = origin + size + mapChunkSize;
-            Status dependentStatus = GetRegionMinimalStatus(MinGCoord, MaxGCoord);
-            if (dependentStatus.PublishMap != Status.State.Finished) return false;
-            return GPUMapManager.TryAccessRegionWithGraphics(MinGCoord, MaxGCoord, GraphicsRendering);
+        /// <summary>Checks availability of the maps sampled by the mesh.</summary>
+        protected bool CanCreateMesh() => status.PublishMap == Status.State.Finished && status.SetMap == Status.State.Finished &&
+            GPUMapManager.TryGetInput(mapSource, out _) && MeshGenerator.AreBorderMapsReady(origin, depth, mapChunkSize);
+
+        protected void CollectMeshMaps() {
+            if (!GPUMapManager.TryGetInput(mapSource, out var input))
+                throw new InvalidOperationException("The mesh input is unavailable.");
+            Generator.MeshCreator.CollectMaps(input, origin, depth, mapChunkSize);
         }
 
         /// <summary>
@@ -375,12 +382,13 @@ namespace Arterra.Engine.Terrain{
                     ArterraRuntime.Register(new () {
                         task = () => PublishMap(), id = (int)priorities.generation,
                         cancelToken = () => !Active,
-                        processToken = () => subscription.Chunk.HasGraphicsMap || subscription.Ready.IsCompleted
+                        processToken = () => (subscription.Chunk.HasGraphicsMap || subscription.Ready.IsCompleted) && GPUMapManager.CanStage(CCoord, depth)
                     });
                 } else if (status.PublishMap == Status.State.Finished && status.SetMap == Status.State.Pending) {
                     status.SetMap = Status.State.InProgress;
                     ArterraRuntime.Register(new () {
-                        task = () => SetChunkData(), id = (int)priorities.generation, cancelToken = () => !Active
+                        task = () => SetChunkData(), id = (int)priorities.generation, cancelToken = () => !Active,
+                        processToken = () => subscription.Chunk.HasMap && GPUMapManager.CanStageEdits(mapSource)
                     });
                 }
                 if (status.UpdateMesh == Status.State.Pending) {
@@ -411,8 +419,7 @@ namespace Arterra.Engine.Terrain{
                         source = graphics.Work.Transfer;
                         graphics.SetBufferData(source, chunk.ChunkData, chunk.Offset, 0, chunk.Length);
                     }
-                    if (GPUMapManager.RegisterChunkReal(chunk.CCoord, 0, source, sourceOffset) < 0)
-                        throw new InvalidOperationException("Chunk is outside the client's GPU cache region.");
+                    mapSource = GPUMapManager.Stage(CCoord, depth, source, sourceOffset, padded: false);
                     status.UpdateMap = Status.State.Finished;
                     _ = FinishPublicationAsync();
                     callback?.Invoke();
@@ -428,12 +435,14 @@ namespace Arterra.Engine.Terrain{
                         } catch (OperationCanceledException) { }
                         catch (Exception exception) {
                             if (!Active) return;
+                            GPUMapManager.ReleaseMap(mapSource);
                             status.PublishMap = Status.State.Failed;
                             status.UpdateMesh = Status.State.Failed;
                             Debug.LogException(exception);
                         }
                     }
                 } catch (Exception exception) {
+                    GPUMapManager.ReleaseMap(mapSource);
                     status.PublishMap = Status.State.Failed;
                     status.UpdateMesh = Status.State.Failed;
                     Debug.LogException(exception);
@@ -441,9 +450,10 @@ namespace Arterra.Engine.Terrain{
             }
 
             protected override void CreateMesh(Action<ReadbackTask<TVert>.SharedMeshInfo> UpdateCallback = null) {
-                Generator.MeshCreator.GenerateRealMesh(CCoord, IsoLevel, mapChunkSize, neighborDepth);
-                if (!GPUMapManager.TryBindRegionOperation(origin - mapChunkSize, origin + size + mapChunkSize, Generator.MeshCreator.GetGraphicsContext()))
-                    throw new InvalidOperationException("Mesh generation requires an accessible map region.");
+                CollectMeshMaps();
+                Generator.MeshCreator.GenerateMesh(mapChunkSize, IsoLevel);
+                if (neighborDepth != 0) Generator.MeshCreator.GenerateTransition(neighborDepth, mapChunkSize, IsoLevel);
+                Generator.MeshCreator.GenerateModels(mapChunkSize, CCoord);
                 ClearFilter(); octree.ReapChunk(index);
 
                 Map.Creator.GeoGenOffsets bufferOffsets = Map.Creator.bufferOffsets;
@@ -459,14 +469,10 @@ namespace Arterra.Engine.Terrain{
 
             private void SetChunkData(Action callback = null) {
                 if (!CPUMapManager.TryGetChunkInfo(CCoord, out var map) || !map.HasMap) return;
-                GraphicsGeneration.SetBufferData(GraphicsGeneration.Work.Transfer, map.ChunkData, map.Offset, 0, map.Length);
-                GPUMapManager.RegisterChunkReal(CCoord, depth, GraphicsGeneration.Work.Transfer);
-                status.UpdateMap = Status.Complete(status.UpdateMap);
-                callback?.Invoke();
-            }
-
-            private void SimplifyMap(int skipInc, Action callback = null) {
-                GPUMapManager.SimplifyChunk(CCoord, skipInc);
+                if (!GPUMapManager.StageRealUpdate(mapSource, map.ChunkData, map.Offset, map.Length)) {
+                    status.SetMap = Status.State.Pending;
+                    return;
+                }
                 status.UpdateMap = Status.Complete(status.UpdateMap);
                 callback?.Invoke();
             }
@@ -484,34 +490,45 @@ namespace Arterra.Engine.Terrain{
         /// Fake chunks hence only reflect a chunk's default map data while normal chunks are capable of displaying dirty map information loaded from storage.
         /// </summary>
         public class VisualChunk : TerrainChunk, IChunkConsumer {
-            private readonly VisualChunkGenerationDriver.Subscription subscription;
+            private VisualChunkGenerationDriver.Subscription subscription;
             private Task<MapData[]> ReadSaveState;
-            private int3 sOrigin;
-            private int sChunkSize;
-            private int mapHandle;
-            private UnmanagedChunkReference unmanagedMap;
+            private MapGenerationPipeline pipeline;
+            private bool mapReserved;
 
             /// <summary> Creates a new visual chunk with the the given origin and size. <seealso cref="TerrainChunk"/> </summary>
             public VisualChunk(Transform parent, int3 origin, int size, uint octreeIndex) : base(parent, origin, size, octreeIndex) {
                 if (GPUMapManager.IsChunkRegisterable(CCoord, depth))
                     subscription = VisualChunkGenerationDriver.Local.Allocate(this, CCoord, depth);
-                ReadSaveState = null;
-                sOrigin = origin - mapSkipInc;
-                sChunkSize = mapChunkSize + 3;
-                mapHandle = -1;
+                pipeline = Generator.Pipeline;
             }
 
             /// <summary> Based upon the chunk's status, enqueues generation tasks to the <see cref="RequestQueue"/>
             /// to reflect the flags. The status is updated accordingly after the tasks are enqueued/finished. </summary>
             public override void Update() {
                 base.Update();
+                bool inCache = GPUMapManager.IsChunkRegisterable(CCoord, depth);
+                if (inCache && subscription == null) {
+                    subscription = VisualChunkGenerationDriver.Local.Allocate(this, CCoord, depth);
+                    if (status.PublishMap == Status.State.Finished) Regenerate();
+                    else if (status.ReadSaveState == Status.State.Finished)
+                        ReadSaveState = VisualChunkGenerationDriver.Local.Source.ReadVisualAsync(subscription);
+                } else if (!inCache && subscription != null && status.PublishMap == Status.State.Finished) {
+                    subscription.Release();
+                    subscription = null;
+                    status.SetMap = Status.State.Finished;
+                    if (mapSource != null) mapSource.NeedsUpdate = false;
+                }
+                if (status.PublishMap == Status.State.Finished && status.UpdateMesh == Status.State.Pending &&
+                    !GPUMapManager.HasInput(mapSource)) Regenerate();
+
                 if (subscription?.Active == true && status.PublishMap == Status.State.Finished
                     && status.SetMap == Status.State.Pending) {
+                    var editSource = subscription;
                     status.SetMap = Status.State.InProgress;
                     ArterraRuntime.Register(new () {
-                        task = ApplyMapChanges, id = (int)priorities.generation,
-                        cancelToken = () => !Active,
-                        processToken = () => GPUMapManager.TryAccessRegionWithGraphics(origin, origin + size, GraphicsGeneration)
+                        task = () => ApplyMapChanges(editSource), id = (int)priorities.generation,
+                        cancelToken = () => !Active || !editSource.Active,
+                        processToken = () => GPUMapManager.CanStageEdits(mapSource) && GPUMapManager.TryGetInput(mapSource, out _)
                     });
                 }
                 if (status.ReadSaveState == Status.State.Pending) {
@@ -520,6 +537,7 @@ namespace Arterra.Engine.Terrain{
                         task = () => ReadSavedState(),
                         id = (int)priorities.propogation,
                         cancelToken = () => !this.Active,
+                        processToken = () => GPUMapManager.CanBeginVisualMap(CCoord, depth),
                     });
                 } if (status.PublishMap == Status.State.Pending) {
                     status.PublishMap = Status.State.InProgress;
@@ -527,6 +545,7 @@ namespace Arterra.Engine.Terrain{
                         task = () => {
                             try { PublishMap(); }
                             catch (Exception exception) {
+                                GPUMapManager.ReleaseMap(mapSource);
                                 status.PublishMap = Status.State.Failed;
                                 status.UpdateMesh = Status.State.Failed;
                                 Debug.LogException(exception);
@@ -550,122 +569,86 @@ namespace Arterra.Engine.Terrain{
 
             void IChunkConsumer.ReflectChunk() => ReflectChunk();
 
-            private void ApplyMapChanges() {
-                var map = new MapData[mapChunkSize * mapChunkSize * mapChunkSize];
-                foreach (var change in subscription.Changes) map[change.Key] = change.Value;
-                subscription.Changes.Clear();
-                Generator.Pipeline.MapCreator.SetMapInfo(mapChunkSize, 0, map);
-                GPUMapManager.TranscribeMultiMap(GraphicsGeneration.Work.Transfer, CCoord, depth);
+            private void Regenerate() {
+                if (mapSource != null) mapSource.NeedsUpdate = true;
+                pipeline?.Release();
+                pipeline = MapGenerationPipeline.Build(origin, depth, true);
+                status.ReadSaveState = Status.State.Pending;
+                status.PublishMap = Status.State.Pending;
+                status.UpdateMesh = Status.Initiate(status.UpdateMesh);
+            }
+
+            private void ApplyMapChanges(VisualChunkGenerationDriver.Subscription editSource) {
+                var edits = new MapData[mapChunkSize * mapChunkSize * mapChunkSize];
+                foreach (var change in editSource.Changes) edits[change.Key] = change.Value;
+                if (!GPUMapManager.StageEdits(mapSource, edits)) {
+                    status.SetMap = Status.State.Pending;
+                    return;
+                }
+                editSource.Changes.Clear();
                 status.SetMap = Status.State.Finished;
                 status.UpdateMesh = Status.Initiate(status.UpdateMesh);
             }
 
-            /// <summary> Normal visual chunks reference directly their GPU-side map information inside the <see cref="GPUMapManager"/>, and are subscribed so
-            /// that it isn't released while the chunk is holding it. On release, it's necessary to unsubscribe to allow the map to be released </summary>
             public override void ReleaseChunk() {
+                ReleaseMapReservation();
                 subscription?.Release();
-                //if we are still holding onto the map handle, release it
-                if (mapHandle != -1) GPUMapManager.UnsubscribeHandle(mapHandle);
-                unmanagedMap?.Release(GraphicsContextId.Generation);
-                unmanagedMap = null;
+                pipeline?.Release();
                 base.ReleaseChunk();
             }
+
+            protected override void CancelMapGeneration() {
+                ReleaseMapReservation();
+                pipeline?.Cancel();
+            }
+
+            private void ReleaseMapReservation() {
+                if (!mapReserved) return;
+                mapReserved = false;
+                GPUMapManager.EndVisualMap();
+            }
+
             private void ReadSavedState() {
-                Generator.Pipeline.Start();
+                pipeline.Start();
                 ReadSaveState = subscription != null
                     ? VisualChunkGenerationDriver.Local.Source.ReadVisualAsync(subscription)
                     : Task.FromResult<MapData[]>(null);
+                GPUMapManager.BeginVisualMap();
+                mapReserved = true;
                 status.ReadSaveState = Status.Complete(status.ReadSaveState);
             }
 
             private bool CanPublishMap() {
-                if (status.ReadSaveState != Status.State.Finished) return false;
-                return ReadSaveState.IsCompleted && Generator.Pipeline.Completion.IsCompleted;
+                return status.ReadSaveState == Status.State.Finished && ReadSaveState.IsCompleted &&
+                    pipeline.Completion.IsCompleted;
             }
 
-            /// <summary>
-            /// A chunk is a normal visual chunk if it can be registered in the <see cref="GPUMapManager"/>. Otherwise, it is a fake visual chunk.
-            /// For a fake visual chunk, ReadMapData does nothing because it will be lost immediately after generation as it is not cached anywhere.
-            /// For a normal visual chunk, ReadMapData generates the default map information and registeres it into the <see cref="GPUMapManager"/>,
-            /// then it reads any dirty maps from storage and replaces the default map information within the <see cref="GPUMapManager"/>'s dictionary
-            /// with the dirty map information.
-            /// </summary> <param name="callback"><see cref="TerrainChunk.PublishMap(Action)"/></param>
             protected override void PublishMap(Action callback = null) {
-                GraphicsResourceContext gpuContext = GraphicsGeneration;
-                Generator.Pipeline.Completion.GetAwaiter().GetResult();
-                ReadSaveState.GetAwaiter().GetResult(); //Copy to working buffer
-                Generator.Pipeline.CopyTo(gpuContext.Work.Scratch, Map.Creator.bufferOffsets.mapStart);
-                Generator.Pipeline.ReleaseMap();
-
-                if (subscription == null || !GPUMapManager.IsChunkRegisterable(CCoord, depth)) {
-                    subscription?.Release();
-                    Map.Creator.GeoGenOffsets fakeOffsets = Map.Creator.bufferOffsets;
-                    unmanagedMap = GPUMapManager.RegisterChunkUnmanaged(
-                        gpuContext.Work.Scratch, fakeOffsets.mapStart, gpuContext.id);
-                    if (unmanagedMap == null)
-                        return;
+                try {
+                    pipeline.Completion.GetAwaiter().GetResult();
+                    var edits = ReadSaveState.GetAwaiter().GetResult();
+                    if (subscription?.Changes.Count > 0) {
+                        edits ??= new MapData[mapChunkSize * mapChunkSize * mapChunkSize];
+                        foreach (var change in subscription.Changes) edits[change.Key] = change.Value;
+                    }
+                    pipeline.GetMap(out var source, out int offset);
+                    mapSource = GPUMapManager.Stage(CCoord, depth, source, offset, padded: true, edits: edits);
+                    subscription?.Changes.Clear();
+                    pipeline.ReleaseMap();
+                    ReadSaveState = null;
                     status.UpdateMap = Status.State.Finished;
                     callback?.Invoke();
-                    return;
+                } finally {
+                    ReleaseMapReservation();
                 }
-
-                Map.Creator.GeoGenOffsets bufferOffsets = Map.Creator.bufferOffsets;
-                if (mapHandle != -1) GPUMapManager.UnsubscribeHandle(mapHandle);
-                mapHandle = GPUMapManager.RegisterChunkVisual(CCoord, depth, gpuContext.Work.Scratch, bufferOffsets.mapStart);
-                if (mapHandle == -1) return;
-
-                MapData[] info;
-                info = ReadSaveState.Result ?? new MapData[mapChunkSize * mapChunkSize * mapChunkSize];
-                foreach (var change in subscription.Changes) info[change.Key] = change.Value;
-                subscription.Changes.Clear();
-                //Consume this resource to stop extra memory usage
-                ReadSaveState.Dispose(); ReadSaveState = null;
-
-                Generator.Pipeline.MapCreator.SetMapInfo(mapChunkSize, 0, info);
-                GPUMapManager.TranscribeMultiMap(gpuContext.Work.Transfer, CCoord, depth);
-                //Subscribe once more so the chunk can't be released while we hold its handle
-                GPUMapManager.SubscribeHandle((uint)mapHandle);
-                status.UpdateMap = Status.State.Finished;
-                callback?.Invoke();
             }
 
-            protected override bool CanCreateMesh() {
-                if (status.PublishMap != Status.State.Finished || status.SetMap != Status.State.Finished) return false;
-                if (unmanagedMap != null)
-                    return unmanagedMap.CanAccess(GraphicsRendering);
-                return base.CanCreateMesh();
-            }
-
-            /// <summary>
-            /// A visual chunk is fake if it does not have any cached information in the <see cref="GPUMapManager"/>.
-            /// If it is a fake visual chunk, it will generate the default map information and create the mesh.
-            /// If it is a normal visual chunk, it will create the mesh using the cached map information in the <see cref="GPUMapManager"/>.
-            /// </summary> <param name="UpdateCallback"><see cref="TerrainChunk.CreateMesh(Action{ReadbackTask{TVert}.SharedMeshInfo})"/></param>
             protected override void CreateMesh(Action<ReadbackTask<TVert>.SharedMeshInfo> UpdateCallback = null) {
-                if (unmanagedMap != null) {
-                    GraphicsResourceContext meshContext = Generator.MeshCreator.GetGraphicsContext();
-                    Map.Creator.GeoGenOffsets fakeOffsets = Map.Creator.bufferOffsets;
-                    if (!unmanagedMap.CopyTo(meshContext, meshContext.Work.Scratch,
-                        fakeOffsets.mapStart))
-                        return;
-
-                    Generator.MeshCreator.GenerateMesh(mapChunkSize, IsoLevel, false);
-                    if (neighborDepth != 0)
-                        Generator.MeshCreator.GenerateTransition(neighborDepth, mapChunkSize, IsoLevel);
-                    unmanagedMap.Release(meshContext.id);
-                    unmanagedMap = null;
-                    FinishMeshCreation();
-                    return;
-                }
-
-                if (mapHandle == -1)  return;
-                int directAddress = GPUMapManager.GetHandle(mapHandle).Address;
-                Generator.MeshCreator.GenerateVisualMesh(CCoord, directAddress, IsoLevel, mapChunkSize, depth, neighborDepth);
-                if (!GPUMapManager.TryBindRegionOperation(origin - mapChunkSize, origin + size + mapChunkSize, Generator.MeshCreator.GetGraphicsContext()))
-                    throw new InvalidOperationException("Mesh generation requires an accessible map region.");
-                //Specifically bind the handle so we safeguard against replacement
-                GPUMapManager.TryBindChunkOperation(mapHandle, Generator.MeshCreator.GetGraphicsContext()); 
+                CollectMeshMaps();
+                Generator.MeshCreator.GenerateMesh(mapChunkSize, IsoLevel, false);
+                if (neighborDepth != 0) Generator.MeshCreator.GenerateTransition(neighborDepth, mapChunkSize, IsoLevel);
                 FinishMeshCreation();
+                GPUMapManager.ReleaseTransient(mapSource);
             }
 
             private void FinishMeshCreation() {

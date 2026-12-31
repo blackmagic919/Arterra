@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - ""
-    - CrabPot
-    - Steel
-    - String
+    - M:CrabPot
+    - M:Steel
+    - M:String
   Recipe:
     value:
       materials:

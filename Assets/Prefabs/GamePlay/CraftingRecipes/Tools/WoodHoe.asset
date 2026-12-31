@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - WoodHoe
-    - Wood
-    - Plank
+    - M:WoodHoe
+    - M:Wood
+    - M:Plank
   Recipe:
     value:
       materials:

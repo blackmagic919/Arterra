@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - StonePickaxe
-    - Wood
-    - Stone
+    - M:StonePickaxe
+    - M:Wood
+    - M:Stone
   Recipe:
     value:
       materials:

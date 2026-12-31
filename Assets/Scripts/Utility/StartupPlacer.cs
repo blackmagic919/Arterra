@@ -203,8 +203,18 @@ namespace Arterra.Utils {
             return await completion.Task;
         }
 
-        internal static async Task ResolveAsync(int3 anchor, BehaviorEntity.Animal player, Func<bool> playerIsCurrent,
-            CancellationToken token, Action placed = null) {
+        internal static Task ResolveAsync(int3 anchor, BehaviorEntity.Animal player, Func<bool> playerIsCurrent,
+            CancellationToken token, Action placed = null) =>
+            ResolvePositionAsync(anchor, () => player.active && playerIsCurrent(), token, position => {
+                player.origin = position;
+                player.velocity = float3.zero;
+                player.controller?.Update();
+                placed?.Invoke();
+                return Task.CompletedTask;
+            });
+
+        internal static async Task ResolvePositionAsync(int3 anchor, Func<bool> isCurrent,
+            CancellationToken token, Func<int3, Task> place) {
             token.ThrowIfCancellationRequested();
             await chunkStreamingReady.Task;
             CheckCurrent();
@@ -232,7 +242,7 @@ namespace Arterra.Utils {
             async Task<bool> PlaceAsync(bool searchNearby) {
                 var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 using var cancellation = token.Register(() => completed.TrySetCanceled());
-                EntityManager.AddHandlerEvent(() => {
+                EntityManager.AddHandlerEvent(async () => {
                     try {
                         CheckCurrent();
                         int3 position = anchor;
@@ -253,10 +263,7 @@ namespace Arterra.Utils {
                                 throw;
                             }
                         }
-                        player.origin = position;
-                        player.velocity = float3.zero;
-                        player.controller?.Update();
-                        placed?.Invoke();
+                        await place(position);
                         completed.TrySetResult(true);
                     } catch (Exception exception) {
                         completed.TrySetException(exception);
@@ -278,7 +285,7 @@ namespace Arterra.Utils {
 
             void CheckCurrent() {
                 token.ThrowIfCancellationRequested();
-                if (!player.active || !playerIsCurrent()) throw new OperationCanceledException();
+                if (!isCurrent()) throw new OperationCanceledException();
             }
         }
 

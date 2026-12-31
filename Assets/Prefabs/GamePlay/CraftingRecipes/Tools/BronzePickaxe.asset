@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BronzePickaxe
-    - Wood
-    - Bronze
+    - M:BronzePickaxe
+    - M:Wood
+    - M:Bronze
   Recipe:
     value:
       materials:

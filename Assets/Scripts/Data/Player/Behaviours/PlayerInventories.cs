@@ -323,6 +323,7 @@ namespace Arterra.Data.Entity.Behavior {
         }
 
         public override void DisposeVisual(BehaviorEntity.Animal self) {
+            itemInfo = null;
             if (Menu == null) return;
             self.eventCtrl.RemoveEventHandler(GameEvent.Entity_OpenMaterial, DisplayMaterial);
             CPUMapManager.MetadataInstalled -= DisplayInstalledMaterial;
@@ -347,7 +348,6 @@ namespace Arterra.Data.Entity.Behavior {
             Cursor = null;
             GameObject.Destroy(Menu);
             Menu = null;
-            itemInfo = null;
         }
 
         private ItemContext GetSecondaryCxt(ItemContext cxt) => cxt.SetupScenario(self, ItemContext.Scenario.ActivePlayerSecondary);

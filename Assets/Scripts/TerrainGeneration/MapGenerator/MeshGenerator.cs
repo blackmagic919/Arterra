@@ -34,42 +34,84 @@ public class Creator {
 
     public GraphicsResourceContext GetGraphicsContext() => Graphics(GraphicsContext);
 
-    /// <summary> Generates the mesh for the <see cref="TerrainChunk.RealChunk"/> at the specified location. Involves retrieving
-    /// the saved map information stored by <see cref="GPUMapManager.RegisterChunkReal(int3, int, ComputeBuffer, int)"/>
-    /// and generating the mesh using the marching cubes algorithm. If an invalid chunk is passed, or one that does not
-    /// have a saved map, the behavior for this function is not defined. </summary>
-    /// <param name="CCoord">The coordinate in chunk space, of the <see cref="TerrainChunk.RealChunk"/> whose mesh is generated.</param>
-    /// <param name="mapContext">The context whose scratch buffer contains the generated map.</param>
-    /// <param name="IsoLevel">The density of the surface of the terrain. See <see cref="Quality.Terrain.IsoLevel"/> for more info.</param>
-    /// <param name="chunkSize">The resolution of the mesh generated for the chunk. Equivalent to the amount of entries per axis within the map saved for this chunk</param>
-    /// <param name="neighborDepths">A bitmap describing the potential difference in depth between this chunk and its neighbors,
-    /// used in generating transition information. See <see cref="OctreeTerrain.BalancedOctree.GetNeighborDepths(uint)"/> and <see cref="GenerateTransition(uint, int, float)"/>
-    /// for more info. </param>
-    public void GenerateRealMesh(int3 CCoord, float IsoLevel, int chunkSize, uint neighborDepths){
-        CollectRealMap(CCoord, chunkSize);
-        GenerateMesh(chunkSize, IsoLevel);
-        if (neighborDepths != 0) GenerateTransition(neighborDepths, chunkSize, IsoLevel);
-        GenerateModels(chunkSize, CCoord);
+    internal static bool AreBorderMapsReady(int3 origin, int depth, int chunkSize) =>
+        VisitBorderMaps(origin, depth, chunkSize, null);
+
+    internal void CollectMaps(GPUMapManager.Input input, int3 origin, int depth, int chunkSize) {
+        var context = GetGraphicsContext();
+        int kernel = meshInfoCollector.FindKernel("CollectOwn");
+        BindMapSource(context, kernel, input, chunkSize);
+        context.SetInt(meshInfoCollector, "_Visual", depth != 0 ? 1 : 0);
+        DispatchCollector(context, kernel, new int3(chunkSize + 3));
+        VisitBorderMaps(origin, depth, chunkSize, context);
     }
-    /// <summary> Generates the mesh for a <see cref="TerrainChunk.VisualChunk"><b>normal</b> visual chunk </see> at the specified location. Normal
-    /// visual chunks have stored map information through <see cref="GPUMapManager.RegisterChunkVisual(int3, int, ComputeBuffer, int)"/>, but
-    /// because they can border fake chunks, they must also contain some default out-of-bound information in case they can't find it from
-    /// their neighbors. </summary>
-    /// <param name="CCoord">The coordinate in chunk space of the origin of the chunk. </param>
-    /// <param name="defAddress">The address within an <see cref="GPUMapManager.DirectAddress">indirect address buffer</see>
-    /// of the address of the base map information for the visual chunk. This includes dirty information belonging to the chunk
-    /// as well as the default map for entries outside its own bounds but needed for mesh generation. </param>
-    /// <param name="IsoLevel">The density of the surface of the terrain. See <see cref="Quality.Terrain.IsoLevel"/> for more info.</param>
-    /// <param name="chunkSize">The resolution of the mesh generated for the chunk. Equivalent to the amount of entries per axis within the map saved for this chunk</param>
-    /// <param name="depth">The distance of the chunk from a leaf node within the <see cref="OctreeTerrain.BalancedOctree">chunk octree</see>. Identifies
-    /// the size of the chunk relative to a <see cref="TerrainChunk.RealChunk"> real chunk </see>. See <see cref="TerrainChunk.depth"/> for more info.</param>
-    /// <param name="neighborDepths">A bitmap describing the potential difference in depth between this chunk and its neighbors,
-    /// used in generating transition information. See <see cref="OctreeTerrain.BalancedOctree.GetNeighborDepths(uint)"/> and <see cref="GenerateTransition(uint, int, float)"/>
-    /// for more info. </param>
-    public void GenerateVisualMesh(int3 CCoord, int defAddress, float IsoLevel, int chunkSize, int depth, uint neighborDepths){
-        CollectVisualMap(CCoord, defAddress, chunkSize, depth);
-        GenerateMesh(chunkSize, IsoLevel, false);
-        if (neighborDepths != 0) GenerateTransition(neighborDepths, chunkSize, IsoLevel);
+
+    private static bool VisitBorderMaps(int3 origin, int depth, int chunkSize, GraphicsResourceContext context) {
+        bool visual = depth != 0;
+        if (visual && !GPUMapManager.IsChunkRegisterable(origin / chunkSize, depth)) return true;
+
+        int step = 1 << depth;
+        int3 sampleOrigin = origin - step;
+        int axis = chunkSize + 3;
+        int3 sampleEnd = sampleOrigin + (axis - 1) * step + 1;
+        return OctreeTerrain.octree.VisitLeaves(sampleOrigin, sampleEnd, (sourceOrigin, sourceDepth) => {
+            if ((sourceDepth == depth && sourceOrigin.Equals(origin)) || (visual && sourceDepth > depth) ||
+                !GPUMapManager.IsChunkRegisterable(sourceOrigin / chunkSize, sourceDepth)) return true;
+
+            int sourceSize = chunkSize << sourceDepth;
+            int3 first = (math.max(sourceOrigin - sampleOrigin, 0) + step - 1) / step;
+            int3 limit = math.min((sourceOrigin + sourceSize - sampleOrigin + step - 1) / step, axis);
+            if (math.any(first >= limit)) return true;
+
+            if (context == null) {
+                if (!OctreeTerrain.octree.TryGetLeafStatus(sourceOrigin, sourceDepth, out var status) ||
+                    status.PublishMap == TerrainChunk.Status.State.Failed) return true;
+                return status.PublishMap == TerrainChunk.Status.State.Finished &&
+                    status.SetMap == TerrainChunk.Status.State.Finished &&
+                    GPUMapManager.TryGetMeshSource(sourceOrigin, sourceDepth, out _);
+            }
+            if (GPUMapManager.TryGetMeshSource(sourceOrigin, sourceDepth, out var input))
+                CollectNeighbor(context, input, sampleOrigin, step, sourceOrigin, 1 << sourceDepth,
+                    first, limit - first, chunkSize, visual);
+            return true;
+        });
+    }
+
+    private static void CollectNeighbor(GraphicsResourceContext context, GPUMapManager.Input input, int3 sampleOrigin,
+        int step, int3 sourceOrigin, int sourceStep, int3 first, int3 count, int chunkSize, bool visual) {
+        int kernel = meshInfoCollector.FindKernel("CollectNeighbor");
+        BindMapSource(context, kernel, input, chunkSize);
+        context.SetInts(meshInfoCollector, "_SampleOrigin", ToInts(sampleOrigin));
+        context.SetInt(meshInfoCollector, "_SampleStep", step);
+        context.SetInts(meshInfoCollector, "_SourceOrigin", ToInts(sourceOrigin));
+        context.SetInt(meshInfoCollector, "_SourceStep", sourceStep);
+        context.SetInts(meshInfoCollector, "_FirstSample", ToInts(first));
+        context.SetInts(meshInfoCollector, "_SampleCount", ToInts(count));
+        context.SetInt(meshInfoCollector, "_Visual", visual ? 1 : 0);
+        int radius = GPUMapManager.numChunksRadius;
+        context.SetInts(meshInfoCollector, "_CacheMin", ToInts(OctreeTerrain.ViewPosCS - radius));
+        context.SetInts(meshInfoCollector, "_CacheEnd", ToInts(OctreeTerrain.ViewPosCS + radius + 1));
+        DispatchCollector(context, kernel, count);
+    }
+
+    private static int[] ToInts(int3 v) => new[] { v.x, v.y, v.z };
+
+    private static void BindMapSource(GraphicsResourceContext context, int kernel, GPUMapManager.Input input, int chunkSize) {
+        context.SetBuffer(meshInfoCollector, kernel, "_SourceMap", input.Buffer);
+        context.SetBuffer(meshInfoCollector, kernel, "MapData", context.Work.Scratch);
+        context.SetInt(meshInfoCollector, "bSTART_map", Map.Creator.bufferOffsets.mapStart);
+        context.SetInt(meshInfoCollector, "numPointsPerAxis", chunkSize + 3);
+        context.SetInt(meshInfoCollector, "mapChunkSize", chunkSize);
+        context.SetInt(meshInfoCollector, "_SourceOffset", input.Offset);
+        context.SetInt(meshInfoCollector, "_SourcePadded", input.Padded ? 1 : 0);
+        context.SetInt(meshInfoCollector, "_SourcePacked", input.Packed ? 1 : 0);
+    }
+
+    private static void DispatchCollector(GraphicsResourceContext context, int kernel, int3 count) {
+        meshInfoCollector.GetKernelThreadGroupSizes(kernel, out uint x, out uint y, out uint z);
+        var group = new int3((int)x, (int)y, (int)z);
+        int3 dispatch = (count + group - 1) / group;
+        context.Dispatch(meshInfoCollector, kernel, dispatch.x, dispatch.y, dispatch.z);
     }
 
     public static void PresetData(GraphicsContextId graphicsContext = GraphicsContextId.Rendering) {
@@ -97,17 +139,6 @@ public class Creator {
         gpuContext.SetInt(transVoxelGenerator, "bSTART_waterT", bufferOffsets.waterTriStart);
 
 
-        int kernel = meshInfoCollector.FindKernel("CollectReal");
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "MapData", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "_MemoryBuffer", GPUMapManager.Storage);
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "_ChunkAddressDict", GPUMapManager.Address);
-        kernel = meshInfoCollector.FindKernel("CollectVisual");
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "MapData", gpuContext.Work.Scratch);
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "_MemoryBuffer", GPUMapManager.Storage);
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "_ChunkAddressDict", GPUMapManager.Address);
-        gpuContext.SetBuffer(meshInfoCollector, kernel, "_AddressDict", GPUMapManager.DirectAddress);
-        gpuContext.SetInt(meshInfoCollector, "bSTART_map", bufferOffsets.mapStart);
-
         CustomModelRenderer.PresetData(graphicsContext);
     }
 
@@ -115,57 +146,6 @@ public class Creator {
         ComputeBuffer scratch = context.Work.Scratch;
         context.SetBuffer(shader, kernel, "MeshScratch", scratch);
     }
-    /// <summary> Collects the map data for a <see cref="TerrainChunk.RealChunk">real chunk</see>. Retrieves the map data stored in a hashmap by <see cref="GPUMapManager"/>
-    /// and copies it into <see cref="GraphicsGeneration.Work.Scratch">working memory</see> where it can be accessed easier.
-    /// Out-of-bound map information necessary for mesh generation is additionally copied; more accurately the first and last two
-    /// entries of each axis of the map are retrieved from the stored map data submitted by neighboring chunks, discoverable through
-    /// the hashmap managed by <see cref="GPUMapManager"/>. To avoid gaps, a real chunk that invokes this function should avoid bordering
-    /// <see cref="TerrainChunk.VisualChunk"><b>fake</b> visual</see> chunks that are not saved at all and hence not discoverable. </summary>
-    /// <param name="CCoord">The coordinate in chunk space of the origin of the chunk.</param>
-    /// <param name="chunkSize">The resolution of the mesh generated for the chunk. Equivalent to the amount of entries per axis within the map saved for this chunk.
-    /// The amount of points in the map retrieved by this function is (<paramref name="chunkSize"/>+3)^3</param>
-    public void CollectRealMap(int3 CCoord, int chunkSize){
-        GraphicsResourceContext gpuContext = GetGraphicsContext();
-        int fChunkSize = chunkSize + 3;
-        gpuContext.SetInts(meshInfoCollector, ShaderIDProps.CCoord, new int[]{CCoord.x, CCoord.y, CCoord.z});
-        gpuContext.SetInt(meshInfoCollector, ShaderIDProps.NumPointsPerAxis, fChunkSize);
-        gpuContext.SetInt(meshInfoCollector, ShaderIDProps.MapChunkSize, chunkSize);
-
-        int kernel = meshInfoCollector.FindKernel("CollectReal");
-        meshInfoCollector.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out _, out _);
-        int numThreadsAxis = Mathf.CeilToInt(fChunkSize / (float)threadGroupSize);
-        gpuContext.Dispatch(meshInfoCollector, kernel, numThreadsAxis, numThreadsAxis, numThreadsAxis);
-    }
-
-    /// <summary> Collects the map data for a <see cref="TerrainChunk.VisualChunk">normal visual chunk</see>. Retrieves the map data stored in a hashmap by <see cref="GPUMapManager"/>
-    /// and copies it into <see cref="GraphicsRendering.Work.Scratch">working memory</see> where it can be accessed easier. Out-of-bound map information necessary for mesh
-    /// generation is additionally copied; more accurately the first and last two entries of each axis of the map are retrieved from the stored map data submitted by
-    /// neighboring chunks, discoverable through the hashmap managed by <see cref="GPUMapManager"/>. Because a normal visual chunk can border fake visual chunks which
-    /// are only capable of reflecting the readonly default map information, each normal visual chunk also contains neighboring default map information which it may copy when
-    /// collecting if it cannot discover its neighbors. </summary>
-    /// <param name="CCoord">The coordinate in chunk space of the origin of the chunk.</param>
-    /// <param name="defaultAddress">The address within an <see cref="GPUMapManager.DirectAddress">indirect address buffer</see>
-    /// of the address of the base map information for the visual chunk. This includes dirty information belonging to the chunk
-    /// as well as the default map for entries outside its own bounds. </param>
-    /// <param name="chunkSize">The resolution of the mesh generated for the chunk. Equivalent to the amount of entries per axis within the map saved for this chunk.
-    /// The amount of points in the map retrieved by this function is (<paramref name="chunkSize"/>+3)^3</param>
-    /// <param name="depth">The distance of the chunk from a leaf node within the <see cref="OctreeTerrain.BalancedOctree">chunk octree</see>. Identifies
-    /// the distance between samples in a map of the resolution defined by <i>depth</i>.</param>
-    public void CollectVisualMap(int3 CCoord, int defaultAddress, int chunkSize, int depth){
-        GraphicsResourceContext gpuContext = GetGraphicsContext();
-        int fChunkSize = chunkSize + 3; int skipInc = 1 << depth;
-        gpuContext.SetInts(meshInfoCollector, ShaderIDProps.CCoord, new int[]{CCoord.x, CCoord.y, CCoord.z});
-        gpuContext.SetInt(meshInfoCollector, ShaderIDProps.NumPointsPerAxis, fChunkSize);
-        gpuContext.SetInt(meshInfoCollector, ShaderIDProps.MapChunkSize, chunkSize);
-        gpuContext.SetInt(meshInfoCollector, ShaderIDProps.DefaultAddress, defaultAddress);
-        gpuContext.SetInt(meshInfoCollector, ShaderIDProps.SkipInc, skipInc);
-
-        int kernel = meshInfoCollector.FindKernel("CollectVisual");
-        meshInfoCollector.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out _, out _);
-        int numThreadsAxis = Mathf.CeilToInt(fChunkSize / (float)threadGroupSize);
-        gpuContext.Dispatch(meshInfoCollector, kernel, numThreadsAxis, numThreadsAxis, numThreadsAxis);
-    }
-
     public void GenerateModels(int chunkSize, int3? chunkCoord = null) =>
         customModels.Generate(GetGraphicsContext(), chunkSize, chunkCoord);
 

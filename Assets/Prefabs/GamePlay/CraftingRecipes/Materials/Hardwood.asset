@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Hardwood
-    - Wood
+    - M:Hardwood
+    - M:Wood
   Recipe:
     value:
       materials:

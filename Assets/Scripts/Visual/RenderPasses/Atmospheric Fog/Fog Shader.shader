@@ -21,8 +21,6 @@ Shader "Hidden/Fog"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-        #include "Assets/Resources/Compute/Atmosphere/TextureInterpHelper.hlsl"
-
         struct Attributes
         {
             uint vertexID : SV_VertexID;
@@ -36,8 +34,6 @@ Shader "Hidden/Fog"
 
         TEXTURE2D_X(_BlitTexture);
         Texture2D<float> _CameraDepthTexture;
-        StructuredBuffer<ScatterData> _OpticalInfo;
-        StructuredBuffer<ScatterData> _RemainderScatter;
         float _GroundExtinctionMultiplier;
 
         v2f vert(Attributes IN)
@@ -62,6 +58,13 @@ Shader "Hidden/Fog"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fragment _ NO_EDITORLIGHTING
+            #pragma multi_compile_fragment _ REGION_MAP_PAGED
+
+            #include "Assets/Resources/Compute/Atmosphere/AccumulateScatter.hlsl"
+
+            StructuredBuffer<ScatterData> _OpticalInfo;
+            uint _NumRemainderOpticalDepthPoints;
 
             half4 frag(v2f IN) : SV_TARGET
             {
@@ -69,11 +72,12 @@ Shader "Hidden/Fog"
                 uint2 pixel = (uint2)IN.positionHCS.xy;
                 float2 uv = GetAtmospherePixelUV(pixel);
                 float rawDepth = _CameraDepthTexture.Load(int3(pixel, 0));
-                float rayLength = GetAtmosphereRayLength(rawDepth, GetViewVectorWS(uv));
+                float3 viewVector = GetViewVectorWS(uv);
+                float rayLength = GetAtmosphereRayLength(rawDepth, viewVector);
                 if(rayLength <= 0.0f) return originalColor;
 
                 uint layer = GetScatterLayer(rayLength);
-                ScatterData scatter = _RemainderScatter[GetRemainderIndex(pixel)];
+                ScatterData scatter = (ScatterData)0;
 
                 if(layer > 0u) {
                     Influences2D blend = GetLookupBlend(uv);
@@ -86,7 +90,20 @@ Shader "Hidden/Fog"
                         scatter.extinction += cached.extinction * blend.corner[i];
                     }
                 }
-                
+
+                float start = GetScatterDistance(layer);
+                // The last layer already includes the entire ray through the atmosphere.
+                if(rayLength > start && (layer == 0u || layer + 1u < _NumInScatterPoints)) {
+                    uint sampleCount = max(_NumRemainderOpticalDepthPoints, 1u);
+                    float step = (rayLength - start) / (float)sampleCount;
+                    float invIsoScale = rcp(max((float)IsoLevel, 1.0f));
+                    ScatterData remainder = (ScatterData)0;
+                    AccumulateScatterSegment(_WorldSpaceCameraPos, normalize(viewVector), start, step,
+                        sampleCount, invIsoScale, scatter.extinction, remainder);
+                    scatter.inScatteredLight += remainder.inScatteredLight;
+                    scatter.extinction += remainder.extinction;
+                }
+
                 float3 backgroundTransmittance = exp(-scatter.extinction * _GroundExtinctionMultiplier);
                 return half4(scatter.inScatteredLight + originalColor.xyz * backgroundTransmittance, 0);
             }

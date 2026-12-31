@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - ""
-    - CircleFunnelTrap
-    - Hardwood
-    - String
+    - M:CircleFunnelTrap
+    - M:Hardwood
+    - M:String
   Recipe:
     value:
       materials:

@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BronzeSword
-    - Wood
-    - Bronze
+    - M:BronzeSword
+    - M:Wood
+    - M:Bronze
   Recipe:
     value:
       materials:

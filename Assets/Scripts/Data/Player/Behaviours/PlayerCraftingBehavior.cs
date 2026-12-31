@@ -23,7 +23,9 @@ namespace Arterra.Data.Entity.Behavior {
     public sealed class PlayerCraftingBehavior : SpeciesBehavior, PanelNavbarManager.INavPanel {
         public Inventory Materials;
         public Inventory Items;
-        private KTree Recipe;
+        private CraftingRecipe[] recipes;
+        private CraftingIngredientLookup ingredientLookup;
+        private int[] craftOrder;
 
         public override void AddBehaviorDependencies(System.Collections.Generic.Dictionary<Behaviors, int> hierarchy) {
             hierarchy.TryAdd(Behaviors.PlayerInventories, hierarchy.Count);
@@ -37,8 +39,9 @@ namespace Arterra.Data.Entity.Behavior {
             settings = Config.CURRENT.System.Crafting;
             Materials ??= new Inventory(AxisWidth * AxisWidth);
             Items ??= new Inventory(GridWidth * GridWidth);
-            Recipe.ConstructTree(settings.Recipes.Reg.Select(r => r.SerializeCopy()).ToArray(),
-                AxisWidth * AxisWidth, GridWidth * GridWidth);
+            ingredientLookup = new CraftingIngredientLookup(Config.CURRENT);
+            recipes = settings.Recipes.Reg.Select(recipe => recipe.Compile(ingredientLookup, GridWidth)).ToArray();
+            craftOrder = Enumerable.Range(0, recipes.Length).OrderBy(index => recipes[index].TaggedSlotCount).ToArray();
 
             Materials.AddCallbacks(SetupContext, SetupContext);
             Items.AddCallbacks(SetupContext, SetupContext);
@@ -72,7 +75,8 @@ namespace Arterra.Data.Entity.Behavior {
         }
 
         private void HandleMatchRecipe(object source, object target, object context) {
-            if (context is int recipe) MatchRecipeInternal(recipe, inventories);
+            if (context is (int recipe, int step) && step >= 0) 
+                MatchRecipeInternal(recipe, step, inventories);
         }
 
         private void HandleClear(object source, object target, object context) => Clear(inventories.AddItem);
@@ -91,9 +95,9 @@ namespace Arterra.Data.Entity.Behavior {
         [JsonIgnore] public int GridWidth => settings.GridWidth;
         internal int AxisWidth => GridWidth + 1;
         internal int GridCount => AxisWidth * AxisWidth;
+        internal float RecipeVariantCycleSeconds => settings.RecipeVariantCycleSeconds;
         private int2 GridSize => (int2)(float2)(Rendering.crafting.display.Transform.sizeDelta
             * Rendering.crafting.display.Transform.lossyScale) / GridWidth;
-        private int FitRecipe = -1;
         private int lastCraftSoundFrame = -1;
 
         // Start is called before the first frame update
@@ -259,7 +263,6 @@ namespace Arterra.Data.Entity.Behavior {
             if (craftingMenu == null || !craftingMenu.activeSelf) return;
             Rendering.crafting.RefreshInventoryGrid(Rendering.MainGridMatItems);
             List<int> recipes = FindRecipes(settings.NumMaxSelections);
-            FitRecipe = recipes.Count > 0 ? recipes[0] : -1;
 
             for (int r = 0; r < recipes.Count; r++) {
                 Rendering.selections[r].RefreshGridWithRecipe(GetRecipe(recipes[r]), GridWidth);
@@ -310,8 +313,8 @@ namespace Arterra.Data.Entity.Behavior {
                     for (int y = 0; y < side; y++) {
                         int index = x + y * side;
                         CraftingRecipe.Ingredient ingred = recipe[index];
-                        index = (x + offset.x) + (y + offset.y) * side;
-                        IItem placedItem = index >= inv.Length ? null : inv[index];
+                        if (!TryGetPlacedSlot(index, offset, side, out index)) continue;
+                        IItem placedItem = inv[index];
                         if (placedItem == null) continue;
                         if (ingred.Amount <= 0) continue;
                         float unitAmt = ((float)placedItem.AmountRaw) / placedItem.UnitSize;
@@ -327,10 +330,44 @@ namespace Arterra.Data.Entity.Behavior {
             AudioManager.CreateEvent(settings.CraftSound);
         }
 
-        public List<int> FindRecipes(int count) =>
-            Recipe.QueryNearestLimit(SerializeToRecipe(), settings.MaxRecipeDistance, count);
+        public List<int> FindRecipes(int count) {
+            int2 offset = GetNormalizationOffset();
+            var materials = ReadGrid(Materials.Info, AxisWidth, material: true);
+            var items = ReadGrid(Items.Info, GridWidth, material: false);
 
-        public CraftingRecipe GetRecipe(int index) => Recipe.Table[index];
+            return Enumerable.Range(0, recipes.Length)
+                .Select(index => (Index: index, Distance: Distance(recipes[index])))
+                .Where(recipe => recipe.Distance <= settings.MaxRecipeDistance)
+                .OrderBy(recipe => recipe.Distance)
+                .Take(count)
+                .Select(recipe => recipe.Index)
+                .ToList();
+
+            double[] ReadGrid(IItem[] grid, int side, bool material) {
+                var values = new double[grid.Length];
+                for (int slot = 0; slot < values.Length; slot++) {
+                    if (!TryGetPlacedSlot(slot, offset, side, out int placed)) continue;
+                    values[slot] = ingredientLookup.Normalize(grid[placed]?.Index ?? -1, material);
+                }
+                return values;
+            }
+
+            double Distance(CraftingRecipe recipe) =>
+                GridDistance(recipe.materials.value, materials, material: true) +
+                GridDistance(recipe.items.value, items, material: false);
+        }
+
+        private double GridDistance(List<CraftingRecipe.Ingredient> entries, double[] values, bool material) {
+            double distance = 0;
+            for (int i = 0; i < entries.Count; i++) {
+                var entry = entries[i];
+                double representative = entry.Amount > 0 ? ingredientLookup.Normalize(entry.Index, material) : 0;
+                distance += math.abs(representative - values[i]);
+            }
+            return distance;
+        }
+
+        public CraftingRecipe GetRecipe(int index) => recipes[index];
 
         public void Clear(Action<IItem> returnItem) {
             ReturnInventory(Materials);
@@ -366,114 +403,78 @@ namespace Arterra.Data.Entity.Behavior {
             return minOffset;
         }
 
-        public CraftingRecipe SerializeToRecipe() {
-            static CraftingRecipe.Ingredient[] SerializeIngArray(Inventory inv, int2 offset, int side) {
-                CraftingRecipe.Ingredient[] ingArray = new CraftingRecipe.Ingredient[inv.capacity];
-                for (int x = offset.x; x < side; x++) {
-                    for (int y = offset.y; y < side; y++) {
-                        int index = x + y * side;
-                        IItem item = inv.Info[index];
-                        if (item == null) continue;
-                        index = (x - offset.x) + (y - offset.y) * side;
-                        ingArray[index].Amount = PlayerCraftingBehavior.CraftingGrid.SmoothSplitLerp(
-                            item.AmountRaw, item.UnitSize, item.StackLimit);
-                        ingArray[index].Index = item.Index;
-                    }
-                }
-                return ingArray;
-            }
-            int2 offset = GetNormalizationOffset();
-            CraftingRecipe.Ingredient[] matGrid = SerializeIngArray(Materials, offset, AxisWidth);
-            CraftingRecipe.Ingredient[] itemGrid = SerializeIngArray(Items, offset, GridWidth);
-            return new CraftingRecipe {
-                materials = new Option<List<CraftingRecipe.Ingredient>> { value = matGrid.ToList() },
-                items = new Option<List<CraftingRecipe.Ingredient>> { value = itemGrid.ToList() }
-            };
+        private static bool TryGetPlacedSlot(int slot, int2 offset, int side, out int placed) {
+            int x = slot % side + offset.x;
+            int y = slot / side + offset.y;
+            placed = x + y * side;
+            return x < side && y < side;
         }
 
         private bool CraftRecipe(PlayerInventoriesBehavior owner, IEventControlled ec, out int insufficientRecipe) {
             insufficientRecipe = -1;
-            var matches = FindRecipes(1);
-            int FitRecipe = matches.Count == 0 ? -1 : matches[0];
-            if (FitRecipe == -1) return false;
-            CraftingRecipe recipe = Recipe.Table[FitRecipe];
             int2 offset = GetNormalizationOffset();
-            if (!VerifyIngredientList(Materials.Info,
-                recipe.materials.value, offset, AxisWidth, out float minMat))
-                return false;
-            if (!VerifyIngredientList(Items.Info,
-                recipe.items.value, offset, GridWidth, out float minItem))
-                return false;
-            float minIngred = math.min(minMat, minItem);
 
-            if (recipe.NoSubUnitCreation && minIngred < 1) {
-                insufficientRecipe = FitRecipe;
+            foreach (int index in craftOrder) {
+                var recipe = recipes[index];
+                if (!VerifyIngredientList(Materials.Info, recipe, offset, AxisWidth, material: true, out float minMat)) continue;
+                if (!VerifyIngredientList(Items.Info, recipe, offset, GridWidth, material: false, out float minItem)) continue;
+                float batch = math.min(minMat, minItem);
+                if (batch == float.MaxValue) continue;
 
-                return false;
-            }
-
-            //Clear grid of that amount
-            ConsumeIngredientList(Materials, recipe.materials.value,
-                offset, AxisWidth, minIngred);
-            ConsumeIngredientList(Items, recipe.items.value,
-                offset, GridWidth, minIngred);
-
-            IItem result = recipe.ResultItem;
-            minIngred *= recipe.result.Multiplier * result.UnitSize;
-
-        int totalAmount = Mathf.FloorToInt(minIngred);
-        int itemCount = Mathf.CeilToInt((float)totalAmount / result.StackLimit);
-        int amount = math.min(totalAmount, result.StackLimit);
-        for (int i = 0; i < itemCount; i++) {
-            IItem item = (IItem)result.Clone();
-            item.Create((int)recipe.result.Index, amount);
-            ec?.RaiseEvent(GameEvent.Action_CraftItem, item);
-            owner.AddItem(item);
-
-            totalAmount -= amount;
-            amount = math.min(totalAmount, result.StackLimit);
-        }
-        return true;
-
-            static bool VerifyIngredientList(IItem[] inv, List<CraftingRecipe.Ingredient> recipe, int2 offset, int side, out float minIngred) {
-                minIngred = float.MaxValue;
-                for (int x = 0; x < side; x++) {
-                    for (int y = 0; y < side; y++) {
-                        int index = x + y * side;
-                        CraftingRecipe.Ingredient ingred = recipe[index];
-                        index = (x + offset.x) + (y + offset.y) * side;
-                        IItem placedItem = index >= inv.Length ? null : inv[index];
-                        if (placedItem == null || placedItem.AmountRaw == 0) {
-                            if (ingred.Amount <= 0) continue;
-                            else return false;
-                        } else if (ingred.Amount <= 0) return false;
-                        else if (placedItem.Index != ingred.Index) return false;
-                        float unitAmt = ((float)placedItem.AmountRaw) / placedItem.UnitSize;
-                        minIngred = math.min(minIngred, unitAmt / ingred.Amount);
-                    }
+                if (recipe.NoSubUnitCreation && batch < 1) {
+                    if (insufficientRecipe < 0) insufficientRecipe = index;
+                    continue;
                 }
+
+                ConsumeIngredientList(Materials, recipe.materials.value, offset, AxisWidth, batch);
+                ConsumeIngredientList(Items, recipe.items.value, offset, GridWidth, batch);
+                IItem result = recipe.ResultItem;
+                int remaining = Mathf.FloorToInt(batch * recipe.result.Multiplier * result.UnitSize);
+                while (remaining > 0) {
+                    int amount = math.min(remaining, result.StackLimit);
+                    IItem item = (IItem)result.Clone();
+                    item.Create((int)recipe.result.Index, amount);
+                    ec?.RaiseEvent(GameEvent.Action_CraftItem, item);
+                    owner.AddItem(item);
+                    remaining -= amount;
+                }
+                insufficientRecipe = -1;
                 return true;
             }
+            return false;
+        }
 
-            static void ConsumeIngredientList(IInventory inv, List<CraftingRecipe.Ingredient> recipe, int2 offset, int side, float minIngred) {
-                for (int x = 0; x < side; x++) {
-                    for (int y = 0; y < side; y++) {
-                        int index = x + y * side;
-                        CraftingRecipe.Ingredient ingred = recipe[index];
-                        index = (x + offset.x) + (y + offset.y) * side;
-                        IItem placedItem = index >= inv.Capacity ? null : inv.PeekItem(index);
-                        if (ingred.Amount <= 0) continue;
-                        if (placedItem == null || placedItem.AmountRaw == 0) continue;
-                        int delta = Mathf.CeilToInt(placedItem.UnitSize * minIngred);
-                        inv.RemoveStackableSlot(index, delta);
-                    }
-                }
+        private static bool VerifyIngredientList(IItem[] inventory, CraftingRecipe recipe, int2 offset, int side,
+            bool material, out float batch) {
+            batch = float.MaxValue;
+            var entries = material ? recipe.materials.value : recipe.items.value;
+            for (int slot = 0; slot < entries.Count; slot++) {
+                IItem placed = TryGetPlacedSlot(slot, offset, side, out int index) ? inventory[index] : null;
+                var ingredient = entries[slot];
+                bool occupied = placed != null && placed.AmountRaw > 0;
+                if (occupied != (ingredient.Amount > 0)) return false;
+                if (!occupied) continue;
+                if (!recipe.Matches(material, slot, placed.Index)) return false;
+                float units = (float)placed.AmountRaw / placed.UnitSize;
+                batch = math.min(batch, units / ingredient.Amount);
+            }
+            return true;
+        }
+
+        private static void ConsumeIngredientList(IInventory inventory, List<CraftingRecipe.Ingredient> entries,
+            int2 offset, int side, float batch) {
+            for (int slot = 0; slot < entries.Count; slot++) {
+                float amount = entries[slot].Amount;
+                if (amount <= 0) continue;
+                if (!TryGetPlacedSlot(slot, offset, side, out int index)) continue;
+                IItem placed = inventory.PeekItem(index);
+                inventory.RemoveStackableSlot(index, Mathf.CeilToInt(placed.UnitSize * batch));
             }
         }
 
-        private void MatchRecipeInternal(int recipeIndex, PlayerInventoriesBehavior owner) {
-            if ((uint)recipeIndex >= Recipe.Table.Length) return;
-            CraftingRecipe recipe = Recipe.Table[recipeIndex];
+        private void MatchRecipeInternal(int recipeIndex, int step, PlayerInventoriesBehavior owner) {
+            if ((uint)recipeIndex >= recipes.Length) return;
+            CraftingRecipe recipe = recipes[recipeIndex].Preview(step);
             Dictionary<int, int> Deficit = new Dictionary<int, int>();
             Dictionary<int, int> Surplus = new Dictionary<int, int>();
             Catalogue<Arterra.Data.Item.Authoring> itemInfo = Config.CURRENT.Generation.Items;
@@ -559,7 +560,7 @@ namespace Arterra.Data.Entity.Behavior {
             }
         }
 
-        public void MatchRecipe(int recipeIndex) => Request(GameEvent.Apply_MatchRecipe, recipeIndex);
+        public void MatchRecipe(int recipeIndex, int step) => Request(GameEvent.Apply_MatchRecipe, (recipeIndex, step));
 
         public struct Display {
             public CraftingGrid crafting;
@@ -654,7 +655,8 @@ namespace Arterra.Data.Entity.Behavior {
                 List<CraftingRecipe.Ingredient> ingredients = recipe.materials.value;
                 for (int i = 0; i < ingredients.Count(); i++) {
                     CraftingRecipe.Ingredient ing = ingredients[i];
-                    GridData[i] = new CraftingRecipe.Ingredient { Index = 0, Amount = 0 };
+                    GridData[i] = default;
+                    if (ing.Amount <= 0) continue;
 
                     Arterra.Data.Item.Authoring setting = Config.CURRENT.Generation.Items.Retrieve(ing.Index);
                     IItem item = setting.Item;
@@ -666,20 +668,17 @@ namespace Arterra.Data.Entity.Behavior {
                 }
 
                 ingredients = recipe.items.value;
-                ReleaseDisplay();
-                NonMatInventory = new Inventory(ingredients.Count());
-                NonMatInventory.AddCallbacks(GetCraftingCxt, GetCraftingCxt);
-                for (int i = 0; i < ingredients.Count(); i++) {
+                NonMatInventory.Clear();
+                for (int i = 0; i < ingredients.Count; i++) {
                     CraftingRecipe.Ingredient ing = ingredients[i];
+                    if (ing.Amount <= 0) continue;
                     Arterra.Data.Item.Authoring setting = Config.CURRENT.Generation.Items.Retrieve(ing.Index);
                     IItem item = setting.Item;
-                    int AmountRaw = Mathf.FloorToInt(ing.Amount * item.UnitSize);
-                    if (AmountRaw <= 0) continue;
-                    item.Create(ing.Index, AmountRaw);
+                    item.Create(ing.Index, Mathf.CeilToInt(ing.Amount * item.UnitSize));
                     NonMatInventory.AddEntry(item, i);
                 }
 
-                InitializeDisplay(GridWidth);
+                if (NonMatInventory.Display == null) InitializeDisplay(GridWidth);
             }
 
             public void CopyToBuffer(CraftingRecipe.Ingredient[] SharedData) {
@@ -730,111 +729,6 @@ namespace Arterra.Data.Entity.Behavior {
                     Display = obj.GetComponent<Image>();
                     Display.color = new Color(gridIndex / 255.0f, 0, 0);
                 }
-            }
-        }
-
-        public struct KTree {
-            public CraftingRecipe[] Table;
-            public List<Node> tree;
-            private int head;
-            public struct Node {
-                public int Split;
-                public int Left;
-                public int Right;
-                public byte Axis;
-            }
-
-            public void ConstructTree(CraftingRecipe[] recipes, int matDim = 16, int itemDim = 9) {
-                Table = recipes;
-                tree = new List<Node>();
-                (int, CraftingRecipe)[] layer = new (int, CraftingRecipe)[recipes.Length];
-                for (int i = 0; i < recipes.Length; i++) {
-                    //Ensure recipes are valid for given config; Recipe is Value Type so this is not a reference
-                    while (recipes[i].materials.value.Count < matDim) {
-                        recipes[i].materials.value.Add(new CraftingRecipe.Ingredient { Index = -1, Amount = 0 });
-                    } while (recipes[i].items.value.Count < itemDim) {
-                        recipes[i].items.value.Add(new CraftingRecipe.Ingredient { Index = -1, Amount = 0 });
-                    }
-
-                    if (recipes[i].materials.value.Count > matDim) {
-                        recipes[i].materials.value = recipes[i].materials.value.Take(matDim).ToList();
-                    }
-                    if (recipes[i].items.value.Count > itemDim) {
-                        recipes[i].items.value = recipes[i].items.value.Take(itemDim).ToList();
-                    }
-                    layer[i] = (i, recipes[i]);
-                }
-                head = BuildSubTree(layer, (uint)(matDim + itemDim));
-            }
-
-            static double GetL1Dist(CraftingRecipe a, CraftingRecipe b) {
-                double sum = 0;
-                int dim = a.materials.value.Count + a.items.value.Count;
-                for (int i = 0; i < dim; i++) {
-                    sum += math.abs(a.NormalInd(i) - b.NormalInd(i));
-                }
-                return sum;
-            }
-
-            public List<int> QueryNearestLimit(CraftingRecipe tg, float dist, int count) {
-                List<int> ret = new List<int>();
-                QueryNearest(tg, dist, (int recipe) => {
-                    ret.Add(recipe);
-                });
-                var table = Table;
-                ret.Sort((a, b) => (int)math.sign(GetL1Dist(table[a], tg) - GetL1Dist(table[b], tg)));
-                return ret.Take(count).ToList();
-            }
-
-            private void QueryNearest(CraftingRecipe tg, float dist, Action<int> cb) {
-                Queue<int> layer = new Queue<int>();
-                layer.Enqueue(head);
-
-                while (layer.Count > 0) {
-                    int node = layer.Dequeue();
-                    if (node == -1) continue;
-
-                    Node n = tree[node];
-                    CraftingRecipe recipe = Table[n.Split];
-                    double targetDist = tg.NormalInd(n.Axis) - recipe.NormalInd(n.Axis);
-                    if (math.abs(targetDist) <= dist) {
-                        if (GetL1Dist(recipe, tg) <= dist)
-                            cb(n.Split);
-                        layer.Enqueue(n.Left);
-                        layer.Enqueue(n.Right);
-                    } else {
-                        int next = targetDist >= 0 ? n.Right : n.Left;
-                        layer.Enqueue(next);
-                    }
-                }
-            }
-            private int BuildSubTree((int, CraftingRecipe)[] layer, uint dim) {
-                int GetMaximumDimensions() {
-                    HashSet<(int, double)> dimLens = new HashSet<(int, double)>();
-                    foreach ((int, CraftingRecipe) rep in layer) {
-                        CraftingRecipe recipe = rep.Item2;
-                        for (int i = 0; i < dim; i++) {
-                            dimLens.Add((i, recipe.NormalInd(i)));
-                        }
-                    }
-
-                    int[] dimCounts = new int[dim];
-                    foreach ((int dimension, double material) in dimLens) { dimCounts[dimension]++; }
-                    return dimCounts.Max();
-                }
-
-                if (layer.Length <= 0) return -1;
-                int maxDim = GetMaximumDimensions();
-                Array.Sort(layer, (a, b) => (int)math.sign(a.Item2.NormalInd(maxDim) - b.Item2.NormalInd(maxDim)));
-
-                int mid = layer.Length / 2;
-                tree.Add(new Node {
-                    Split = layer[mid].Item1,
-                    Axis = (byte)maxDim,
-                    Left = BuildSubTree(layer.Take(mid).ToArray(), dim),
-                    Right = BuildSubTree(layer.Skip(mid + 1).ToArray(), dim),
-                });
-                return tree.Count - 1;
             }
         }
 

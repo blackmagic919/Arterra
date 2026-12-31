@@ -18,11 +18,11 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Salad
-    - Hardwood
-    - Tomato
-    - Lettuce
-    - Carrot
+    - M:Salad
+    - M:Hardwood
+    - M:Tomato
+    - M:Lettuce
+    - M:Carrot
   Recipe:
     value:
       materials:

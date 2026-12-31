@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Bucket
-    - Wood
+    - M:Bucket
+    - M:Wood
   Recipe:
     value:
       materials:

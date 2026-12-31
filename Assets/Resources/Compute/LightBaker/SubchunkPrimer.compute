@@ -1,21 +1,19 @@
 #pragma kernel PrimeSubchunks
 #pragma kernel PrimeQueue
+#pragma multi_compile _ REGION_MAP_PAGED
 
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
 #include "Assets/Resources/Compute/Bindings/Utility/ChunkAddress.hlsl"
 #include "Assets/Resources/Compute/Bindings/LightBaker/WriteLightUpdates.hlsl"
+#include "Assets/Resources/Compute/Bindings/LightBaker/LightDirtyFlags.hlsl"
 
 const static int numThreads = 128;
-
-RWStructuredBuffer<uint> _MemoryBuffer;
 
 RWStructuredBuffer<uint2> DirtyShadowSubChunks;
 RWStructuredBuffer<uint2> DirtyObjectSubChunks;
 uint3 bCOUNT; //x -> Dirty, y -> CurrentShadow, z -> CurrentObject
 uint3 bSTART; //x -> Dirty, y -> CurrentShadow, z -> CurrentObject
 
-// Size of LightMap + MapSize in 4-bytes
-uint chunkLHOffset;
 uint ShadowUpdateCount;
 uint ObjectUpdateCount;
 uint QueueSize;
@@ -31,8 +29,8 @@ void PrimeSubchunks (uint3 id : SV_DispatchThreadID)
         CInfo cHandle = LoadChunkAddress(SubChunkInfo.x);
 
         //Set HashBit to zero(removed from dirty list)
-        uint lHashAdd = cHandle.address + chunkLHOffset + SubChunkInfo.y / 4;
-        InterlockedAnd(_MemoryBuffer[lHashAdd], ~(1u << ((SubChunkInfo.y % 4) * 8 + 7)));
+        if (cHandle.address != 0)
+            InterlockedAnd(LightDirtyWord(cHandle.address, SubChunkInfo.y / 4), ~(1u << ((SubChunkInfo.y % 4) * 8 + 7)));
         StoreLightUpdate(bSTART.y + id.x, SubChunkInfo);
     } 
     count = min(DirtyObjectSubChunks[bCOUNT.x].y, ObjectUpdateCount);
@@ -42,8 +40,8 @@ void PrimeSubchunks (uint3 id : SV_DispatchThreadID)
         CInfo cHandle = LoadChunkAddress(SubChunkInfo.x);
 
         //Set HashBit to zero(removed from dirty list)
-        uint lHashAdd = cHandle.address + chunkLHOffset + SubChunkInfo.y / 4;
-        InterlockedAnd(_MemoryBuffer[lHashAdd], ~(1u << ((SubChunkInfo.y % 4) * 8 + 6)));
+        if (cHandle.address != 0)
+            InterlockedAnd(LightDirtyWord(cHandle.address, SubChunkInfo.y / 4), ~(1u << ((SubChunkInfo.y % 4) * 8 + 6)));
         StoreLightUpdate(bSTART.z + id.x, SubChunkInfo);
     } 
 

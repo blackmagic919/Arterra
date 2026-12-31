@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - WoodPickaxe
-    - Wood
-    - Plank
+    - M:WoodPickaxe
+    - M:Wood
+    - M:Plank
   Recipe:
     value:
       materials:

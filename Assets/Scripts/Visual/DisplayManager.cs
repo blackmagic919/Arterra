@@ -40,7 +40,9 @@ namespace Arterra.Engine.Rendering {
 
         public static void Initialize() {
             config = Config.CURRENT;
-            worldScene = SceneManager.GetActiveScene();
+            worldScene = Core.ArterraRuntime.instance.gameObject.scene;
+            worldCamera = Camera.main;
+            if (worldCamera && worldCamera.gameObject.scene != worldScene) worldCamera = null;
 
             var settings = config.GamePlay.Display.value;
             object value = settings.AmbientLighting;
@@ -88,6 +90,7 @@ namespace Arterra.Engine.Rendering {
                 profile = ScriptableObject.CreateInstance<VolumeProfile>();
                 colorGrading = profile.Add<LiftGammaGain>();
                 volume = worldCamera.gameObject.AddComponent<Volume>();
+                volume.enabled = false;
                 volume.isGlobal = true;
                 volume.profile = profile;
             }

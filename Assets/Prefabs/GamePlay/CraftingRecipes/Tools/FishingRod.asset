@@ -19,10 +19,10 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - FishingRod
-    - Wood
-    - String
-    - Hook
+    - M:FishingRod
+    - M:Wood
+    - M:String
+    - M:Hook
   Recipe:
     value:
       materials:

@@ -60,13 +60,13 @@ MonoBehaviour:
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 1000
-        ToolDamage: 2
+        ToolDamage: 1
         GivesItem: 1
     - rid: 5273703469288783977
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 800
-        ToolDamage: 2
+        ToolDamage: 1
         GivesItem: 1
     - rid: 5295427349367226526
       type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
@@ -77,7 +77,7 @@ MonoBehaviour:
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 600
-        ToolDamage: 2
+        ToolDamage: 1
         GivesItem: 1
     - rid: 6432722648275615824
       type: {class: ConverterToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
@@ -96,5 +96,5 @@ MonoBehaviour:
       type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
       data:
         TerraformSpeed: 400
-        ToolDamage: 2
+        ToolDamage: 1
         GivesItem: 1

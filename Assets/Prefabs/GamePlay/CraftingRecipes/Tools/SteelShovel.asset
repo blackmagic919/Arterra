@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - SteelShovel
-    - Wood
-    - Steel
+    - M:SteelShovel
+    - M:Wood
+    - M:Steel
   Recipe:
     value:
       materials:

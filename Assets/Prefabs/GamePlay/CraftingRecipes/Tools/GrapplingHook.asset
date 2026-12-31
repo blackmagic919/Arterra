@@ -19,10 +19,10 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - String
-    - Leather
-    - Hook
-    - GrapplingHook
+    - M:String
+    - M:Leather
+    - M:Hook
+    - M:GrapplingHook
   Recipe:
     value:
       materials:

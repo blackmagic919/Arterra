@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BronzeShovel
-    - Wood
-    - Bronze
+    - M:BronzeShovel
+    - M:Wood
+    - M:Bronze
   Recipe:
     value:
       materials:

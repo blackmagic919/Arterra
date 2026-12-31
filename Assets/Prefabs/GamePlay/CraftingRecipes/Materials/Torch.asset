@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Torch
-    - Wood
-    - Coal
+    - M:Torch
+    - M:Wood
+    - T:Coal
   Recipe:
     value:
       materials:

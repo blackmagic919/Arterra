@@ -119,6 +119,7 @@ namespace Arterra.Data.Item
         private FMOD.Studio.EventInstance dragSound;
         private bool volumeLimitReached;
         private uint SelectedCorner;
+        private float3 dragHandleOffset;
         private float3 grabOffset;
         private PenItem item;
 
@@ -185,9 +186,11 @@ namespace Arterra.Data.Item
 
         private void BeginDrag(Ray ray) {
             volumeLimitReached = false;
-            float3 corner = PenSelectionIndicator.GetPreviewCorner(SelectBounds, SelectedCorner);
-            // Preserve where the ray grabbed the handle so the selection stays put on press.
-            grabOffset = corner - GetProjOntoRay(ray, corner);
+            float3 corner = GetCorner(SelectBounds, SelectedCorner);
+            float3 handle = PenSelectionIndicator.GetPreviewCorner(SelectBounds, SelectedCorner);
+            // Keep the grab geometry fixed when the preview handle flips to the other side.
+            dragHandleOffset = handle - corner;
+            grabOffset = corner - GetProjOntoRay(ray, handle);
             ShowSelection(restartPulse: true);
         }
 
@@ -199,10 +202,10 @@ namespace Arterra.Data.Item
             if (!cxt.TryGetHolder(out BehaviorEntity.Animal player))
                 return;
             Ray cRay = new Ray(player.head, player.Forward);
-            float3 corner = PenSelectionIndicator.GetPreviewCorner(SelectBounds, SelectedCorner);
-            float3 movement = GetProjOntoRay(cRay, corner) + grabOffset - corner;
+            float3 handle = GetCorner(SelectBounds, SelectedCorner) + dragHandleOffset;
+            float3 position = GetProjOntoRay(cRay, handle) + grabOffset;
             uint nextCorner = SelectedCorner;
-            Bounds nextBounds = SetCorner(SelectBounds, ref nextCorner, math.round(GetCorner(SelectBounds, SelectedCorner) + movement));
+            Bounds nextBounds = SetCorner(SelectBounds, ref nextCorner, position);
             if (GetVolume(nextBounds.size + Vector3.one) <= item.settings.MaximumSelectionVolume) {
                 if (nextBounds != SelectBounds && !dragSound.isValid())
                     dragSound = AudioManager.CreateEvent(item.settings.DragSound, (float3)nextBounds.center);
@@ -330,20 +333,19 @@ namespace Arterra.Data.Item
 
         private static Bounds SetCorner(Bounds bounds, ref uint index, float3 pos)
         {
-            float3 min = bounds.min;
-            float3 max = bounds.max;
-            // For each axis, if the index bit is 0, that axis corresponds to min; if 1, it’s max
-            if ((index & 0x1) == 0) min.x = pos.x; else max.x = pos.x;
-            if ((index & 0x2) == 0) min.y = pos.y; else max.y = pos.y;
-            if ((index & 0x4) == 0) min.z = pos.z; else max.z = pos.z;
-            index ^= ((min.x > max.x) ? 0x1u : 0) | ((min.y > max.y) ? 0x2u : 0) |
-            ((min.z > max.z) ? 0x4u : 0);
+            float3 anchor = GetCorner(bounds, index ^ 0x7u);
+            // The handle can flip while both ends still snap to the same voxel.
+            if (pos.x < anchor.x) index &= ~0x1u;
+            else if (pos.x > anchor.x) index |= 0x1u;
+            if (pos.y < anchor.y) index &= ~0x2u;
+            else if (pos.y > anchor.y) index |= 0x2u;
+            if (pos.z < anchor.z) index &= ~0x4u;
+            else if (pos.z > anchor.z) index |= 0x4u;
 
-            // Fix if min > max on any axis (swap if necessary)
-            float3 realMin = math.min(min, max);
-            float3 realMax = math.max(min, max);
-
-            return new Bounds { min = realMin, max = realMax };
+            float3 snapped = math.round(pos);
+            Bounds result = default;
+            result.SetMinMax(math.min(anchor, snapped), math.max(anchor, snapped));
+            return result;
         }
 
         private static float GetDistClosestCorner(Bounds bounds, Ray ray, out uint CornerIndex)

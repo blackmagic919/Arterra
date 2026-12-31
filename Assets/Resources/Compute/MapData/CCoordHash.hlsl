@@ -15,7 +15,8 @@ uint HashCoord(in int3 CCoord){
 
 bool Contains(in CInfo info, in int3 CCoord){
     int3 minCC = info.CCoord;
-    int3 maxCC = minCC + (info.offset & 0xFF);
+    // A stored coordinate can be at most one hash period from the registered origin.
+    int3 maxCC = minCC + min(info.offset & 0xFF, ChunkMapNumChunksPerAxis);
     return info.address != 0 && all(minCC <= CCoord && CCoord < maxCC);
 }
 

@@ -15,7 +15,11 @@ MonoBehaviour:
   Name: Charcoal
   Tags:
     Reg:
-      value: []
+      value:
+      - Tag: 6059
+        value:
+          value:
+            rid: -2
   Names:
     value:
     - Void

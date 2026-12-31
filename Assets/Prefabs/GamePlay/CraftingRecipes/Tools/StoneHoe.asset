@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - StoneHoe
-    - Wood
-    - Stone
+    - M:StoneHoe
+    - M:Wood
+    - M:Stone
   Recipe:
     value:
       materials:

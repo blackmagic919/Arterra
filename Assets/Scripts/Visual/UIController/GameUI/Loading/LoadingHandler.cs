@@ -1,3 +1,4 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,6 +15,7 @@ namespace Arterra.GamePlay.UI {
         public static Slider slider;
         public static TextMeshProUGUI taskText;
         private static IUpdateSubscriber eventTask;
+        private static int backgroundIndex;
         private static float finishedLoad;
         private static float progress;
         public static Action OnStartupTasksFinished;
@@ -27,45 +29,69 @@ namespace Arterra.GamePlay.UI {
             "Plating Grass and Growing Leaves"
         };
 
-        //Please improve loading screen one day
         public static void Initialize() {
+            // Show immediately; startup begins completion tracking after the player and terrain are ready.
+            backgroundIndex = UnityEngine.Random.Range(1, 10);
+            Show();
+        }
+
+        internal static void Show() {
+            if (LoadingScreen != null) {
+                LoadingScreen.transform.SetAsLastSibling();
+                return;
+            }
             LoadingScreen = GameObject.Instantiate(Resources.Load<GameObject>("Prefabs/GameUI/Loading"), GameUIManager.UIHandle.transform);
             Background = LoadingScreen.transform.GetComponent<Image>();
             slider = LoadingScreen.transform.GetChild(0).GetComponent<Slider>();
             taskText = LoadingScreen.transform.GetChild(1).GetComponent<TextMeshProUGUI>();
-            Background.sprite = Resources.Load<Sprite>($"Textures/BackgroundImages/Background_{UnityEngine.Random.Range(1, 10)}");
-            // Show immediately; startup begins completion tracking after the player and terrain are ready.
+            Background.sprite = Resources.Load<Sprite>($"Textures/BackgroundImages/Background_{backgroundIndex}");
             slider.value = 0;
             LoadingScreen.SetActive(true);
         }
 
         public static void Activate() {
+            Show();
             PlayerHandler.WaitForLocalTerrain();
-            if (eventTask != null && eventTask.Active)
-                eventTask.Active = false;
-            
+            if (eventTask != null) eventTask.Active = false;
+
+            var loadTask = new IndirectUpdate(Update);
+            eventTask = loadTask;
             Register(new () {
                 id = (int)Utils.priorities.propogation,
+                cancelToken = () => !loadTask.Active,
                 processToken = () => !PlayerHandler.LocalSpawnPending,
                 task = () => RegisterFence(new () {
                     OnReached = () => {
+                        if (!loadTask.Active) return;
                         OnStartupTasksFinished?.Invoke();
-                        OnComplete();
+                        if (loadTask.Active) Dismiss();
                     },
                     IsBlocking = false
                 })
             });
 
-            eventTask = new IndirectUpdate(Update);
-            MainLoopUpdateTasks.Enqueue(eventTask);
-            LoadingScreen.SetActive(true);
             finishedLoad = 0;
             progress = 0;
+            MainLoopUpdateTasks.Enqueue(loadTask);
         }
 
-        private static void OnComplete() {
+        internal static void Dismiss() {
+            if (eventTask != null) eventTask.Active = false;
+            eventTask = null;
+            if (LoadingScreen == null) return;
             LoadingScreen.SetActive(false);
-            eventTask.Active = false;
+            GameObject.Destroy(LoadingScreen);
+            LoadingScreen = null;
+            Background = null;
+            slider = null;
+            taskText = null;
+            MainCoroutines.Enqueue(UnloadUnusedLoadingAssets());
+        }
+
+        private static IEnumerator UnloadUnusedLoadingAssets() {
+            // Let Unity finish destroying the UI before checking for unused assets.
+            yield return null;
+            if (LoadingScreen == null) yield return Resources.UnloadUnusedAssets();
         }
 
         public static void Update(MonoBehaviour mono) {

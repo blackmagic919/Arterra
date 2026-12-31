@@ -48,6 +48,7 @@ namespace Arterra.Engine.Rendering
         private static ComputeBuffer DirtyShadowSubChunks;
         private static ComputeBuffer DirtyObjectSubChunks;
         private static ComputeBuffer SubChunkUpdateBuffer;
+        private static ComputeBuffer LightDirtyFlags;
         private static BakeQueueOffsets DirtyQueueOffsets;
         private static UpdateQueueOffsets TickUpdateOffsets;
         private static Arterra.Configuration.Quality.LightBaker Settings => Config.CURRENT.Quality.Lighting;
@@ -62,7 +63,8 @@ namespace Arterra.Engine.Rendering
 
         public static void Initialize()
         {
-            GraphicsResourceContext gpuContext = GraphicsGeneration;
+            GraphicsResourceContext gpuContext = GraphicsRendering;
+            var storage = GPUMapManager.Storage;
             Arterra.Configuration.Quality.Terrain terrain = Config.CURRENT.Quality.Terrain;
             int NumChunks = OctreeTerrain.BalancedOctree.GetMaxNodes(terrain.MaxDepth, terrain.Balance, terrain.MinChunkRadius);
             int SubChunkCount = Settings.SubChunkDivisions * Settings.SubChunkDivisions * Settings.SubChunkDivisions;
@@ -78,13 +80,20 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetBufferData(DirtyObjectSubChunks, new uint2[] { 0 }, 0, DirtyQueueOffsets.QueueCount, 1);
 
             int mapSize = terrain.mapChunkSize * terrain.mapChunkSize * terrain.mapChunkSize;
-            int mapFullSize = mapSize + (terrain.mapChunkSize + 3) * (terrain.mapChunkSize + 3) * 9;
+            int mapFullSize = GetLightMapStart();
             int lightMapSize = Mathf.CeilToInt(mapSize / 2.0f);
+            int hashOffset = mapFullSize + lightMapSize;
+            int hashWords = GetLightHashWords();
+            if (storage.IsPaged) {
+                // A bake can flag neighbors on any page for the next tick.
+                LightDirtyFlags = new ComputeBuffer(checked(storage.SlotCount * hashWords), sizeof(uint),
+                    ComputeBufferType.Structured) { name = "Terrain light dirty flags" };
+            }
             int IsoValue = Mathf.RoundToInt(terrain.IsoLevel * 255.0f);
             SetGlobalLightSamplerData(IsoValue, mapFullSize);
 
             int kernel = LightSetupPrimer.FindKernel("PrimeSubchunks");
-            gpuContext.SetBuffer(LightSetupPrimer, kernel, "_MemoryBuffer", GPUMapManager.Storage);
+            BindLightStorage(gpuContext, LightSetupPrimer, kernel, hashOffset, hashWords);
             gpuContext.SetBuffer(LightSetupPrimer, kernel, "_ChunkAddressDict", GPUMapManager.Address);
             gpuContext.SetBuffer(LightSetupPrimer, kernel, "DirtyShadowSubChunks", DirtyShadowSubChunks);
             gpuContext.SetBuffer(LightSetupPrimer, kernel, "DirtyObjectSubChunks", DirtyObjectSubChunks);
@@ -96,13 +105,12 @@ namespace Arterra.Engine.Rendering
 
             gpuContext.SetInts(LightSetupPrimer, "bCOUNT", new int[] { DirtyQueueOffsets.QueueCount, TickUpdateOffsets.ShadowCount, TickUpdateOffsets.ObjectCount });
             gpuContext.SetInts(LightSetupPrimer, "bSTART", new int[] { DirtyQueueOffsets.QueueStart, TickUpdateOffsets.ShadowStart, TickUpdateOffsets.ObjectStart });
-            gpuContext.SetInt(LightSetupPrimer, "chunkLHOffset", mapFullSize + lightMapSize);
             gpuContext.SetInt(LightSetupPrimer, "ShadowUpdateCount", Settings.MaxShadowSubChunkUpdatesPerTick);
             gpuContext.SetInt(LightSetupPrimer, "ObjectUpdateCount", Settings.MaxObjectSubChunkUpdatesPerTick);
             gpuContext.SetInt(LightSetupPrimer, "QueueSize", SubChunkCount);
 
             kernel = ObjectLightShader.FindKernel("BakeLights");
-            gpuContext.SetBuffer(ObjectLightShader, kernel, "_MemoryBuffer", GPUMapManager.Storage);
+            BindLightStorage(gpuContext, ObjectLightShader, kernel, hashOffset, hashWords);
             gpuContext.SetBuffer(ObjectLightShader, kernel, "_ChunkAddressDict", GPUMapManager.Address);
             gpuContext.SetBuffer(ObjectLightShader, kernel, "DirtySubChunks", DirtyObjectSubChunks);
             gpuContext.SetBuffer(ObjectLightShader, kernel, "CurUpdateSubChunks", SubChunkUpdateBuffer);
@@ -110,7 +118,6 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetInts(ObjectLightShader, "bSTART", new int[] { DirtyQueueOffsets.QueueStart, TickUpdateOffsets.ShadowStart, TickUpdateOffsets.ObjectStart });
             gpuContext.SetInt(ObjectLightShader, "QueueSize", SubChunkCount);
             gpuContext.SetInt(ObjectLightShader, "chunkLMOffset", mapFullSize);
-            gpuContext.SetInt(ObjectLightShader, "chunkLHOffset", mapFullSize + lightMapSize);
             gpuContext.SetInt(ObjectLightShader, "subChunkSize", SubChunkSize);
             gpuContext.SetInt(ObjectLightShader, "subChunksAxis", Settings.SubChunkDivisions);
             gpuContext.SetInt(ObjectLightShader, "IsoLevel", IsoValue);
@@ -118,7 +125,7 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetInt(ObjectLightShader, "numPointsPerAxis", terrain.mapChunkSize); //as uint
 
             kernel = ShadowShader.FindKernel("BakeLights");
-            gpuContext.SetBuffer(ShadowShader, kernel, "_MemoryBuffer", GPUMapManager.Storage);
+            BindLightStorage(gpuContext, ShadowShader, kernel, hashOffset, hashWords);
             gpuContext.SetBuffer(ShadowShader, kernel, "_ChunkAddressDict", GPUMapManager.Address);
             gpuContext.SetBuffer(ShadowShader, kernel, "DirtySubChunks", DirtyShadowSubChunks);
             gpuContext.SetBuffer(ShadowShader, kernel, "CurUpdateSubChunks", SubChunkUpdateBuffer);
@@ -126,7 +133,6 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetInts(ShadowShader, "bSTART", new int[] { DirtyQueueOffsets.QueueStart, TickUpdateOffsets.ShadowStart, TickUpdateOffsets.ObjectStart });
             gpuContext.SetInt(ShadowShader, "QueueSize", SubChunkCount);
             gpuContext.SetInt(ShadowShader, "chunkLMOffset", mapFullSize);
-            gpuContext.SetInt(ShadowShader, "chunkLHOffset", mapFullSize + lightMapSize);
             gpuContext.SetInt(ShadowShader, "subChunkSize", SubChunkSize);
             gpuContext.SetInt(ShadowShader, "subChunksAxis", Settings.SubChunkDivisions);
             gpuContext.SetInt(ShadowShader, "IsoLevel", IsoValue);
@@ -134,21 +140,19 @@ namespace Arterra.Engine.Rendering
             gpuContext.SetInt(ShadowShader, "numPointsPerAxis", terrain.mapChunkSize); //as uint
 
             kernel = ChunkLightPrimer.FindKernel("CopyHash");
-            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_MemoryBuffer", GPUMapManager.Storage);
+            BindLightStorage(gpuContext, ChunkLightPrimer, kernel, hashOffset, hashWords);
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_ChunkAddressDict", GPUMapManager.Address);
-            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_AddressDict", GPUMapManager.DirectAddress);
+            gpuContext.SetBuffer(ChunkLightPrimer, kernel, ShaderIDProps.AddressDict, storage.DirectAddresses);
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "DirtySubChunks", DirtyObjectSubChunks); //Object Light is DirtySubChunks
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "DirtyShadowSubChunks", DirtyShadowSubChunks);
             kernel = ChunkLightPrimer.FindKernel("CleanChunk");
-            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_MemoryBuffer", GPUMapManager.Storage);
+            BindLightStorage(gpuContext, ChunkLightPrimer, kernel, hashOffset, hashWords);
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_ChunkAddressDict", GPUMapManager.Address);
-            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "_AddressDict", GPUMapManager.DirectAddress);
+            gpuContext.SetBuffer(ChunkLightPrimer, kernel, ShaderIDProps.AddressDict, storage.DirectAddresses);
             gpuContext.SetBuffer(ChunkLightPrimer, kernel, "DirtySubChunks", DirtyObjectSubChunks);
-            gpuContext.SetBuffer(ChunkLightPrimer, kernel, "DirtyShadowSubChunks", DirtyShadowSubChunks);
 
             gpuContext.SetInts(ChunkLightPrimer, "bCOUNT", new int[] { DirtyQueueOffsets.QueueCount, TickUpdateOffsets.ShadowCount, TickUpdateOffsets.ObjectCount });
             gpuContext.SetInts(ChunkLightPrimer, "bSTART", new int[] { DirtyQueueOffsets.QueueStart, TickUpdateOffsets.ShadowStart, TickUpdateOffsets.ObjectStart });
-            gpuContext.SetInt(ChunkLightPrimer, "chunkLHOffset", mapFullSize + lightMapSize);
             gpuContext.SetInt(ChunkLightPrimer, "chunkLMOffset", mapFullSize);
             gpuContext.SetInt(ChunkLightPrimer, "subChunkSize", SubChunkSize);
             gpuContext.SetInt(ChunkLightPrimer, "subChunksAxis", Settings.SubChunkDivisions);
@@ -164,9 +168,10 @@ namespace Arterra.Engine.Rendering
             DirtyShadowSubChunks?.Dispose();
             DirtyObjectSubChunks?.Dispose();
             SubChunkUpdateBuffer?.Dispose();
+            LightDirtyFlags?.Dispose();
+            LightDirtyFlags = null;
 
             Shader.SetGlobalBuffer(ShaderIDProps.BakedLightChunkAddressDict, (ComputeBuffer)null);
-            Shader.SetGlobalBuffer(ShaderIDProps.BakedLightChunkInfoBuffer, (ComputeBuffer)null);
             Shader.SetGlobalInteger(ShaderIDProps.BakedLightIsoLevel, 0);
             Shader.SetGlobalInteger(ShaderIDProps.BakedLightChunkLMOffset, 0);
         }
@@ -175,9 +180,7 @@ namespace Arterra.Engine.Rendering
         {
             int mapChunkSize = Config.CURRENT.Quality.Terrain.value.mapChunkSize;
             int mapSize = mapChunkSize * mapChunkSize * mapChunkSize;
-            int SubChunkAxis = mapChunkSize / Settings.SubChunkDivisions;
-            int SubChunkCount = SubChunkAxis * SubChunkAxis * SubChunkAxis;
-            return Mathf.CeilToInt(mapSize / 2.0f) + Mathf.CeilToInt(SubChunkCount / 4.0f);
+            return Mathf.CeilToInt(mapSize / 2.0f) + GetLightHashWords();
         }
 
         public static int GetLightMapStart()
@@ -192,42 +195,36 @@ namespace Arterra.Engine.Rendering
         {
             Shader.EnableKeyword("NO_EDITORLIGHTING");
             Shader.SetGlobalBuffer(ShaderIDProps.BakedLightChunkAddressDict, GPUMapManager.Address);
-            Shader.SetGlobalBuffer(ShaderIDProps.BakedLightChunkInfoBuffer, GPUMapManager.Storage);
             Shader.SetGlobalInteger(ShaderIDProps.BakedLightIsoLevel, isoValue);
             Shader.SetGlobalInteger(ShaderIDProps.BakedLightChunkLMOffset, lightMapOffset);
         }
 
-        public static void RegisterChunk(int3 CCoord, int mapChunkSize, uint nAddress, int wSkipInc)
+        public static void RegisterChunk(int3 CCoord, int mapChunkSize, uint slot, int wSkipInc)
         {
-            GraphicsResourceContext gpuContext = GraphicsGeneration;
-            int SubChunkAxis = mapChunkSize / Settings.SubChunkDivisions;
-            int numSubChunks = SubChunkAxis * SubChunkAxis * SubChunkAxis;
+            GraphicsResourceContext gpuContext = GraphicsRendering;
+            int hashWords = GetLightHashWords();
             gpuContext.SetInts(ChunkLightPrimer, "CCoord", new int[] { CCoord.x, CCoord.y, CCoord.z });
-            gpuContext.SetInt(ChunkLightPrimer, "numLightUnits", Mathf.CeilToInt(numSubChunks / 4.0f));
-            gpuContext.SetInt(ChunkLightPrimer, "nChunkAddress", (int)nAddress);
+            gpuContext.SetInt(ChunkLightPrimer, "numLightUnits", hashWords);
+            gpuContext.SetInt(ChunkLightPrimer, "nChunkAddress", (int)slot);
             gpuContext.SetInt(ChunkLightPrimer, "SkipInc", wSkipInc);
 
             int kernel = ChunkLightPrimer.FindKernel("CopyHash");
             ChunkLightPrimer.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out _, out _);
-            int numThreads = Mathf.CeilToInt(numSubChunks / (4.0f * (float)threadGroupSize));
+            int numThreads = Mathf.CeilToInt(hashWords / (float)threadGroupSize);
             gpuContext.Dispatch(ChunkLightPrimer, kernel, numThreads, 1, 1);
 
             kernel = ChunkLightPrimer.FindKernel("CleanChunk");
+            var storage = GPUMapManager.Storage;
+            if (storage.IsPaged) storage.BindWritePage(gpuContext, ChunkLightPrimer, kernel,
+                ShaderIDProps.MemoryBuffer, storage.PageOf((int)slot));
             ChunkLightPrimer.GetKernelThreadGroupSizes(kernel, out threadGroupSize, out _, out _);
             numThreads = Mathf.CeilToInt(mapChunkSize / (float)threadGroupSize);
             gpuContext.Dispatch(ChunkLightPrimer, kernel, numThreads, numThreads, (numThreads + 1) / 2);
-
-
-            //int2[] address = {0};
-            //uint[] LightMap = new uint[mapChunkSize * mapChunkSize * mapChunkSize / 2];
-            //GPUMapManager.DirectAddress.GetData(address, 0, (int)nAddress, 1);
-            //GPUMapManager.Storage.GetData(LightMap, 0, address[0].x + GetLightMapStart(), mapChunkSize * mapChunkSize * mapChunkSize / 2);
-
         }
 
         public static void IterateLightUpdate(MonoBehaviour mono)
         {
-            GraphicsResourceContext gpuContext = GraphicsGeneration;
+            GraphicsResourceContext gpuContext = GraphicsRendering;
             int kernel = LightSetupPrimer.FindKernel("PrimeSubchunks");
             LightSetupPrimer.GetKernelThreadGroupSizes(kernel, out uint threadGroupSize, out _, out _);
             int maxUpdates = Math.Max(Settings.MaxShadowSubChunkUpdatesPerTick, Settings.MaxObjectSubChunkUpdatesPerTick);
@@ -239,17 +236,47 @@ namespace Arterra.Engine.Rendering
             kernel = LightSetupPrimer.FindKernel("PrimeQueue");
             gpuContext.Dispatch(LightSetupPrimer, kernel, 1, 1, 1);
 
-            kernel = ShadowShader.FindKernel("BakeLights");
-            ComputeBuffer args = gpuContext.Args.CountToArgs(ShadowShader, SubChunkUpdateBuffer, TickUpdateOffsets.ShadowCount, kernel);
-            gpuContext.DispatchIndirect(ShadowShader, kernel, args);
-
-            kernel = ObjectLightShader.FindKernel("BakeLights");
-            args = gpuContext.Args.CountToArgs(ObjectLightShader, SubChunkUpdateBuffer, TickUpdateOffsets.ObjectCount * 2, kernel);
-            gpuContext.DispatchIndirect(ObjectLightShader, kernel, args);
+            BakeLightUpdates(gpuContext, ShadowShader, TickUpdateOffsets.ShadowCount);
+            BakeLightUpdates(gpuContext, ObjectLightShader, TickUpdateOffsets.ObjectCount * 2);
 
             //int2[] count = new int2[4];
             //DirtyObjectSubChunks.GetData(count, 0, 0, 4);
             //Debug.Log("Count: " + count[0].xy);
+        }
+
+        private static void BakeLightUpdates(GraphicsResourceContext context, ComputeShader shader, int countOffset)
+        {
+            int kernel = shader.FindKernel("BakeLights");
+            var args = context.Args.CountToArgs(shader, SubChunkUpdateBuffer, countOffset, kernel);
+            var storage = GPUMapManager.Storage;
+            if (!storage.IsPaged) {
+                context.DispatchIndirect(shader, kernel, args);
+                return;
+            }
+
+            for (int page = 0; page < storage.PageCount; page++) {
+                storage.BindWritePage(context, shader, kernel, ShaderIDProps.MemoryBuffer, page);
+                context.DispatchIndirect(shader, kernel, args);
+            }
+        }
+
+        private static void BindLightStorage(GraphicsResourceContext context, ComputeShader shader, int kernel,
+            int hashOffset, int hashWords)
+        {
+            var storage = GPUMapManager.Storage;
+            if (storage.IsPaged) {
+                context.SetBuffer(shader, kernel, "_LightDirtyFlags", LightDirtyFlags);
+                context.SetInt(shader, "_LightHashWords", hashWords);
+            } else {
+                storage.BindWritePage(context, shader, kernel, ShaderIDProps.MemoryBuffer, 0);
+                context.SetInt(shader, "chunkLHOffset", hashOffset);
+            }
+        }
+
+        private static int GetLightHashWords()
+        {
+            int axis = Settings.SubChunkDivisions;
+            return (axis * axis * axis + 3) / 4;
         }
 
         public struct BakeQueueOffsets : BufferOffsets

@@ -33,7 +33,7 @@ void TranscribeMap (uint3 id : SV_DispatchThreadID)
     int3 rdPos = int3(id.x, id.y, id.z) + offset;
     uint readAdd = rdPos.x * sizeRdAxis * sizeRdAxis + rdPos.y * sizeRdAxis + rdPos.z;
 
-    wAddress += _AddressDict[addressIndex].y;
+    wAddress += _AddressDict[addressIndex].x;
     _MemoryBuffer[wAddress] = chunkData[readAdd + bSTART_read];
 }
 
@@ -58,7 +58,7 @@ void TranscribeFaces (uint3 id : SV_DispatchThreadID)
     
     uint wAddress = id.z * sizeWrAxis * sizeWrAxis + offset;
     wAddress += id.x * sizeWrAxis + id.y;
-    wAddress += _AddressDict[addressIndex].y;
+    wAddress += _AddressDict[addressIndex].x;
 
     int plane = mul(rPlane[id.z % 3], int2(sizeRdAxis, 1));
     int3 rdPos = mul(rAxis[id.z / 3], int3(id.x, id.y, plane));

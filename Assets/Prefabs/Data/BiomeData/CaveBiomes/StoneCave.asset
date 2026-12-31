@@ -51,15 +51,15 @@ MonoBehaviour:
             height: 0
         - value:
             Material: 2
-            genSize: 0.2
+            genSize: 0
             genShape: 0.6
-            frequency: 0.3
+            frequency: 0.04
             height: 0
         - value:
             Material: 3
-            genSize: 0.3
+            genSize: 0
             genShape: 0.25
-            frequency: 0.3
+            frequency: 0.02
             height: 0
         - value:
             Material: 4
@@ -75,9 +75,9 @@ MonoBehaviour:
             height: 0
         - value:
             Material: 11
-            genSize: 0.65
+            genSize: 0
             genShape: 0.297
-            frequency: 0.4
+            frequency: 0.08
             height: 0
       SurfaceMaterials:
         value:

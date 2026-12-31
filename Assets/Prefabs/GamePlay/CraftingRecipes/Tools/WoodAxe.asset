@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - WoodAxe
-    - Wood
-    - Plank
+    - M:WoodAxe
+    - M:Wood
+    - M:Plank
   Recipe:
     value:
       materials:

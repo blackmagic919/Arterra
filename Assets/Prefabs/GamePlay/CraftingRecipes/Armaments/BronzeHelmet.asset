@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BronzeHelmet
-    - Bronze
+    - M:BronzeHelmet
+    - M:Bronze
   Recipe:
     value:
       materials:

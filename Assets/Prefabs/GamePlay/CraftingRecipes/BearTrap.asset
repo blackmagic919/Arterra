@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BearTrap
-    - Steel
+    - M:BearTrap
+    - M:Steel
   Recipe:
     value:
       materials:

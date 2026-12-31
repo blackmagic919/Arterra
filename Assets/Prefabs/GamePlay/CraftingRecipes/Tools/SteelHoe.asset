@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - SteelHoe
-    - Wood
-    - Steel
+    - M:SteelHoe
+    - M:Wood
+    - M:Steel
   Recipe:
     value:
       materials:

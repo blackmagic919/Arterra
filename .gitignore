@@ -124,5 +124,6 @@ ArterraAudioFMOD/*.lock
 ArterraAudioFMOD/Autosave/
 ArterraAudioFMOD/Backup/
 tools/
+benchmarks/
 fmod_editor.log
 AGENTS.md

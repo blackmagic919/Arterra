@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Clay
-    - Sand
-    - Gravel
+    - M:Clay
+    - M:Sand
+    - M:Gravel
   Recipe:
     value:
       materials:

@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## Changed
+- Massively improved memory efficiency (~2GB)
+- Improved atmosphere rendering speed (~10-15ms)
+- Octree splitting logic to be slightly less greedy whilst preserving balance rule
+
+## Fixed
+- Loading crash due to lack of paging large GPU buffer allocations
+- Keep Inventory not working sometimes due to race condition on respawn
+- Bug when pen selection box is inverted
+
 ## [0.3.3] - 2026-12-28
 
 ## Added

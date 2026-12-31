@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - WoodShovel
-    - Wood
-    - Plank
+    - M:WoodShovel
+    - M:Wood
+    - M:Plank
   Recipe:
     value:
       materials:

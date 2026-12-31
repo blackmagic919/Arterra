@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - LeatherLeggings
-    - Leather
+    - M:LeatherLeggings
+    - M:Leather
   Recipe:
     value:
       materials:

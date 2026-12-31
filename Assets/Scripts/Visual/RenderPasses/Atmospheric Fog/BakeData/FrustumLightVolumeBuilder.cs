@@ -23,11 +23,16 @@ namespace Arterra.Engine.Rendering {
             );
         }
 
-        public static FrustumLightVolumeCpuData Build(Camera camera, Vector3 lightDirection, float atmosphereRadius, Vector3 spacing) {
+        public static FrustumLightVolumeCpuData Build(Camera camera, Vector3 lightDirection, float atmosphereRadius, Vector3 spacing, int maxSize) {
             Matrix4x4 lightToWorld = GetLightFrame(lightDirection);
             Matrix4x4 worldToLight = lightToWorld.inverse;
             Bounds bounds = GetProjectedBounds(camera, worldToLight, atmosphereRadius);
             float cameraDepth = worldToLight.MultiplyPoint3x4(camera.transform.position).z;
+            float farDepth = cameraDepth + atmosphereRadius;
+
+            // Widen the spacing if needed to fit the footprint and its boundary padding in the texture.
+            var extent = new Vector3(bounds.size.x, bounds.size.y, farDepth - bounds.min.z);
+            spacing = Vector3.Max(spacing, extent / (maxSize - 3));
 
             // Include the neighboring column centers needed to interpolate at the footprint edges.
             int minX = Mathf.FloorToInt(bounds.min.x / spacing.x - 0.5f);
@@ -35,7 +40,7 @@ namespace Arterra.Engine.Rendering {
             int maxX = Mathf.CeilToInt(bounds.max.x / spacing.x - 0.5f);
             int maxY = Mathf.CeilToInt(bounds.max.y / spacing.y - 0.5f);
             int minDepth = Mathf.FloorToInt(bounds.min.z / spacing.z);
-            int maxDepth = Mathf.CeilToInt((cameraDepth + atmosphereRadius) / spacing.z);
+            int maxDepth = Mathf.CeilToInt(farDepth / spacing.z);
             var size = new Vector3Int(maxX - minX + 1, maxY - minY + 1, maxDepth - minDepth + 1);
 
             // XY are footprint UVs; Z is the layer coordinate, increasing away from the light.

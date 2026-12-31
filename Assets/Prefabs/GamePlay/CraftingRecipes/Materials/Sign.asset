@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Sign
-    - Hardwood
-    - Plank
+    - M:Sign
+    - M:Hardwood
+    - M:Plank
   Recipe:
     value:
       materials:

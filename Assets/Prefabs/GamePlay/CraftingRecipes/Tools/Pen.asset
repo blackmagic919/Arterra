@@ -19,10 +19,10 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Pen
-    - Feather
-    - Wood
-    - Coal
+    - M:Pen
+    - M:Feather
+    - M:Wood
+    - M:Coal
   Recipe:
     value:
       materials:

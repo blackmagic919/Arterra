@@ -56,10 +56,6 @@ float2 GetAtmospherePixelUV(uint2 pixel) {
     return (float2(pixel) + 0.5f) * _AtmospherePixelSize.zw;
 }
 
-uint GetRemainderIndex(uint2 pixel) {
-    return pixel.y * (uint)_AtmospherePixelSize.x + pixel.x;
-}
-
 float GetAtmosphereRayLength(float rawDepth, float3 viewVector) {
     return clamp(LinearEyeDepth(rawDepth, _ZBufferParams) * length(viewVector), 0.0f, _AtmosphereRadius);
 }

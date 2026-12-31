@@ -28,10 +28,13 @@ namespace Arterra.GamePlay.UI {
         private CraftingGrid RecipeGrid;
         private ArterraRuntime.IndirectUpdate HighlightTask;
         private IngredientTable IngredientList;
+        private CraftingRecipe SelectedRecipe;
         private CraftingRecipe ActiveRecipe;
         private int ActiveRecipeIndex;
+        private int variantStep;
+        private double nextVariantTime;
         private AnimatorAwaitTask ClosingTask;
-        private int PrevHighlightedItemSlot;
+        private int PrevHighlightedItemSlot = -1;
 
         public CraftingRecipeSearch(Arterra.Data.Entity.Behavior.PlayerCraftingBehavior owner, Transform craftingMenu, ref int GridIndex) {
             this.owner = owner;
@@ -70,7 +73,8 @@ namespace Arterra.GamePlay.UI {
             ReturnButton.AddClickListener(() => DeactivateRecipeDisplay());
             Button MatchButton = RecipeGrid.display.Object.GetComponent<Button>();
             MatchButton.AddClickListener(() => {
-                owner.MatchRecipe(ActiveRecipeIndex);
+                if (SelectedRecipe == null) return;
+                owner.MatchRecipe(ActiveRecipeIndex, variantStep);
                 //Unity by default makes enter press the last pressed button causing
                 //unexpected double clicking match effects.
                 EventSystem.current.SetSelectedGameObject(null);
@@ -81,10 +85,9 @@ namespace Arterra.GamePlay.UI {
 
         public void Release() {
             ClosingTask?.Disable();
-            if (HighlightTask != null) HighlightTask.Active = false;
+            DeactivateRecipeDisplay();
             InputPoller.RemoveBinding("PlayerCraftSearch:SEL", "3.5::Window");
             RecipeGrid.ReleaseDisplay();
-            IngredientList?.ReleaseIngredientList();
         }
 
         public void CopyToBuffer(CraftingRecipe.Ingredient[] SharedData) {
@@ -123,25 +126,34 @@ namespace Arterra.GamePlay.UI {
         }
 
         public void ActivateRecipeDisplay(CraftingAuthoring template) {
-            if (HighlightTask != null)
-                HighlightTask.Active = false;
             if (template == null) return;
+            DeactivateRecipeDisplay();
 
             ActiveRecipeIndex = Config.CURRENT.System.Crafting.value.Recipes.RetrieveIndex(template.Name);
-            ActiveRecipe = template.SerializeCopy();
-            List<(int, float)> ing = ActiveRecipe.items.value.Concat(ActiveRecipe.materials.value).Select(i => (i.Index, i.Amount)).ToList();
-            this.IngredientList = new IngredientTable(RecipeDisplay.Find("IngredientTable"), ing);
+            SelectedRecipe = owner.GetRecipe(ActiveRecipeIndex);
+            variantStep = 0;
+            nextVariantTime = SelectedRecipe.HasVariants ? Time.unscaledTimeAsDouble + CycleInterval : double.PositiveInfinity;
+            ShowVariant();
+            SearchContainer.gameObject.SetActive(false);
+            RecipeDisplay.gameObject.SetActive(true);
+            RecipeDisplay.Find("RecipeMaterial").GetComponent<TextMeshProUGUI>().text = template.Name;
 
             HighlightTask = new ArterraRuntime.IndirectUpdate(HighlightGrid);
             ArterraRuntime.MainLoopUpdateTasks.Enqueue(HighlightTask);
-            RecipeGrid.RefreshGridWithRecipe(ActiveRecipe, owner.GridWidth);
-            SearchContainer.gameObject.SetActive(false);
-            RecipeDisplay.gameObject.SetActive(true);
-            Transform title = RecipeDisplay.Find("RecipeMaterial");
-            title.GetComponent<TextMeshProUGUI>().text = template.Name;
-
             HighlightGrid(null);
-            PrevHighlightedItemSlot = -1;
+        }
+
+        private float CycleInterval => Mathf.Max(0.1f, owner.RecipeVariantCycleSeconds);
+
+        private void ShowVariant() {
+            UnHighlightPrevItem();
+            ActiveRecipe = SelectedRecipe.Preview(variantStep);
+            RecipeGrid.RefreshGridWithRecipe(ActiveRecipe, owner.GridWidth);
+
+            IngredientList?.ReleaseIngredientList();
+            var ingredients = ActiveRecipe.items.value.Concat(ActiveRecipe.materials.value)
+                .Select(ingredient => (ingredient.Index, ingredient.Amount)).ToList();
+            IngredientList = new IngredientTable(RecipeDisplay.Find("IngredientTable"), ingredients);
             owner.Rendering.IsDirty = true;
         }
 
@@ -150,9 +162,11 @@ namespace Arterra.GamePlay.UI {
                 HighlightTask.Active = false;
             HighlightTask = null;
 
+            UnHighlightPrevItem();
+            SelectedRecipe = null;
             ActiveRecipe = null;
-            PrevHighlightedItemSlot = -1;
-            this.IngredientList?.ReleaseIngredientList();
+            IngredientList?.ReleaseIngredientList();
+            IngredientList = null;
             SearchContainer.gameObject.SetActive(true);
             RecipeDisplay.gameObject.SetActive(false);
         }
@@ -165,6 +179,13 @@ namespace Arterra.GamePlay.UI {
         }
 
         private void HighlightGrid(MonoBehaviour _) {
+            if (!RecipeDisplay.gameObject.activeInHierarchy) return;
+            if (Time.unscaledTimeAsDouble >= nextVariantTime) {
+                variantStep = variantStep == int.MaxValue ? 0 : variantStep + 1;
+                nextVariantTime = Time.unscaledTimeAsDouble + CycleInterval;
+                ShowVariant();
+            }
+
             if (HighlightMouseMaterial())
                 UnHighlightPrevItem();
             else if (!HighlightMouseItem()) {

@@ -15,7 +15,11 @@ MonoBehaviour:
   Name: Coal
   Tags:
     Reg:
-      value: []
+      value:
+      - Tag: 6059
+        value:
+          value:
+            rid: -2
   Names:
     value:
     - Coal

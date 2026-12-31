@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - String
-    - Leather
-    - LassoHoop
+    - M:String
+    - M:Leather
+    - M:LassoHoop
   Recipe:
     value:
       materials:

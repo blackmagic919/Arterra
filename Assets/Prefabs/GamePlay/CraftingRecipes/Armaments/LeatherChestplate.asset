@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - LeatherChestplate
-    - Leather
+    - M:LeatherChestplate
+    - M:Leather
   Recipe:
     value:
       materials:

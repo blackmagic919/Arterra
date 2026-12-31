@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - SteelArmGuards
-    - Steel
-    - Iron
+    - M:SteelArmGuards
+    - M:Steel
+    - M:Iron
   Recipe:
     value:
       materials:

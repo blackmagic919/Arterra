@@ -1,65 +1,70 @@
 #pragma kernel Bake
-#pragma kernel CorrectRemainder
+#pragma kernel ClearBakeBounds
+#pragma kernel CollectBakeBounds
 #pragma multi_compile _ NO_EDITORLIGHTING
+#pragma multi_compile _ REGION_MAP_PAGED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-#include "Assets/Resources/Compute/Atmosphere/TextureInterpHelper.hlsl"
-#include "Assets/Resources/Compute/MapData/WSDensitySampler.hlsl"
-#include "Assets/Resources/Compute/MapData/WSLightSampler.hlsl"
-#include "Assets/Resources/Compute/Atmosphere/FrustumLightSpace.hlsl"
-#include "Assets/Resources/Compute/Atmosphere/FrustumSunLuminance.hlsl"
-const static float StaticLightIntensity = 0.01f;
+#include "Assets/Resources/Compute/Atmosphere/AccumulateScatter.hlsl"
 
 RWStructuredBuffer<ScatterData> mapData;
-RWStructuredBuffer<ScatterData> _RemainderScatter;
+RWStructuredBuffer<uint> _MaxRayLengths;
 Texture2D<float> _CameraDepthTexture;
-
 uint _NumOpticalDepthPoints;
-uint _NumRemainderOpticalDepthPoints;
 
-float3 IntegratedTransmittance(float3 opticalDepth) {
-    // Average transmittance within a constant-extinction substep. Use its
-    // Taylor expansion near zero to avoid cancellation and division by zero.
-    bool3 nearZero = abs(opticalDepth) < 0.01f;
-    float3 taylor = 1.0f + opticalDepth * (-0.5f + opticalDepth * (1.0f / 6.0f - opticalDepth / 24.0f));
-    float3 denominator = nearZero ? 1.0f : opticalDepth;
-    float3 integrated = (1.0f - exp(-opticalDepth)) / denominator;
-    return nearZero ? taylor : integrated;
+const static uint numThreads = 8;
+const static uint PixelsPerThread = 4;
+
+[numthreads(numThreads,numThreads,1)]
+void ClearBakeBounds(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= SampleTextureWidth || id.y >= SampleTextureHeight) return;
+    _MaxRayLengths[indexFromCoord2DManual(id.x, id.y, SampleTextureHeight)] = 0u;
 }
 
-void AccumulateScatterSegment(
-    float3 rayOrigin,
-    float3 direction,
-    float start,
-    float step,
-    uint sampleCount,
-    float invIsoScale,
-    float3 prefixExtinction,
-    inout ScatterData scatter
-) {
-    float opticalStep = step * invIsoScale;
-    for(uint i = 0u; i < sampleCount; i++) {
-        float3 samplePoint = rayOrigin + direction * (start + (i + 0.5f) * step);
-        OpticalInfo opticalInfo = SampleMapData(samplePoint);
-        float3 extinctionStep = opticalInfo.extinctionCoeff * opticalStep;
-        float3 viewTransmittance = exp(-(prefixExtinction + scatter.extinction));
-        float3 segmentTransmittance = IntegratedTransmittance(extinctionStep);
-        float3 sunLight = SampleFrustumSunLuminanceAtWS(samplePoint);
-
-        uint light = SampleLightFast(samplePoint);
-        float3 bakedLight = float3(light & 0x3FFu, (light >> 10) & 0x3FFu, (light >> 20) & 0x3FFu) / 1023.0f;
-        float sunVisibility = 1.0f - ((light >> 30) & 0x3u) / 3.0f;
-        float3 sunScatter = sunLight * sunVisibility * opticalInfo.scatterCoeffs;
-        float3 bakedScatter = bakedLight * StaticLightIntensity * opticalInfo.scatterCoeffs;
-
-        scatter.inScatteredLight += (sunScatter + bakedScatter) * viewTransmittance * segmentTransmittance * opticalStep;
-        scatter.extinction += extinctionStep;
+void RecordRayLength(uint2 first, uint2 last, float rayLength) {
+    uint bits = asuint(rayLength); // Nonnegative floats preserve ordering as uints.
+    for (uint x = first.x; x <= last.x; x++) {
+        for (uint y = first.y; y <= last.y; y++) {
+            InterlockedMax(_MaxRayLengths[indexFromCoord2DManual(x, y, SampleTextureHeight)], bits);
+        }
     }
 }
 
-const static uint numThreads = 8;
+[numthreads(numThreads,numThreads,1)]
+void CollectBakeBounds(uint3 id : SV_DispatchThreadID) {
+    uint2 firstPixel = id.xy * PixelsPerThread;
+    uint2 screenSize = (uint2)_AtmospherePixelSize.xy;
+    if (any(firstPixel >= screenSize)) return;
+
+    uint2 lastPixel = min(firstPixel + PixelsPerThread - 1u, screenSize - 1u);
+    uint2 lastTexel = uint2(SampleTextureWidth, SampleTextureHeight) - 1u;
+    uint2 firstCell = GetLookupBlend(GetAtmospherePixelUV(firstPixel)).origin;
+    uint2 lastCell = GetLookupBlend(GetAtmospherePixelUV(lastPixel)).origin;
+    // At small screen sizes a footprint can span several bake cells. Scatter pixel bounds
+    // in that case to avoid writing limits to texels between the sampled cells.
+    bool combine = all(lastCell - firstCell <= 1u);
+    float maxLength = 0.0f;
+
+    for (uint y = firstPixel.y; y <= lastPixel.y; y++) {
+        for (uint x = firstPixel.x; x <= lastPixel.x; x++) {
+            uint2 pixel = uint2(x, y);
+            float2 uv = GetAtmospherePixelUV(pixel);
+            float rayLength = GetAtmosphereRayLength(_CameraDepthTexture.Load(int3(pixel, 0)), GetViewVectorWS(uv));
+            if (combine) {
+                maxLength = max(maxLength, rayLength);
+            } else {
+                uint2 cell = GetLookupBlend(uv).origin;
+                RecordRayLength(cell, min(cell + 1u, lastTexel), rayLength);
+            }
+        }
+    }
+
+    // Every pixel in the footprint blends from corners inside this rectangle.
+    if (combine) RecordRayLength(firstCell, min(lastCell + 1u, lastTexel), maxLength);
+}
+
 [numthreads(numThreads,numThreads,1)]
 void Bake (uint3 id : SV_DispatchThreadID)
 {
@@ -72,6 +77,10 @@ void Bake (uint3 id : SV_DispatchThreadID)
     if(_NumInScatterPoints == 0u)
         return;
 
+    float maxLength = asfloat(_MaxRayLengths[indexFromCoord2DManual(viewX, viewY, SampleTextureHeight)]);
+    if (maxLength == 0.0f) return;
+    // Keep one extra layer for compute/raster rounding at layer boundaries.
+    uint lastLayer = min(GetScatterLayer(maxLength) + 1u, _NumInScatterPoints - 1u);
     uint sampleCount = max(_NumOpticalDepthPoints, 1u);
     float2 size = float2(max(SampleTextureWidth - 1u, 1u), max(SampleTextureHeight - 1u, 1u));
     float3 direction = normalize(GetViewVectorWS(float2(viewX, viewY) / size));
@@ -80,10 +89,10 @@ void Bake (uint3 id : SV_DispatchThreadID)
 
     ScatterData cumulative = (ScatterData)0;
 
-    for(uint depth = 0u; depth < _NumInScatterPoints; depth++) {
+    for(uint depth = 0u; depth <= lastLayer; depth++) {
         // Layer depth is the start of the next segment, so it stores only completed segments.
         mapData[GetTextureIndex(id.xy, depth)] = cumulative;
-        if(depth == _NumInScatterPoints - 1u)
+        if(depth == lastLayer)
             break;
 
         float start = GetScatterDistance(depth);
@@ -91,45 +100,4 @@ void Bake (uint3 id : SV_DispatchThreadID)
         AccumulateScatterSegment(cameraPos, direction, start, sampleStep,
             sampleCount, invIsoScale, 0.0f, cumulative);
     }
-}
-
-[numthreads(numThreads,numThreads,1)]
-void CorrectRemainder(uint3 id : SV_DispatchThreadID) {
-    if(any(id.xy >= (uint2)_AtmospherePixelSize.xy))
-        return;
-
-    uint index = GetRemainderIndex(id.xy);
-    float2 uv = GetAtmospherePixelUV(id.xy);
-    float3 viewVector = GetViewVectorWS(uv);
-    float rayLength = GetAtmosphereRayLength(_CameraDepthTexture.Load(int3(id.xy, 0)), viewVector);
-    uint layer = GetScatterLayer(rayLength);
-    float start = GetScatterDistance(layer);
-    float remainderLength = layer > 0u && layer == _NumInScatterPoints - 1u ? 0.0f : rayLength - start;
-
-    ScatterData remainder = (ScatterData)0;
-    if(remainderLength <= 0.0f) {
-        _RemainderScatter[index] = remainder;
-        return;
-    }
-
-    float3 prefixExtinction = 0;
-    if(layer > 0u) {
-        Influences2D blend = GetLookupBlend(uv);
-        [unroll]for(uint i = 0u; i < 4u; i++) {
-            if(blend.corner[i] == 0.0f) continue;
-
-            uint2 sampleCoord = blend.origin + uint2(i & 1u, i >> 1);
-            prefixExtinction += mapData[GetTextureIndex(sampleCoord, layer)].extinction * blend.corner[i];
-        }
-    }
-
-    float3 direction = normalize(viewVector);
-    float invIsoScale = rcp(max((float)IsoLevel, 1.0f));
-    uint sampleCount = max(_NumRemainderOpticalDepthPoints, 1u);
-    float step = remainderLength / (float)sampleCount;
-
-    AccumulateScatterSegment(_WorldSpaceCameraPos, direction, start, step,
-        sampleCount, invIsoScale, prefixExtinction, remainder);
-    
-    _RemainderScatter[index] = remainder;
 }

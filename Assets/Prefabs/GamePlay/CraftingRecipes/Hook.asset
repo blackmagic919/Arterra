@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Hook
-    - Steel
+    - M:Hook
+    - M:Steel
   Recipe:
     value:
       materials:

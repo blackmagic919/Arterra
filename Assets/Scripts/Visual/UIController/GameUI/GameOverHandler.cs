@@ -28,8 +28,14 @@ namespace Arterra.GamePlay.UI {
         public static void Deactivate() {
             InputPoller.RemoveStackPoll("Frame:GameOver", "CursorLock");
             InputPoller.RemoveContextFence("GameOver", "1.0::Menu");
-            PlayerHandler.CreatePlayer(LoadingHandler.Activate);
             EndMenu.SetActive(false);
+            LoadingHandler.Show();
+            PlayerHandler.CreatePlayer(LoadingHandler.Activate);
+        }
+
+        internal static void RestoreAfterFailedRespawn() {
+            LoadingHandler.Dismiss();
+            Activate();
         }
 
         public static void Exit() {

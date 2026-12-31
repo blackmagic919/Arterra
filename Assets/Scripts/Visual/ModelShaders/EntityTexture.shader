@@ -24,6 +24,7 @@ Shader "Unlit/EntityTexture"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ NO_EDITORLIGHTING
+            #pragma multi_compile _ REGION_MAP_PAGED
             #pragma multi_compile _ ATMOSPHERE_DEFERRED
             
             #include "Assets/Resources/Compute/Utility/LambertShade.hlsl"

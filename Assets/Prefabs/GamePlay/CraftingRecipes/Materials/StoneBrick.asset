@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - StoneBrick
-    - Stone
-    - Cement
+    - M:StoneBrick
+    - M:Stone
+    - M:Cement
   Recipe:
     value:
       materials:

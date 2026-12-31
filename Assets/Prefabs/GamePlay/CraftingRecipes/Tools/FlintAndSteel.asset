@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - FlintAndSteel
-    - Coal
-    - Steel
+    - M:FlintAndSteel
+    - M:Coal
+    - M:Steel
   Recipe:
     value:
       materials:

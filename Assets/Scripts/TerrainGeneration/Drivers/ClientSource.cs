@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,6 +22,7 @@ namespace Arterra.Core.Storage {
         private readonly Guid referenceId;
         private readonly CancellationTokenSource lifetime = new();
         private readonly Dictionary<int3, PendingChunk> pending = new();
+        private readonly Dictionary<Guid, PendingEnter> pendingEnters = new();
         private bool disposed;
 
         public ClientSource(Guid playerId) {
@@ -170,16 +172,43 @@ namespace Arterra.Core.Storage {
         }
 
         public override void EnterEntity(Entity entity) {
-            EntityManager.AddHandlerEvent(() => {
-                if (disposed) return;
+            if (disposed) return;
 
-                int3 CCoord = EntityManager.GetChunkCoordinate(entity.position);
+            int3 CCoord = EntityManager.GetChunkCoordinate(entity.position);
+            Guid entityId = entity.info.rtEntityId;
+            if (!pendingEnters.TryGetValue(entityId, out var enter)) {
+                enter = new PendingEnter();
+                pendingEnters.Add(entityId, enter);
+            }
+            enter.Count++;
+            var token = enter.Cancellation.Token;
+
+            EntityManager.AddHandlerEvent(() => {
+                if (token.IsCancellationRequested) return;
+
                 if (CPUMapManager.TryGetChunkInfo(CCoord, out var chunk) && chunk.Generation.Subscribers.Count != 0)
-                    EntityManager.DeserializeEntity(entity);
+                    EntityManager.DeserializeEntity(entity, Complete, OnError, token);
+                else Complete();
             });
+
+            void Complete() {
+                if (token.IsCancellationRequested) return;
+                if (--enter.Count != 0) return;
+                pendingEnters.Remove(entityId);
+                enter.Cancellation.Dispose();
+            }
+
+            void OnError(Exception error) {
+                if (error is OperationCanceledException && token.IsCancellationRequested) return;
+                Complete();
+                ExceptionDispatchInfo.Capture(error).Throw();
+            }
         }
 
         public override void LeaveEntity(Guid entityId) {
+            // Deserialization has its own queue entry and can still be pending when Leave arrives.
+            if (pendingEnters.Remove(entityId, out var enter)) enter.Cancel();
+
             EntityManager.AddHandlerEvent(() => {
                 if (disposed) return;
 
@@ -208,7 +237,20 @@ namespace Arterra.Core.Storage {
 
             TransportManager.Instance.Unregister(referenceId, this);
             pending.Clear();
+            foreach (var enter in pendingEnters.Values)
+                enter.Cancel();
+            pendingEnters.Clear();
             lifetime.Dispose();
+        }
+
+        private sealed class PendingEnter {
+            public readonly CancellationTokenSource Cancellation = new();
+            public int Count;
+
+            public void Cancel() {
+                Cancellation.Cancel();
+                Cancellation.Dispose();
+            }
         }
 
         private sealed class PendingChunk {

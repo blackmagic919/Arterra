@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BronzeLeggings
-    - Bronze
+    - M:BronzeLeggings
+    - M:Bronze
   Recipe:
     value:
       materials:

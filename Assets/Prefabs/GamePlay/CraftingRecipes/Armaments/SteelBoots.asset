@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - SteelBoots
-    - Steel
-    - Iron
+    - M:SteelBoots
+    - M:Steel
+    - M:Iron
   Recipe:
     value:
       materials:

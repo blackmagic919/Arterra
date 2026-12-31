@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BronzeChestplate
-    - Bronze
+    - M:BronzeChestplate
+    - M:Bronze
   Recipe:
     value:
       materials:

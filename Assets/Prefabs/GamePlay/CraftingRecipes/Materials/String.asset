@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - String
-    - Hair
+    - M:String
+    - M:Hair
   Recipe:
     value:
       materials:

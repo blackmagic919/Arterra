@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - SteelHelmet
-    - Steel
-    - Iron
+    - M:SteelHelmet
+    - M:Steel
+    - M:Iron
   Recipe:
     value:
       materials:

@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - SteelLeggings
-    - Steel
-    - Iron
+    - M:SteelLeggings
+    - M:Steel
+    - M:Iron
   Recipe:
     value:
       materials:

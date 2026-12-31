@@ -2,8 +2,10 @@ using UnityEditor;
 using UnityEngine;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using Arterra.Data.Item;
+using Arterra.Data.Structure;
 using Unity.Mathematics;
 using System.Runtime.InteropServices;
 using Arterra.Configuration;
@@ -17,9 +19,8 @@ namespace Arterra.Data.Intrinsic{
     [Serializable]
     [CreateAssetMenu(menuName = "Settings/Crafting/Recipe")]
     public class CraftingAuthoring : Category<CraftingAuthoring>, ISlot {
-        /// <summary> A list of names within external registries used by entries referencing external resources. When an entry
-        /// referes to an entry in an external registry it should refer to the index within this list of the name
-        /// of the entry in the external registry. </summary>
+        /// <summary> Ingredient and result references indexed by the recipe. <c>M:</c> selects a concrete
+        /// material on the material grid or an item on the item grid. <c>T:</c> selects a tag in the same registry. </summary>
         public Option<List<string>> Names;
         /// <summary> The recipe that is being authored. </summary>
         public Option<CraftingRecipe> Recipe;
@@ -29,8 +30,9 @@ namespace Arterra.Data.Intrinsic{
         public void AttachDisplay(Transform parent, int recipeIndex) {
             UnityEngine.UI.Image image = parent.transform.GetChild(0).GetComponentInChildren<UnityEngine.UI.Image>();
 
-            CraftingRecipe recipe = SerializeCopy();
-            IItem resultItem = recipe.ResultItem; resultItem.Create((int)recipe.result.Index, 0);
+            int resultIndex = ResolveResultIndex();
+            IItem resultItem = Config.CURRENT.Generation.Items.Retrieve(resultIndex).Item;
+            resultItem.Create(resultIndex, 0);
             image.sprite = Config.CURRENT.Generation.Textures.Retrieve(resultItem.TexIndex).self;
             image.color = new Color(1, 1, 1, 1);
         }
@@ -44,29 +46,104 @@ namespace Arterra.Data.Intrinsic{
             image.color = new Color(0, 0, 0, 0);
         }
 
-        public CraftingRecipe SerializeCopy() {
-            Catalogue<Authoring> itemInfo = Config.CURRENT.Generation.Items;
-            CraftingRecipe newRecipe = (CraftingRecipe)Recipe.value.Clone();
-            SerializeIngredientList(newRecipe.materials.value);
-            SerializeIngredientList(newRecipe.items.value);
+        private int ResolveResultIndex() =>
+            Config.CURRENT.Generation.Items.RetrieveIndex(StructureData.DecodeMaterialEntry(Names.value[(int)Recipe.value.result.Index]));
 
-            void SerializeIngredientList(List<CraftingRecipe.Ingredient> ings) {
-                for (int i = 0; i < ings.Count; i++) {
-                    var ingredient = ings[i];
-                    if (Names.value == null || ingredient.Index >= Names.value.Count)
-                        continue;
-                    if (!itemInfo.Contains(Names.value[ingredient.Index]))
-                        continue;
-                    ingredient.Index = itemInfo.RetrieveIndex(Names.value[ingredient.Index]);
-                    ings[i] = ingredient;
+        internal CraftingRecipe Compile(CraftingIngredientLookup lookup, int gridWidth) {
+            var recipe = (CraftingRecipe)Recipe.value.Clone();
+            CompileList(recipe.materials.value, material: true, (gridWidth + 1) * (gridWidth + 1));
+            CompileList(recipe.items.value, material: false, gridWidth * gridWidth);
+            recipe.result.Index = (uint)ResolveResultIndex();
+            return recipe;
+
+            void CompileList(List<CraftingRecipe.Ingredient> entries, bool material, int size) {
+                if (entries.Count > size) entries.RemoveRange(size, entries.Count - size);
+                while (entries.Count < size) entries.Add(default);
+
+                for (int slot = 0; slot < size; slot++) {
+                    var entry = entries[slot];
+                    if (entry.Amount <= 0) continue;
+
+                    string reference = Names.value[entry.Index];
+                    var tag = StructureData.DecodeTagEntry(reference);
+                    if (tag != TagRegistry.Tags.None) {
+                        var choices = lookup.GetTaggedItems(tag, material);
+                        if (choices.Preview.Length == 0)
+                            throw new InvalidOperationException($"Recipe '{Name}' has no crafting ingredients for '{reference}'.");
+                        recipe.SetAlternatives(material, slot, choices);
+                        entry.Index = choices.Preview[0];
+                    } else {
+                        entry.Index = lookup.GetExactItem(StructureData.DecodeMaterialEntry(reference), material);
+                        if (entry.Index < 0)
+                            throw new InvalidOperationException($"Recipe '{Name}' has an invalid ingredient '{reference}'.");
+                    }
+                    entries[slot] = entry;
                 }
             }
+        }
+    }
 
-            if (!itemInfo.Contains(Names.value[(int)Recipe.value.result.Index]))
-                Debug.Log(name);
-            newRecipe.result.Index = (uint)itemInfo.RetrieveIndex(
-                Names.value[(int)Recipe.value.result.Index]);
-            return newRecipe;
+    internal sealed class CraftingIngredientLookup {
+        private readonly Catalogue<Authoring> items;
+        private readonly Catalogue<Arterra.Data.Material.MaterialData> materials;
+        private readonly int[] materialByItem;
+        private readonly Dictionary<int, List<int>> itemsByMaterial = new();
+        private readonly Dictionary<(TagRegistry.Tags, bool), (int[] Items, int[] Preview)> taggedItems = new();
+
+        public CraftingIngredientLookup(Config config) {
+            items = config.Generation.Items;
+            materials = config.Generation.Materials.value.MaterialDictionary;
+            materialByItem = new int[items.Count()];
+            for (int item = 0; item < items.Count(); item++) {
+                materialByItem[item] = -1;
+                if (items.Retrieve(item) is not PlaceableItem placeable) continue;
+                if (string.IsNullOrEmpty(placeable.MaterialName) || !materials.Contains(placeable.MaterialName)) continue;
+                int material = materials.RetrieveIndex(placeable.MaterialName);
+                materialByItem[item] = material;
+                if (!itemsByMaterial.TryGetValue(material, out var candidates)) {
+                    candidates = new List<int>();
+                    itemsByMaterial.Add(material, candidates);
+                }
+                candidates.Add(item);
+            }
+        }
+
+        public int GetExactItem(string name, bool material) {
+            if (!material) return items.Contains(name) ? items.RetrieveIndex(name) : -1;
+            if (!materials.Contains(name)) return -1;
+            return GetMaterialItem(materials.RetrieveIndex(name));
+        }
+
+        private int GetMaterialItem(int material) {
+            if (!itemsByMaterial.TryGetValue(material, out var candidates)) return -1;
+            string name = materials.RetrieveName(material);
+            if (!items.Contains(name)) return candidates[0];
+            int item = items.RetrieveIndex(name);
+            return materialByItem[item] == material ? item : candidates[0];
+        }
+
+        public (int[] Items, int[] Preview) GetTaggedItems(TagRegistry.Tags tag, bool material) {
+            var key = (tag, material);
+            if (taggedItems.TryGetValue(key, out var candidates)) return candidates;
+            var ranges = material ? materials.TagRanges : items.TagRanges;
+            IEnumerable<int> indices = ranges.TryGetValue(tag, out var segments)
+                ? segments.SelectMany(range => Enumerable.Range(range.x, range.y - range.x)).Distinct().OrderBy(index => index)
+                : Enumerable.Empty<int>();
+            if (material) {
+                var available = indices.Where(itemsByMaterial.ContainsKey).ToArray();
+                candidates = (available.SelectMany(index => itemsByMaterial[index]).ToArray(),
+                    available.Select(GetMaterialItem).ToArray());
+            } else {
+                int[] available = indices.ToArray();
+                candidates = (available, available);
+            }
+            taggedItems.Add(key, candidates);
+            return candidates;
+        }
+
+        public double Normalize(int index, bool material) {
+            if (index < 0) return 0;
+            return material ? (double)Math.Max(0, materialByItem[index]) / materials.Count() : (double)index / items.Count();
         }
     }
 
@@ -91,6 +168,35 @@ namespace Arterra.Data.Intrinsic{
         /// <summary> Whether or not the recipe can be extended for quantities less than the minimum required amount</summary>
         public bool NoSubUnitCreation;
 
+        [NonSerialized] private Dictionary<(bool Material, int Slot), (int[] Items, int[] Preview)> alternatives;
+        [JsonIgnore] internal int TaggedSlotCount => alternatives?.Count ?? 0;
+        [JsonIgnore] internal bool HasVariants => alternatives?.Values.Any(choices => choices.Preview.Length > 1) == true;
+
+        internal void SetAlternatives(bool material, int slot, (int[] Items, int[] Preview) choices) {
+            alternatives ??= new();
+            alternatives.Add((material, slot), choices);
+        }
+
+        internal bool Matches(bool material, int slot, int itemIndex) {
+            if (alternatives != null && alternatives.TryGetValue((material, slot), out var choices))
+                return Array.IndexOf(choices.Items, itemIndex) >= 0;
+            var entries = material ? materials.value : items.value;
+            return entries[slot].Index == itemIndex;
+        }
+
+        internal CraftingRecipe Preview(int step) {
+            if (step == 0 || alternatives == null) return this;
+            var preview = (CraftingRecipe)Clone();
+            foreach (var pair in alternatives) {
+                var entries = pair.Key.Material ? preview.materials.value : preview.items.value;
+                var entry = entries[pair.Key.Slot];
+                var choices = pair.Value.Preview;
+                entry.Index = choices[step % choices.Length];
+                entries[pair.Key.Slot] = entry;
+            }
+            return preview;
+        }
+
 
         /// <summary> The result item of the recipe. This is the actual item given to the player if the recipe is crafted.
         /// Obtained by retrieving the item indicated by <see cref="ResultIndex"/> from the item registry. </summary>
@@ -108,9 +214,8 @@ namespace Arterra.Data.Intrinsic{
         /// </summary>
         [Serializable] [StructLayout(LayoutKind.Sequential)]
         public struct Ingredient {
-            /// <summary>  The index within the item registry of the item that needs to be placed here.
-            /// This will be ignored if Amount is 0. </summary>
-            [RegistryReference("Items")]
+            /// <summary> An authoring index into the recipe's names, or the representative item index after compilation.
+            /// Ignored when Amount is zero. </summary>
             public int Index;
             /// <summary> The amount of unit material that will be used to create a unit amount of 
             /// result. If <see cref="NoSubUnitCreation"/> is true, the amount that must be present
@@ -122,34 +227,6 @@ namespace Arterra.Data.Intrinsic{
             public uint flags;
         }
 
-
-        /// <summary> Obtains the material index of the map entry at a specific grid index in the recipe. 
-        /// If the entry is dirty, the material is ignored as it is not part of the real recipe
-        /// and is not used when testing whether the recipe is craftable. </summary>
-        /// <param name="index">The index within <see cref="entry"/> of the entry whose material is retrieved</param>
-        /// <returns>The material of the entry at the specified <paramref name="index"/></returns>
-        public double NormalInd(int index) {
-            if (index < materials.value.Count) return GetNormalMatInd(index);
-            return GetNormalItemInd(index - materials.value.Count);
-        }
-
-        private double GetNormalMatInd(int index) {
-            Catalogue<Authoring> itemInfo = Config.CURRENT.Generation.Items;
-            IRegister matInfo = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
-            Ingredient ing = materials.value[index];
-            if (ing.Amount == 0) return 0;
-            Authoring setting = itemInfo.Retrieve(ing.Index);
-            if (setting is not PlaceableItem mSettings) return 0;
-            if (!matInfo.Contains(mSettings.MaterialName)) return 0;
-            return ((double)matInfo.RetrieveIndex(mSettings.MaterialName)) / matInfo.Count();
-        }
-
-        private double GetNormalItemInd(int index) {
-            Catalogue<Authoring> itemInfo = Config.CURRENT.Generation.Items;
-            IRegister matInfo = Config.CURRENT.Generation.Materials.value.MaterialDictionary;
-            Ingredient ing = items.value[index];
-            return ((double)ing.Index) / itemInfo.Count();
-        }
 
         /// <summary> The result of a recipe. Indicates what is given to the player if the recipe is crafted. </summary>
         [Serializable]
@@ -180,10 +257,11 @@ namespace Arterra.Data.Intrinsic{
 
         public object Clone() {
             CraftingRecipe newRecipe = new CraftingRecipe();
-            newRecipe.materials.value = new List<Ingredient>(materials.value);
-            newRecipe.items.value = new List<Ingredient>(items.value);
+            newRecipe.materials.value = materials.value == null ? new List<Ingredient>() : new List<Ingredient>(materials.value);
+            newRecipe.items.value = items.value == null ? new List<Ingredient>() : new List<Ingredient>(items.value);
             newRecipe.result = result;
             newRecipe.NoSubUnitCreation = NoSubUnitCreation;
+            newRecipe.alternatives = alternatives;
             return newRecipe;
         }
     }
@@ -191,37 +269,66 @@ namespace Arterra.Data.Intrinsic{
 
 namespace Arterra.Editor {
 #if UNITY_EDITOR
-    /// <summary> A utility class to override serialization of <see cref="Recipe.Result"/> into a Unity Inspector format.
-    /// It exposes the internal components of the bitmap so it can be more easily understood by the developer. </summary>
-    [CustomPropertyDrawer(typeof(Arterra.Data.Intrinsic.CraftingRecipe.Result))]
-public class RecipeResultDrawer : PropertyDrawer{
-    /// <summary>  Callback for when the GUI needs to be rendered for the property. </summary>
-    public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
-    {
-        SerializedProperty dataProp = property.FindPropertyRelative("data");
-        uint data = dataProp.uintValue;
+    using Arterra.Data.Intrinsic;
+    internal static class RecipeNamePicker {
+        public static void Draw(Rect position, GUIContent label, SerializedProperty index, bool material, bool allowTags, RegistryReferenceDrawer names) {
+            Rect button = EditorGUI.PrefixLabel(position, label);
+            string current = names.GetReferenceName(index);
+            if (!GUI.Button(button, string.IsNullOrEmpty(current) ? "[Select]" : current, EditorStyles.popup)) return;
 
-        float multiplier = (data & 0xFFFF) / 255f;
-        Rect rect = new (position.x, position.y, position.width, EditorGUIUtility.singleLineHeight);
-        
-        RegistryReferenceDrawer.SetupRegistries();
-        RegistryReferenceDrawer itemsDrawer = new RegistryReferenceDrawer {  BitMask = 0x7FFF, BitShift = 16 };
-            itemsDrawer.DrawRegistryDropdown(rect, dataProp, new GUIContent("Items"), Config.TEMPLATE.Generation.Items);
-        rect.y += EditorGUIUtility.singleLineHeight;
-        
-        multiplier = EditorGUI.FloatField(rect, "Multiplier", multiplier);
-        rect.y += EditorGUIUtility.singleLineHeight;
+            RegistryReferenceDrawer.SetupRegistries();
+            ICatalgoue catalogue = material
+                ? Config.TEMPLATE.Generation.Materials.value.MaterialDictionary
+                : Config.TEMPLATE.Generation.Items;
+            var options = Enumerable.Range(0, catalogue.Count())
+                .Select(i => StructureData.EncodeMaterialEntry(catalogue.RetrieveName(i))).ToList();
+            options.Insert(0, string.Empty);
+            if (allowTags) options.AddRange(catalogue.TagRanges.Keys.OrderBy(tag => tag.ToString()).Select(StructureData.EncodeTagEntry));
 
-        data = (data & 0xFFFF0000) | ((uint)Mathf.Round(multiplier * 255f) & 0xFFFF);
-
-        dataProp.uintValue = data;
+            PopupWindow.Show(button, new SearchablePopup(options, Math.Max(0, options.IndexOf(current)), (_, value) => {
+                names.SetReferenceName(index, value);
+                index.serializedObject.ApplyModifiedProperties();
+            }));
+        }
     }
 
-    /// <summary>  Callback for when the GUI needs to know the height of the Inspector element. </summary>
-    public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
-    {
-        return EditorGUIUtility.singleLineHeight * 2;
+    [CustomPropertyDrawer(typeof(CraftingRecipe.Ingredient))]
+    public class RecipeIngredientDrawer : PropertyDrawer {
+        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label) {
+            EditorGUI.BeginProperty(position, label, property);
+            Rect row = new(position.x, position.y, position.width, EditorGUIUtility.singleLineHeight);
+            bool material = property.propertyPath.Contains(".materials.");
+            RecipeNamePicker.Draw(row, label, property.FindPropertyRelative("Index"), material, allowTags: true,
+                new RegistryReferenceDrawer());
+            row.y += row.height + EditorGUIUtility.standardVerticalSpacing;
+            EditorGUI.PropertyField(row, property.FindPropertyRelative("Amount"));
+            EditorGUI.EndProperty();
+        }
+
+        public override float GetPropertyHeight(SerializedProperty property, GUIContent label) =>
+            EditorGUIUtility.singleLineHeight * 2 + EditorGUIUtility.standardVerticalSpacing;
     }
-}
+
+    [CustomPropertyDrawer(typeof(CraftingRecipe.Result))]
+    public class RecipeResultDrawer : PropertyDrawer {
+        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label) {
+            EditorGUI.BeginProperty(position, label, property);
+            var data = property.FindPropertyRelative("data");
+            Rect row = new(position.x, position.y, position.width, EditorGUIUtility.singleLineHeight);
+
+            RecipeNamePicker.Draw(row, label, data, material: false, allowTags: false,
+                new RegistryReferenceDrawer { BitMask = 0xFFFF, BitShift = 16 });
+            row.y += row.height + EditorGUIUtility.standardVerticalSpacing;
+            EditorGUI.BeginChangeCheck();
+            float multiplier = EditorGUI.FloatField(row, "Multiplier", (data.uintValue & 0xFFFF) / 255f);
+            if (EditorGUI.EndChangeCheck())
+                data.uintValue = (data.uintValue & 0xFFFF0000) | ((uint)Mathf.Round(multiplier * 255f) & 0xFFFF);
+
+            EditorGUI.EndProperty();
+        }
+
+        public override float GetPropertyHeight(SerializedProperty property, GUIContent label) =>
+            EditorGUIUtility.singleLineHeight * 2 + EditorGUIUtility.standardVerticalSpacing;
+    }
 #endif
 }

@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Bedrock
-    - Stone
-    - Pestle
+    - M:Bedrock
+    - M:Stone
+    - M:Pestle
   Recipe:
     value:
       materials:

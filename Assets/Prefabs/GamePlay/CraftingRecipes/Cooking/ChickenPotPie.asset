@@ -18,11 +18,11 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - ChickenPotPie
-    - Hardwood
-    - CookedPoultry
-    - Carrot
-    - BakedPotato
+    - M:ChickenPotPie
+    - M:Hardwood
+    - M:CookedPoultry
+    - M:Carrot
+    - M:BakedPotato
   Recipe:
     value:
       materials:

@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - SteelChestplate
-    - Steel
-    - Iron
+    - M:SteelChestplate
+    - M:Steel
+    - M:Iron
   Recipe:
     value:
       materials:

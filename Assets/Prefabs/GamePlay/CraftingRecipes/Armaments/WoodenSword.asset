@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - WoodenSword
-    - Wood
-    - Plank
+    - M:WoodenSword
+    - M:Wood
+    - M:Plank
   Recipe:
     value:
       materials:

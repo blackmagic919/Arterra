@@ -1,4 +1,5 @@
 #pragma kernel CSMain
+#pragma kernel ClearSlotRegion
 
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
 #include "Assets/Resources/Compute/Bindings/MapData/WriteChunkAddress.hlsl"
@@ -35,4 +36,14 @@ void CSMain (uint3 id : SV_DispatchThreadID)
 
     int3 CCoord = oCCoord + int3(id.x, id.y, id.z);
     StoreChunkAddress(HashCoord(CCoord), info);
+}
+
+[numthreads(4,4,4)]
+void ClearSlotRegion(uint3 id : SV_DispatchThreadID) {
+    if (any(id >= dimension)) return;
+    int3 coord = oCCoord + (int3)id;
+    uint index = HashCoord(coord);
+    if (_ChunkAddressDict[5 * index] != _AddressDict[addressIndex].y) return;
+    CInfo empty = (CInfo)0;
+    StoreChunkAddress(index, empty);
 }

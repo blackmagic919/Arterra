@@ -138,7 +138,7 @@ namespace Arterra.Data.Entity.Behavior {
         }
 
         private void ToggleIntangibility(ref object intangibility) {
-            if (collider == null || (!self.IsAuthority && !self.IsOwner)) return;
+            if (self?.active != true || collider == null || (!self.IsAuthority && !self.IsOwner)) return;
             if (vitality.IsDead) return;
             bool IsTangible = !(bool)intangibility;
             if (IsTangible) collider.SetInteractionType(ColliderUpdateSettings.InteractType.Regular);
@@ -146,6 +146,7 @@ namespace Arterra.Data.Entity.Behavior {
         }
 
         private void ToggleInvulnerability(ref object invulnerability) {
+            if (self?.active != true) return;
             bool IsVulnerable = vitality.IsDead || !(bool)invulnerability;
             ReMapStatDisplay(IsVulnerable);
 
@@ -195,9 +196,8 @@ namespace Arterra.Data.Entity.Behavior {
                 NetworkPermission.Server, NetworkPermission.Owner, receive ? ApplyGamemodes : null);
             gamemodeStream.Register(self);
             if (send) {
-                Config.CURRENT.System.AddHook("Gamemode",
-                    (ref object modes) => gamemodeStream.Fire((Gamemodes)modes)
-                );
+                broadcastGamemodes = (ref object modes) => gamemodeStream.Fire((Gamemodes)modes);
+                Config.CURRENT.System.AddHook("Gamemode", broadcastGamemodes);
             }
         }
 
@@ -215,12 +215,12 @@ namespace Arterra.Data.Entity.Behavior {
 
         private void ReleaseGamemodeStream() {
             if (gamemodeStream == null) return;
-            gamemodeStream.Dispose();
-            gamemodeStream = null;
             if (broadcastGamemodes != null) {
                 Config.CURRENT.System.RemoveHook("Gamemode", broadcastGamemodes);
                 broadcastGamemodes = null;
             }
+            gamemodeStream.Dispose();
+            gamemodeStream = null;
         }
     }
 }

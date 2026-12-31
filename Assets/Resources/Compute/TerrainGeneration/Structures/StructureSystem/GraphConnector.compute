@@ -2,7 +2,8 @@
 #pragma kernel ProposeSocketEdges
 #pragma kernel BuildSocketEdges
 #pragma kernel SortSocketEdges
-#pragma kernel ResolveSocketEdges
+#pragma kernel SelectFreeSocketEdges
+#pragma kernel CommitMutualSocketEdges
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
@@ -10,7 +11,6 @@
 #include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
 
 #define ANCHORS_PER_GROUP 8
-// Eight four-bit edge inboxes fit in a socket's state word.
 #define MAX_SOCKET_CHOICES 8
 
 int cellSize;
@@ -264,58 +264,50 @@ void SortSocketEdges(uint3 id : SV_DispatchThreadID) {
     StoreGraphWord(head, sorted);
 }
 
-static const uint READY_MASK = 3u;
-static const uint TAKEN_MASK = 12u;
-static const uint FIRST_TAKEN_BIT = 4u;
-
-void NotifyEdge(uint link, bool taken, inout uint worklist) {
-    if (link == INVALID_PATH)
-        return;
-
-    uint edge = link >> 1u;
-    uint side = link & 1u;
-    uint owner = edge / graphChoices;
-    uint shift = (edge % graphChoices) * 4u;
-    uint signal = (1u | (taken ? FIRST_TAKEN_BIT : 0u)) << side;
-    uint previous;
-    OrGraphWord(bSTART_graphStates + owner, signal << shift, previous);
-    uint state = ((previous >> shift) | signal) & 15u;
-    if ((state & READY_MASK) != READY_MASK)
-        return;
-
-    // The second arrival owns this edge and can reuse its expired nomination
-    // slot as a worklist entry. Only this invocation will read the entry.
-    StoreGraphPair(bSTART_graphPairs + edge, uint2(state, worklist));
-    worklist = edge;
-}
-
 [numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
-void ResolveSocketEdges(uint3 id : SV_DispatchThreadID) {
+void SelectFreeSocketEdges(uint3 id : SV_DispatchThreadID) {
     uint anchorIndex = GetThreadAnchor(id.x);
     if (anchorIndex == INVALID_PATH)
         return;
 
     uint socket = SocketIndex(anchorIndex, id.y);
-    uint worklist = INVALID_PATH;
-    NotifyEdge(LoadGraphWord(bSTART_graphHeads + socket), false, worklist);
-    [allow_uav_condition]
-    while (worklist != INVALID_PATH) {
-        uint edge = worklist;
-        uint2 work = LoadGraphPair(bSTART_graphPairs + edge);
-        worklist = work.y;
-        bool accepted = (work.x & TAKEN_MASK) == 0u;
-        if (accepted) {
-            uint2 sockets = LoadGraphEdge(bSTART_graphEdges + edge).xy;
-            // Keep outer matches in the graph. Only paths touching the inner region need walking.
-            if (AnchorInPathfindingRegion(sockets.x) || AnchorInPathfindingRegion(sockets.y)) {
-                int outputIndex;
-                InterlockedAddCountersWithOriginal(bCOUNT_paths, 1, outputIndex);
-                StorePathSockets(bSTART_paths + (uint)outputIndex, sockets);
+    uint favorite = INVALID_PATH;
+    if (LoadGraphWord(bSTART_graphStates + socket) == 0u) {
+        uint link = LoadGraphWord(bSTART_graphHeads + socket);
+        while (link != INVALID_PATH) {
+            uint peer = LoadEdgeChoice(link).x;
+            if (LoadGraphWord(bSTART_graphStates + peer) == 0u) {
+                favorite = peer;
+                break;
             }
+            link = LoadGraphWord(bSTART_graphLinks + link);
         }
-
-        uint first = bSTART_graphLinks + (edge << 1u);
-        NotifyEdge(LoadGraphWord(first), accepted || (work.x & FIRST_TAKEN_BIT) != 0u, worklist);
-        NotifyEdge(LoadGraphWord(first + 1u), accepted || (work.x & (FIRST_TAKEN_BIT << 1u)) != 0u, worklist);
     }
+    // The adjacency lists own the original nominations now.
+    StoreGraphPair(bSTART_graphPairs + socket * graphChoices, uint2(favorite, 0u));
+}
+
+[numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
+void CommitMutualSocketEdges(uint3 id : SV_DispatchThreadID) {
+    uint anchorIndex = GetThreadAnchor(id.x);
+    if (anchorIndex == INVALID_PATH)
+        return;
+
+    uint socket = SocketIndex(anchorIndex, id.y);
+    uint peer = LoadGraphPair(bSTART_graphPairs + socket * graphChoices).x;
+    if (peer == INVALID_PATH)
+        return;
+    if (LoadGraphPair(bSTART_graphPairs + peer * graphChoices).x != socket)
+        return;
+
+    // Commit reads only this round's choices. Each thread claims its own socket.
+    StoreGraphWord(bSTART_graphStates + socket, 1u);
+    if (socket > peer)
+        return;
+    if (!AnchorInPathfindingRegion(socket) && !AnchorInPathfindingRegion(peer))
+        return;
+
+    int output;
+    InterlockedAddCountersWithOriginal(bCOUNT_paths, 1, output);
+    StorePathSockets(bSTART_paths + (uint)output, uint2(socket, peer));
 }

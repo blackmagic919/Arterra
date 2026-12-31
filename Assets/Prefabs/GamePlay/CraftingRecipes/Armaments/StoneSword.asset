@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - StoneSword
-    - Wood
-    - Stone
+    - M:StoneSword
+    - M:Wood
+    - M:Stone
   Recipe:
     value:
       materials:

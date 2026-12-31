@@ -5,10 +5,21 @@
 #include "Assets/Resources/Compute/MapData/WSChunkCoord.hlsl"
 #include "Assets/Resources/Compute/Utility/BlendHelper.hlsl"
 #include "Assets/Resources/Compute/Bindings/MapData/BakedLightChunkAddress.hlsl"
+#include "Assets/Resources/Compute/Bindings/MapData/RegionMapPages.hlsl"
 
+#if !defined(REGION_MAP_PAGED)
 StructuredBuffer<uint> BakedLightChunkInfoBuffer;
+#endif
 uint BakedLightIsoLevel;
 uint BakedLightChunkLMOffset; //Light Map
+
+uint ReadBakedLightWord(uint address, uint word) {
+    #if defined(REGION_MAP_PAGED)
+    return ReadRegionMapWord(address, word);
+    #else
+    return BakedLightChunkInfoBuffer[address + word];
+    #endif
+}
 #endif
 
 #ifdef NO_EDITORLIGHTING
@@ -54,12 +65,10 @@ uint SampleLightDirect(int3 CSCoord, float3 MSPoint){
         uint address = addInfo.x; uint index = addInfo.y;
         if(address == 0) continue;
 
-        uint pointAddress = address + index;
-        if((BakedLightChunkInfoBuffer[pointAddress] >> 8 & 0xFF) >= BakedLightIsoLevel)
+        if((ReadBakedLightWord(address, index) >> 8 & 0xFF) >= BakedLightIsoLevel)
             continue;
 
-        pointAddress = address + BakedLightChunkLMOffset + index / 2;
-        uint lRaw = (BakedLightChunkInfoBuffer[pointAddress] >> ((index % 2) * 16)) & 0xFFFF;
+        uint lRaw = (ReadBakedLightWord(address, BakedLightChunkLMOffset + index / 2) >> ((index % 2) * 16)) & 0xFFFF;
         light.x = mad((lRaw & 0x1F), blendInfo.corner[i], light.x);
         light.y = mad(((lRaw >> 5) & 0x1F), blendInfo.corner[i], light.y);
         light.z = mad(((lRaw >> 10) & 0x1F), blendInfo.corner[i], light.z);
@@ -101,8 +110,7 @@ uint SampleLightFast(float3 samplePointWS){
     [unroll]for(uint i = 0; i < 8; i++){
         uint3 MSCoord = clamp(blendInfo.origin + uint3(i & 1u, (i & 2u) >> 1, (i & 4u) >> 2), 0, WorldMapChunkSize - 1); 
         uint index = MSCoord.x * WorldMapChunkSize * WorldMapChunkSize + MSCoord.y * WorldMapChunkSize + MSCoord.z;
-        uint pointAddress = cHandle.address + BakedLightChunkLMOffset + (index/ 2);
-        uint lRaw = (BakedLightChunkInfoBuffer[pointAddress] >> ((index % 2) * 16)) & 0xFFFF;
+        uint lRaw = (ReadBakedLightWord(cHandle.address, BakedLightChunkLMOffset + index / 2) >> ((index % 2) * 16)) & 0xFFFF;
         light.x = mad((lRaw & 0x1F), blendInfo.corner[i], light.x);
         light.y = mad(((lRaw >> 5) & 0x1F), blendInfo.corner[i], light.y);
         light.z = mad(((lRaw >> 10) & 0x1F), blendInfo.corner[i], light.z);

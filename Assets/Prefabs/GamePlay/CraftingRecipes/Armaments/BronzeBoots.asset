@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BronzeBoots
-    - Bronze
+    - M:BronzeBoots
+    - M:Bronze
   Recipe:
     value:
       materials:

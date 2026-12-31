@@ -42,6 +42,8 @@ namespace Arterra.Data.Intrinsic {
         public int NumMaxSelections; //5
         /// <summary>The maximum number of recipes that will be displayed when they are searched in the UI panel </summary>
         public int MaxRecipeSearchDisplay;
+        /// <summary>Seconds between alternatives in the recipe preview.</summary>
+        [Min(0.1f)] public float RecipeVariantCycleSeconds = 2f;
         /// <summary> The registry of all recipes that can be crafted within the game. See <see cref="CraftingRecipe"/> for more information. </summary>
         public Catalogue<CraftingAuthoring> Recipes;
     }

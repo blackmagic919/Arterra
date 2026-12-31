@@ -71,17 +71,30 @@ public static class Generator {
     private const int ANCHOR_COLORS = 8;
     private const int ANCHOR_WORDS = 5;
     private const int SOCKET_CAP_WORDS = 4;
-    // A socket owns one word with a four-bit inbox for each of its nominated edges.
     private const int MAX_GRAPH_CHOICES = 8;
+    private const int SOCKET_MATCH_ROUNDS = 2;
+    private const int MIN_ANCHOR_HALO_CELLS = 8;
 
-    private static int AnchorGridOffset => -2 * jigsaw.MaxConnectionDist;
+    private static int WalkPadding => 2 * jigsaw.MaxConnectionDist;
+    // Moving the sampling boundary must preserve the world cells used by the cache.
+    private static int AnchorGridOffset => -WalkPadding;
 
-    // The socket graph gets two connection distances of padding on both sides.
-    private static int PaddedSpan(int span) => checked(span - 2 * AnchorGridOffset);
+    private static int AnchorPadding {
+        get {
+            int cellSize = jigsaw.CellSize;
+            int walkPaddingCells = (WalkPadding + cellSize - 1) / cellSize;
+            return checked(math.max(MIN_ANCHOR_HALO_CELLS, walkPaddingCells) * cellSize);
+        }
+    }
 
     // Allow one more cell when a planning origin can land inside an anchor cell.
-    private static int AnchorAxisCapacity(int span, int tileSize) =>
-        Mathf.CeilToInt((float)PaddedSpan(span) / jigsaw.CellSize) + (tileSize % jigsaw.CellSize == 0 ? 0 : 1);
+    private static int AnchorAxisCapacity(int paddedSpan, int tileSize) {
+        int cellSize = jigsaw.CellSize;
+        bool cellAligned = tileSize % cellSize == 0 && AnchorGridOffset % cellSize == 0;
+        return (paddedSpan + cellSize - 1) / cellSize + (cellAligned ? 0 : 1);
+    }
+
+    private static int3 AnchorCellAt(int3 position) => (position - AnchorGridOffset) >> jigsaw.CellSizeFactor;
 
     private static int AnchorCellsPerColor(int cellsPerAxis) {
         int colorAxis = (cellsPerAxis + 1) / 2;
@@ -90,7 +103,7 @@ public static class Generator {
 
     internal static int MaxStructuresForDepth(int chunkSize, int depth) {
         int planAxis = checked(chunkSize * (1 << Mathf.Min(depth, jigsaw.MaxSystemLoD)));
-        int cells = AnchorAxisCapacity(planAxis, chunkSize);
+        int cells = AnchorAxisCapacity(checked(planAxis + 2 * AnchorPadding), chunkSize);
         return checked(cells * cells * cells * 6 * AVG_STRUCTS_PER_PATH);
     }
 
@@ -99,14 +112,16 @@ public static class Generator {
         GraphicsResourceContext gpuContext = structureCreator.GetGraphicsContext();
         Configuration.Quality.Terrain rSettings = Config.CURRENT.Quality.Terrain.value;
 
-        int originOffset = AnchorGridOffset;
         int maxChunkSize = rSettings.mapChunkSize * (1 << jigsaw.MaxSystemLoD);
+        int walkPadding = WalkPadding;
+        int maxAnchorSpan = checked(maxChunkSize + 2 * AnchorPadding);
+        int maxWalkSpan = checked(maxChunkSize + 2 * walkPadding);
         int binHalfExtent = StructSystem.MaxStructureSpan / 2;
         int minBinSize = math.max(jigsaw.StructureColoringBinSize, binHalfExtent);
         int walkBinShift = math.tzcnt((uint)Mathf.NextPowerOfTwo(minBinSize));
         int postBinShift = math.max(walkBinShift, math.tzcnt((uint)jigsaw.CellSize));
-        offsets = new SSystemOffsets(maxChunkSize, jigsaw.MaxConnectionDist, 0,
-            AnchorAxisCapacity(maxChunkSize, rSettings.mapChunkSize), gpuContext.Work.Scratch.count,
+        offsets = new SSystemOffsets(maxWalkSpan, 0,
+            AnchorAxisCapacity(maxAnchorSpan, rSettings.mapChunkSize), gpuContext.Work.Scratch.count,
             StructSystem.MaxStepCandidatesPerTip, math.max(1, jigsaw.AnchorSamplesPerCell), walkBinShift, postBinShift, jigsaw.WalkRounds);
 
         void BindScratch(ComputeShader shader, string kernelName) {
@@ -128,13 +143,13 @@ public static class Generator {
         BindScratch(AnchorSampler, "ElectAnchors");
         BindScratch(AnchorSampler, "WriteAnchors");
         GPUStructureManager.PresetJigsawTranscriber(AnchorSampler, AnchorSampler.FindKernel("WriteAnchors"),
-            offsets, binHalfExtent, originOffset);
+            offsets, binHalfExtent, -walkPadding);
 
         gpuContext.SetInt(AnchorSampler, "coarseSSystemNoise", jigsaw.CoarseSSystemNoise);
         gpuContext.SetInt(AnchorSampler, "fineSSystemNoise", jigsaw.FineSSystemNoise);
         gpuContext.SetInt(AnchorSampler, "cellSize", jigsaw.CellSize);
         gpuContext.SetInt(AnchorSampler, "bSTART_anchors", offsets.anchorsStart);
-        gpuContext.SetInt(AnchorSampler, "anchorGridOffset", originOffset);
+        gpuContext.SetInt(AnchorSampler, "anchorGridOffset", AnchorGridOffset);
         gpuContext.SetInt(AnchorSampler, "bCOUNT_dict", offsets.anchorDictCounter);
         gpuContext.SetInt(AnchorSampler, "bSTART_dict", offsets.anchorDictStart);
         gpuContext.SetInt(AnchorSampler, "samplesPerCell", offsets.anchorSamplesPerCell);
@@ -149,7 +164,8 @@ public static class Generator {
         BindScratch(GraphConnector, "ProposeSocketEdges");
         BindScratch(GraphConnector, "BuildSocketEdges");
         BindScratch(GraphConnector, "SortSocketEdges");
-        BindScratch(GraphConnector, "ResolveSocketEdges");
+        BindScratch(GraphConnector, "SelectFreeSocketEdges");
+        BindScratch(GraphConnector, "CommitMutualSocketEdges");
 
         gpuContext.SetInt(GraphConnector, "bCOUNT_dict", offsets.anchorDictCounter);
         gpuContext.SetInt(GraphConnector, "bSTART_dict", offsets.anchorDictStart);
@@ -196,7 +212,7 @@ public static class Generator {
         gpuContext.SetInt(PathWalker, "stepCandidatesPerTip", StructSystem.MaxStepCandidatesPerTip);
         gpuContext.SetInt(PathWalker, "reachabilityRadius", jigsaw.MaxConnectionDist);
         BindWalkBins(PathWalker);
-        gpuContext.SetInt(PathWalker, "oCellOffset", originOffset);
+        gpuContext.SetInt(PathWalker, "oCellOffset", -walkPadding);
         structureCreator.SetStructIDSettings(PathWalker);
 
         BindScratch(StructureEmitter, "EmitPaths");
@@ -215,7 +231,7 @@ public static class Generator {
         gpuContext.SetInt(StructureEmitter, "bCOUNT_struct", offsets.intermediateStructCounter);
         gpuContext.SetInt(StructureEmitter, "bSTART_struct", offsets.intermediateStructStart);
         gpuContext.SetInt(StructureEmitter, "structureCapacity", offsets.structureCapacity);
-        gpuContext.SetInt(StructureEmitter, "oCellOffset", originOffset);
+        gpuContext.SetInt(StructureEmitter, "oCellOffset", -walkPadding);
         gpuContext.SetInt(StructureEmitter, "bSTART_capCounts", offsets.socketCapCounter);
         gpuContext.SetInt(StructureEmitter, "bSTART_caps", offsets.socketCapStart);
         gpuContext.SetInt(StructureEmitter, "capCapacity", offsets.capCapacity);
@@ -237,7 +253,7 @@ public static class Generator {
         gpuContext.SetInt(StructurePostProcess, "cacheFinalOwnersStart", offsets.cacheFinalOwnersStart);
         gpuContext.SetInt(StructurePostProcess, "bCOUNT_intermediate", offsets.intermediateStructCounter);
         gpuContext.SetInt(StructurePostProcess, "bSTART_intermediate", offsets.intermediateStructStart);
-        gpuContext.SetInt(StructurePostProcess, "oCellOffset", originOffset);
+        gpuContext.SetInt(StructurePostProcess, "oCellOffset", -walkPadding);
         gpuContext.SetInt(StructurePostProcess, "bSTART_final", offsets.finalStructsStart);
     }
 
@@ -256,22 +272,24 @@ public static class Generator {
             counterEnd - counterStart,
             counterStart
         );
-        int paddedSpan = PaddedSpan(span);
+        int anchorPadding = AnchorPadding;
+        int anchorSpan = checked(span + 2 * anchorPadding);
+        int walkSpan = checked(span + 2 * WalkPadding);
         int cellSize = jigsaw.CellSize;
-        int3 cellRemainder = ((planOrigin % cellSize) + cellSize) % cellSize;
-        int3 firstAnchorCell = (planOrigin - cellRemainder) / cellSize;
+        int3 sampleMin = planOrigin - anchorPadding;
+        int3 firstAnchorCell = AnchorCellAt(sampleMin);
         int3 firstAnchorGridPosition = firstAnchorCell * cellSize + AnchorGridOffset;
-        int numCellsPerAxis = Mathf.CeilToInt((float)(paddedSpan + math.cmax(cellRemainder)) / cellSize);
+        int numCellsPerAxis = (anchorSpan + math.cmax(sampleMin - firstAnchorGridPosition) + cellSize - 1) / cellSize;
 
         GPUStructureManager.PrepareJigsaw(AnchorSampler, firstAnchorCell, firstAnchorGridPosition,
             numCellsPerAxis, cellSize, planOrigin, span, jigsaw.MaxConnectionDist, isoLevel);
         SampleSystemAnchors(planOrigin, firstAnchorCell, numCellsPerAxis);
         ConnectGraphAnchors(firstAnchorGridPosition, numCellsPerAxis, span);
-        WalkPaths(planOrigin, paddedSpan, numCellsPerAxis);
+        WalkPaths(planOrigin, span, walkSpan);
         GPUStructureManager.RestoreJigsawPlacements();
         GPUStructureManager.StageJigsawWrites();
-        EmitStructures(planOrigin, paddedSpan);
-        PruneIntersectionsAndEmitFinalStructures(planOrigin, paddedSpan);
+        EmitStructures(planOrigin, walkSpan);
+        PruneIntersectionsAndEmitFinalStructures(planOrigin, walkSpan);
         GPUStructureManager.TranscribeJigsaw();
 
         gpuContext.Work.CopyBufferRegion(
@@ -327,14 +345,18 @@ public static class Generator {
         gpuContext.SetInt(GraphConnector, "pathfindingMax", checked(span + jigsaw.MaxConnectionDist));
 
         DispatchCounted(GraphConnector, "PrepareSocketTips", offsets.anchorDictCounter);
+        // Cached walks claim their sockets before fresh edges are nominated.
         GPUStructureManager.RestoreJigsawConnections();
         DispatchCounted(GraphConnector, "ProposeSocketEdges", offsets.anchorDictCounter);
         DispatchCounted(GraphConnector, "BuildSocketEdges", offsets.anchorDictCounter);
         DispatchCounted(GraphConnector, "SortSocketEdges", offsets.anchorDictCounter);
-        DispatchCounted(GraphConnector, "ResolveSocketEdges", offsets.anchorDictCounter);
+        for (int round = 0; round < SOCKET_MATCH_ROUNDS; round++) {
+            DispatchCounted(GraphConnector, "SelectFreeSocketEdges", offsets.anchorDictCounter);
+            DispatchCounted(GraphConnector, "CommitMutualSocketEdges", offsets.anchorDictCounter);
+        }
     }
 
-    private static void WalkPaths(int3 planOrigin, int paddedSpan, int numCellsPerAxis) {
+    private static void WalkPaths(int3 planOrigin, int span, int paddedSpan) {
         GraphicsResourceContext gpuContext = GraphicsGeneration;
         gpuContext.Work.SetSampleData(PathWalker, (float3)planOrigin, 1);
         gpuContext.SetBool(PathWalker, "recordCacheWalkSources", GPUStructureManager.TranscribesJigsawWinners);
@@ -352,8 +374,10 @@ public static class Generator {
         int resolve = PathWalker.FindKernel("ResolveSteps");
         PathWalker.GetKernelThreadGroupSizes(resolve, out uint pathsPerGroup, out _, out _);
 
-        // Each matched path reserves two sockets. A cell has at most six.
-        int maxMatchedPaths = checked(3 * numCellsPerAxis * numCellsPerAxis * numCellsPerAxis);
+        // A walk uses at least one socket inside the pathfinding region.
+        int distance = jigsaw.MaxConnectionDist;
+        int3 walkCells = AnchorCellAt(planOrigin + span + distance - 1) - AnchorCellAt(planOrigin - distance) + 1;
+        int maxMatchedPaths = checked(6 * walkCells.x * walkCells.y * walkCells.z);
         const int terrainArgsWordOffset = 3;
         for (int round = 0; round < offsets.WalkRoundCount; round++) {
             int pathCounter = round == 0 ? offsets.anchorPathCounter : offsets.stepQueueCounter + round - 1;
@@ -442,7 +466,7 @@ public static class Generator {
         public int bufferEnd { get; }
         public int WalkRoundCount { get; }
 
-        public SSystemOffsets(int maxChunkAxis, int connectionDistance, int bufferStart,
+        public SSystemOffsets(int walkSpan, int bufferStart,
             int maxCellsPerChunkAxis, int scratchWords, int candidatesPerTip, int samplesPerCell,
             int walkBinShift, int postBinShift, int walkRounds) {
             this.bufferStart = bufferStart;
@@ -453,7 +477,6 @@ public static class Generator {
                 int maxCells = maxCellsPerChunkAxis * maxCellsPerChunkAxis * maxCellsPerChunkAxis;
                 int maxPaths = maxCells * 6;
                 int maxWalkPaths = maxPaths / 2;
-                int paddedSpan = maxChunkAxis + 4 * connectionDistance;
                 structureCapacity = maxPaths * AVG_STRUCTS_PER_PATH;
                 capCapacity = maxPaths;
 
@@ -501,7 +524,7 @@ public static class Generator {
                 // intermediate piece and the bin heads. Final emission overwrites both.
                 postBinLinksStart = finalStartWord;
                 postBinHeadsStart = postBinLinksStart + structureCapacity;
-                int postBinsPerAxis = BinsPerAxis(paddedSpan, postBinShift);
+                int postBinsPerAxis = BinsPerAxis(walkSpan, postBinShift);
                 if (postBinHeadsStart + postBinsPerAxis * postBinsPerAxis * postBinsPerAxis > word)
                     throw new InvalidOperationException("Jigsaw culling bins exceed the final structure region.");
 
@@ -509,7 +532,7 @@ public static class Generator {
                 stepStatesStart = Allocate(ref candidateWords, maxWalkPaths, 2 + WalkRoundCount);
 
                 // Walking keeps one node per anchor and per accepted path step.
-                int walkBinsPerAxis = BinsPerAxis(paddedSpan, walkBinShift);
+                int walkBinsPerAxis = BinsPerAxis(walkSpan, walkBinShift);
                 walkBinHeadsStart = Allocate(ref candidateWords, walkBinsPerAxis * walkBinsPerAxis * walkBinsPerAxis, 1);
                 walkStepNodeBase = maxCells;
                 cachedWalkNodeBase = maxCells + maxWalkPaths * WalkRoundCount;
@@ -547,8 +570,8 @@ public static class Generator {
                 anchorCandidatesStart = Allocate(ref samplingWord, maxCells * samplesPerCell, ANCHOR_WORDS);
                 anchorColorListsStart = Allocate(ref samplingWord, ANCHOR_COLORS * anchorColorCapacity, 1);
 
-                // One edge slot stores a two-word nomination/worklist entry, a
-                // three-word edge, and one link per endpoint. Allow two words
+                // Each edge slot stores a two-word nomination, a three-word edge,
+                // and one link per endpoint. Allow two words
                 // of alignment padding for the three-word edge records.
                 int graphWord = transientStart;
                 int maxSockets = maxCells * 6;

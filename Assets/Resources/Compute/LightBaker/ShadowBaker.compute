@@ -1,4 +1,5 @@
 #pragma kernel BakeLights
+#pragma multi_compile _ REGION_MAP_PAGED
 
 #include "Assets/Resources/Compute/MapData/CCoordHash.hlsl"
 #include "Assets/Resources/Compute/Utility/GetIndex.hlsl"
@@ -19,6 +20,8 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
     uint2 SubChunkInfo = LoadLightUpdate(ind); //x -> chunk index, y -> subchunk index
     CInfo cHandle = LoadChunkAddress(SubChunkInfo.x);
     if(cHandle.address == 0) return;
+    if(!IsLightWritePage(cHandle.address)) return;
+    uint mapOffset = RegionMapOffset(cHandle.address);
 
     uint3 SubChunkOrigin;
     SubChunkOrigin.x = (SubChunkInfo.y / (subChunksAxis * subChunksAxis));
@@ -36,7 +39,7 @@ void BakeLights (uint3 id : SV_DispatchThreadID)
 
         uint Shadow = (IsInShadow(mapCoord + int3(0, 1, 0), cHandle) & 0x1) << 15;
 
-        uint address = cHandle.address + chunkLMOffset + mIndex/2;
+        uint address = mapOffset + chunkLMOffset + mIndex/2;
         uint Illumin = _MemoryBuffer[address];
         uint nIllumin = (mIndex % 2 == 0) ? (Illumin & 0xFFFF7FFF) | Shadow
                     :  (Illumin & 0x7FFFFFFF) | (Shadow << 16);

@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - BronzeHoe
-    - Wood
-    - Bronze
+    - M:BronzeHoe
+    - M:Wood
+    - M:Bronze
   Recipe:
     value:
       materials:

@@ -19,8 +19,8 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - LeatherBoots
-    - Leather
+    - M:LeatherBoots
+    - M:Leather
   Recipe:
     value:
       materials:

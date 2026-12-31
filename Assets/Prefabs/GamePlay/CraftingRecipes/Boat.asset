@@ -19,9 +19,9 @@ MonoBehaviour:
   Names:
     value:
     - 
-    - Boat
-    - Wood
-    - Plank
+    - M:Boat
+    - M:Wood
+    - M:Plank
   Recipe:
     value:
       materials:
