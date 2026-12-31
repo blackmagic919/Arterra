@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-30
+
 ## Changed
 - Massively improved memory efficiency (~2GB)
 - Improved atmosphere rendering speed (~10-15ms)
