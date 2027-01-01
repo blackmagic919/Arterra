@@ -4,6 +4,7 @@
 #pragma kernel SortSocketEdges
 #pragma kernel SelectFreeSocketEdges
 #pragma kernel CommitMutualSocketEdges
+#pragma kernel QueueUncachedPaths
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
@@ -121,8 +122,17 @@ uint PackEdgeScore(uint rank, int3 gap, uint2 faces) {
     // Normalize against a pair facing inward along the largest gap axis.
     // Swapping endpoints reverses the gap and preserves the score.
     uint facePenalty = (uint)round((bestAlignment - alignment) * (255.0f / max(2 * bestAlignment, 1)));
-    uint distance = (uint)SquaredGap(gap);
-    return (rank << 28u) | (facePenalty << 20u) | min(distance, 0xFFFFFu);
+
+    // Direct docks always win. Group other candidates by estimated piece count
+    // and facing so similarly feasible links can compete on distance per piece.
+    uint pieces = max(rank - 1u, 1u);
+    uint pieceCountBand = rank == 1u ? 0u : 1u + ((rank - 2u) >> 1u);
+    uint facingBand = facePenalty >> 4u;
+    uint squaredSpanPerPiece = min(((uint)SquaredGap(gap) * 8u) / (pieces * pieces), 0x3FFFu);
+
+    // Lower scores win. Invert the span and use the exact rank and facing to break ties.
+    return (pieceCountBand << 28u) | (facingBand << 24u) |
+        ((0x3FFFu - squaredSpanPerPiece) << 10u) | (rank << 6u) | (facePenalty & 15u);
 }
 
 [numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
@@ -138,7 +148,7 @@ void ProposeSocketEdges(uint3 id : SV_DispatchThreadID) {
         favorites[slot] = uint2(INVALID_PATH, INVALID_PATH);
 
     uint4 tip = LoadGraphTip(bSTART_graphTips + socket);
-    if (tip.w != INVALID_PATH && LoadGraphWord(cacheSocketPathsStart + socket) == 0u) {
+    if (tip.w != INVALID_PATH) {
         anchor self = LoadAnchors(bSTART_anchors + anchorIndex);
         sysInfo system = _SystemInfo[self.system];
         int3 selfCoord = coordFromIndex(anchorIndex);
@@ -165,7 +175,7 @@ void ProposeSocketEdges(uint3 id : SV_DispatchThreadID) {
             for (uint face = 0u; face < SOCKETS_PER_ANCHOR; face++) {
                 uint otherSocket = SocketIndex(otherIndex, face);
                 uint4 otherTip = LoadGraphTip(bSTART_graphTips + otherSocket);
-                if (otherTip.w == INVALID_PATH || LoadGraphWord(cacheSocketPathsStart + otherSocket) != 0u)
+                if (otherTip.w == INVALID_PATH)
                     continue;
 
                 int3 gap = asint(otherTip.xyz) - asint(tip.xyz);
@@ -300,11 +310,29 @@ void CommitMutualSocketEdges(uint3 id : SV_DispatchThreadID) {
     if (LoadGraphPair(bSTART_graphPairs + peer * graphChoices).x != socket)
         return;
 
-    // Commit reads only this round's choices. Each thread claims its own socket.
-    StoreGraphWord(bSTART_graphStates + socket, 1u);
+    // Keep the chosen peer until the graph is finished and walks can be queued.
+    StoreGraphWord(bSTART_graphStates + socket, peer + 1u);
+}
+
+[numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
+void QueueUncachedPaths(uint3 id : SV_DispatchThreadID) {
+    uint anchorIndex = GetThreadAnchor(id.x);
+    if (anchorIndex == INVALID_PATH)
+        return;
+
+    uint socket = SocketIndex(anchorIndex, id.y);
+    uint peer = LoadGraphWord(bSTART_graphStates + socket) - 1u;
+    if (peer == INVALID_PATH)
+        return;
     if (socket > peer)
         return;
     if (!AnchorInPathfindingRegion(socket) && !AnchorInPathfindingRegion(peer))
+        return;
+    // Published results still own their sockets. A conflict leaves this match
+    // unwalked and cannot cause the graph to choose an alternate partner.
+    if (LoadGraphWord(cacheSocketPathsStart + socket) != 0u)
+        return;
+    if (LoadGraphWord(cacheSocketPathsStart + peer) != 0u)
         return;
 
     int output;

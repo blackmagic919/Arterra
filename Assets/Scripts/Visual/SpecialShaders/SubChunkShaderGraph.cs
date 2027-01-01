@@ -62,8 +62,8 @@ namespace Arterra.Engine.Rendering
             SubChunkSizeOS = maxChunkSize / SubChunksPerAxis;
 
             Arterra.Configuration.Quality.Terrain terrain = Config.CURRENT.Quality.Terrain;
-            int numChunksAxis = OctreeTerrain.BalancedOctree.GetAxisChunksDepth(rSettings.MaxGeoShaderDepth, terrain.Balance, (uint)terrain.MinChunkRadius);
-            int numChunks = numChunksAxis * numChunksAxis * numChunksAxis;
+            int numChunks = Math.Max(1, OctreeTerrain.BalancedOctree.GetMaxLeafCount(terrain.MaxDepth, terrain.Balance,
+                terrain.MinChunkRadius, maxChunkSize, maxLeafDepth: rSettings.MaxGeoShaderDepth));
             SortedSubChunks = new LogicalBlockBuffer(GraphicsBuffer.Target.Structured, numChunks * 2, sizeof(uint), elementsPerBlock: NumSubChunks + 1);
 
             int kernel = geoInfoLoader.FindKernel("GetBaseSize");

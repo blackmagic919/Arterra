@@ -9,6 +9,7 @@ using Arterra.Engine.Terrain.Readback;
 using static Arterra.Engine.Terrain.Readback.IVertFormat;
 using Arterra.Core.Storage;
 using Arterra.Engine.Rendering;
+using System.Threading;
 using System.Threading.Tasks;
 using Arterra.Core;
 using static Arterra.Core.Storage.SharedResourceManager;
@@ -291,25 +292,15 @@ namespace Arterra.Engine.Terrain{
         }
 
         /// <summary>
-        /// Requests the chunk to reflect its CPU-side map data visually by setting status flags,
-        /// Specifically the flags to <see cref="Status.SetMap"/> and <see cref="Status.UpdateMesh"/>
+        /// Requests a map upload and mesh update. May be called from a worker thread.
         /// </summary>
         public void ReflectChunk() {
-            if (!active) return; //Can't reflect a chunk that hasn't been read yet
-            if (mapSource != null) mapSource.NeedsUpdate = true;
-            status.SetMap = Status.Initiate(status.SetMap);
-            status.UpdateMesh = Status.Initiate(status.UpdateMesh);
-        }
-
-        /// <summary>
-        /// Requests the chunk to reflect its CPU-side map data visually by setting status flags,
-        /// similar to <see cref="ReflectChunk"/>, but is a thread safe operation.
-        /// </summary>
-        public void ReflectChunkThread() {
             if (!active) return;
-            if (System.Threading.Interlocked.CompareExchange(ref status._setMap, (int)Status.State.Pending,
-                (int)Status.State.Finished) == (int)Status.State.Finished && mapSource != null) mapSource.NeedsUpdate = true;
-            System.Threading.Interlocked.CompareExchange(ref status._updateMesh, (int)Status.State.Pending, (int)Status.State.Finished);
+
+            if (Interlocked.CompareExchange(ref status._setMap, (int)Status.State.Pending,
+                (int)Status.State.Finished) == (int)Status.State.Finished && mapSource != null)
+                mapSource.NeedsUpdate = true;
+            Interlocked.CompareExchange(ref status._updateMesh, (int)Status.State.Pending, (int)Status.State.Finished);
         }
 
         /// <summary>Overridable event when deleting CPU-cached mesh information </summary>
@@ -345,9 +336,24 @@ namespace Arterra.Engine.Terrain{
             meshInfo.Release();
         }
 
-        /// <summary>Checks availability of the maps sampled by the mesh.</summary>
-        protected bool CanCreateMesh() => status.PublishMap == Status.State.Finished && status.SetMap == Status.State.Finished &&
-            GPUMapManager.TryGetInput(mapSource, out _) && MeshGenerator.AreBorderMapsReady(origin, depth, mapChunkSize);
+        protected void QueueMeshUpdate() {
+            if (status.UpdateMesh != Status.State.Pending) return;
+            status.UpdateMesh = Status.State.InProgress;
+            ArterraRuntime.Register(new () {
+                id = (int)priorities.mesh,
+                cancelToken = () => !Active || status.PublishMap == Status.State.Failed,
+                processToken = CanCreateMesh,
+                task = () => {
+                    CreateMesh(OnChunkCreated);
+                    status.UpdateMesh = Status.Complete(status.UpdateMesh);
+                }
+            });
+        }
+
+        private bool CanCreateMesh() {
+            if (!GPUMapManager.TryGetInput(mapSource, out _)) return false;
+            return MeshGenerator.AreBorderMapsReady(origin, depth, mapChunkSize);
+        }
 
         protected void CollectMeshMaps() {
             if (!GPUMapManager.TryGetInput(mapSource, out var input))
@@ -369,8 +375,6 @@ namespace Arterra.Engine.Terrain{
                 status.ReadSaveState = Status.State.Finished;
             }
 
-            void IChunkConsumer.ReflectChunk() => ReflectChunk();
-
             public override void ReleaseChunk() {
                 subscription?.Release();
                 base.ReleaseChunk();
@@ -391,14 +395,7 @@ namespace Arterra.Engine.Terrain{
                         processToken = () => subscription.Chunk.HasMap && GPUMapManager.CanStageEdits(mapSource)
                     });
                 }
-                if (status.UpdateMesh == Status.State.Pending) {
-                    status.UpdateMesh = Status.State.InProgress;
-                    ArterraRuntime.Register(new () {
-                        task = () => CreateMesh(OnChunkCreated), id = (int)priorities.mesh,
-                        cancelToken = () => !Active || status.PublishMap == Status.State.Failed,
-                        processToken = CanCreateMesh
-                    });
-                }
+                QueueMeshUpdate();
             }
 
             protected override void PublishMap(Action callback = null) {
@@ -410,6 +407,7 @@ namespace Arterra.Engine.Terrain{
 
                     var pipeline = chunk.Generation.Pipeline;
                     var graphics = GraphicsGeneration;
+                    Volatile.Write(ref status._setMap, (int)Status.State.Finished);
                     ComputeBuffer source;
                     int sourceOffset = 0;
                     if (chunk.HasGraphicsMap) {
@@ -420,7 +418,8 @@ namespace Arterra.Engine.Terrain{
                         graphics.SetBufferData(source, chunk.ChunkData, chunk.Offset, 0, chunk.Length);
                     }
                     mapSource = GPUMapManager.Stage(CCoord, depth, source, sourceOffset, padded: false);
-                    status.UpdateMap = Status.State.Finished;
+                    status.PublishMap = Status.State.Finished;
+                    status.UpdateMesh = Status.Initiate(status.UpdateMesh);
                     _ = FinishPublicationAsync();
                     callback?.Invoke();
 
@@ -464,16 +463,17 @@ namespace Arterra.Engine.Terrain{
 
                 if (depth <= Config.CURRENT.Quality.GeoShaders.value.MaxGeoShaderDepth)
                     GeoShaders.ComputeGeoShaderGeometry(Generator.MeshReadback.vertexHandle, Generator.MeshReadback.triHandles[(int)ReadbackMaterial.terrain]);
-                status.UpdateMesh = Status.Complete(status.UpdateMesh);
             }
 
             private void SetChunkData(Action callback = null) {
                 if (!CPUMapManager.TryGetChunkInfo(CCoord, out var map) || !map.HasMap) return;
+                // Claim this copy before reading the map so edits during the copy can queue another.
+                Volatile.Write(ref status._setMap, (int)Status.State.Finished);
                 if (!GPUMapManager.StageRealUpdate(mapSource, map.ChunkData, map.Offset, map.Length)) {
                     status.SetMap = Status.State.Pending;
                     return;
                 }
-                status.UpdateMap = Status.Complete(status.UpdateMap);
+                status.UpdateMesh = Status.Initiate(status.UpdateMesh);
                 callback?.Invoke();
             }
 
@@ -556,18 +556,8 @@ namespace Arterra.Engine.Terrain{
                         processToken = CanPublishMap,
                     });
                 }
-                if (status.UpdateMesh == Status.State.Pending) {
-                    status.UpdateMesh = Status.State.InProgress;
-                    ArterraRuntime.Register(new () {
-                        task = () => CreateMesh(OnChunkCreated),
-                        id = (int)priorities.mesh,
-                        cancelToken = () => !this.Active || status.PublishMap == Status.State.Failed,
-                        processToken = CanCreateMesh,
-                    });
-                }
+                QueueMeshUpdate();
             }
-
-            void IChunkConsumer.ReflectChunk() => ReflectChunk();
 
             private void Regenerate() {
                 if (mapSource != null) mapSource.NeedsUpdate = true;
@@ -579,6 +569,7 @@ namespace Arterra.Engine.Terrain{
             }
 
             private void ApplyMapChanges(VisualChunkGenerationDriver.Subscription editSource) {
+                status.SetMap = Status.State.Finished;
                 var edits = new MapData[mapChunkSize * mapChunkSize * mapChunkSize];
                 foreach (var change in editSource.Changes) edits[change.Key] = change.Value;
                 if (!GPUMapManager.StageEdits(mapSource, edits)) {
@@ -586,7 +577,6 @@ namespace Arterra.Engine.Terrain{
                     return;
                 }
                 editSource.Changes.Clear();
-                status.SetMap = Status.State.Finished;
                 status.UpdateMesh = Status.Initiate(status.UpdateMesh);
             }
 
@@ -627,6 +617,7 @@ namespace Arterra.Engine.Terrain{
                 try {
                     pipeline.Completion.GetAwaiter().GetResult();
                     var edits = ReadSaveState.GetAwaiter().GetResult();
+                    status.SetMap = Status.State.Finished;
                     if (subscription?.Changes.Count > 0) {
                         edits ??= new MapData[mapChunkSize * mapChunkSize * mapChunkSize];
                         foreach (var change in subscription.Changes) edits[change.Key] = change.Value;
@@ -636,7 +627,8 @@ namespace Arterra.Engine.Terrain{
                     subscription?.Changes.Clear();
                     pipeline.ReleaseMap();
                     ReadSaveState = null;
-                    status.UpdateMap = Status.State.Finished;
+                    status.PublishMap = Status.State.Finished;
+                    status.UpdateMesh = Status.Initiate(status.UpdateMesh);
                     callback?.Invoke();
                 } finally {
                     ReleaseMapReservation();
@@ -663,7 +655,6 @@ namespace Arterra.Engine.Terrain{
 
                 if (depth <= Config.CURRENT.Quality.GeoShaders.value.MaxGeoShaderDepth)
                     GeoShaders.ComputeGeoShaderGeometry(Generator.MeshReadback.vertexHandle, Generator.MeshReadback.triHandles[(int)ReadbackMaterial.terrain]);
-                status.UpdateMesh = Status.Complete(status.UpdateMesh);
             }
         }
     }

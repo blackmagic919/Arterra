@@ -14,7 +14,7 @@ namespace Arterra.Data.Structure.Jigsaw {
         /// this list of the name of the material in the external registry. </summary>
         public Option<List<string>> Names;
         public Option<List<JigsawStructure>> Structures;
-        public Option<List<SocketClass>> SocketClassOptions = new List<SocketClass>();
+        public Option<List<SocketClass>> SocketClasses = new List<SocketClass>();
         public float edgeFrequency;
         public bool cullIsolatedAnchors = false;
         // Preserve authored branch settings while linear capping is active.

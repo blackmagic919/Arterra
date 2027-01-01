@@ -5,26 +5,19 @@ using static Arterra.Core.Storage.SharedResourceManager;
 
 namespace Arterra.Core.Storage {
     internal static partial class GPUStructureManager {
-        private const uint Mirror = 1u;
-        private const uint Complete = 2u;
         internal const int MaxCapSteps = 6;
         private static ComputeShader jigsawTranscriber;
-        private static ComputeBuffer jigsawRequests;
-        private static Entry[] jigsawLookup;
-        private static uint4[] jigsawRequestData;
         private static Generator.SSystemOffsets jigsawOffsets;
-        private static int jigsawStride, jigsawCellCount, jigsawQueryAxis, jigsawIso;
+        private static int jigsawStride, jigsawCellCount;
         private static int restoreCachedSockets, replayCachedPlacements;
-        private static int prepareJigsawSlots, stageWalkedPaths, stageJigsawCells, transcribeFailedPlacements, transcribeFinalPlacements;
-        private static int3 jigsawFirstCell;
-        private static bool jigsawActive, jigsawReads;
+        private static int prepareJigsawSlots, stageWalkedPaths, stageJigsawCells;
+        private static int transcribeAnchorCapOutcomes, transcribeFinalPlacements;
+        private static bool jigsawActive, jigsawHasPublished;
 
-        // Each range can grow independently when a cell previously held only mirrored paths.
         private static int SurvivorCapacity(int walkRounds) => checked(1 + 6 * (walkRounds + 7 * MaxCapSteps));
-        private static int FailureCapacity(int walkRounds) => checked(6 * (walkRounds - 1));
 
         internal static int MaxCachedWalkPlacements(int cells, int walkRounds) =>
-            checked(cells * (SurvivorCapacity(walkRounds) + FailureCapacity(walkRounds)));
+            checked(cells * SurvivorCapacity(walkRounds));
 
         private static long GetJigsawStorageRecords(int walkRounds) {
             int placements = MaxCachedWalkPlacements(1, math.max(1, walkRounds));
@@ -33,29 +26,32 @@ namespace Arterra.Core.Storage {
         }
 
         private static void InitializeJigsaw() {
-            int slots = jigsawAddress == 0 ? 1 : JigsawAxis * JigsawAxis * JigsawAxis;
-            jigsawLookup = new Entry[slots];
-            jigsawRequestData = new uint4[slots];
-            jigsawRequests = new ComputeBuffer(slots, sizeof(uint) * 4);
             jigsawTranscriber = Resources.Load<ComputeShader>("Compute/TerrainGeneration/Structures/StructureSystem/TranscribeJigsawPaths");
+            if (jigsawAddress == 0) return;
+
+            int slots = JigsawAxis * JigsawAxis * JigsawAxis;
+            var context = storageContext;
+            int clear = jigsawTranscriber.FindKernel("ClearJigsawSlots");
+            BindJigsawStorage(jigsawTranscriber, clear);
+            context.SetInt(jigsawTranscriber, "structureCacheAddress", (int)jigsawAddress);
+            context.SetInt(jigsawTranscriber, "jigsawSlotStride", jigsawStride);
+            context.SetInt(jigsawTranscriber, "jigsawCacheAxis", JigsawAxis);
+            context.SetInt(jigsawTranscriber, "cacheSlotCount", slots);
+            DispatchCells(jigsawTranscriber, clear, slots);
         }
 
         private static void ReleaseJigsaw() {
-            jigsawRequests?.Release();
-            jigsawRequests = null;
-            jigsawLookup = null;
-            jigsawRequestData = null;
+            jigsawHasPublished = false;
         }
 
         internal static void PresetJigsawTranscriber(ComputeShader writer, int kernel, Generator.SSystemOffsets offsets,
             int binHalfExtent, int binOffset) {
             var context = storageContext;
             BindJigsawStorage(writer, kernel);
-            context.SetBuffer(writer, kernel, "_JigsawCacheRequests", jigsawRequests);
             context.SetInt(writer, "structureCacheAddress", (int)jigsawAddress);
             context.SetInt(writer, "jigsawSlotStride", jigsawStride);
+            context.SetInt(writer, "jigsawCacheAxis", JigsawAxis);
             context.SetInt(writer, "cachedSurvivorCapacity", SurvivorCapacity(offsets.WalkRoundCount));
-            context.SetInt(writer, "cachedFailureCapacity", FailureCapacity(offsets.WalkRoundCount));
 
             if (jigsawAddress == 0) return;
             jigsawOffsets = offsets;
@@ -65,21 +61,22 @@ namespace Arterra.Core.Storage {
             context.SetInt(jigsawTranscriber, "walkRoundCount", offsets.WalkRoundCount);
             context.SetInt(jigsawTranscriber, "jigsawSlotStride", jigsawStride);
             context.SetInt(jigsawTranscriber, "cachedSurvivorCapacity", SurvivorCapacity(offsets.WalkRoundCount));
-            context.SetInt(jigsawTranscriber, "cachedFailureCapacity", FailureCapacity(offsets.WalkRoundCount));
             context.SetInt(jigsawTranscriber, "bCOUNT_paths", offsets.anchorPathCounter);
             context.SetInt(jigsawTranscriber, "bCOUNT_dict", offsets.anchorDictCounter);
             context.SetInt(jigsawTranscriber, "bSTART_paths", offsets.anchorPathStart);
             context.SetInt(jigsawTranscriber, "bSTART_dict", offsets.anchorDictStart);
             context.SetInt(jigsawTranscriber, "bSTART_anchors", offsets.anchorsStart);
             context.SetInt(jigsawTranscriber, "bSTART_anchorConnections", offsets.anchorConnectionStart);
-            context.SetInt(jigsawTranscriber, "bSTART_stepStates", offsets.stepStatesStart);
+            context.SetInt(jigsawTranscriber, "bSTART_caps", offsets.socketCapStart);
+            context.SetInt(jigsawTranscriber, "bCOUNT_caps", offsets.socketCapCounter);
+            context.SetInt(jigsawTranscriber, "capCapacity", offsets.capCapacity);
+            context.SetInt(jigsawTranscriber, "bCOUNT_residentCells", offsets.cacheResidentCounter);
+            context.SetInt(jigsawTranscriber, "bSTART_residentCells", offsets.cacheResidentCellsStart);
             context.SetInt(jigsawTranscriber, "bSTART_walkBinHeads", offsets.walkBinHeadsStart);
             context.SetInt(jigsawTranscriber, "bSTART_walkBinNodes", offsets.walkBinNodesStart);
             context.SetInt(jigsawTranscriber, "walkStepNodeBase", offsets.walkStepNodeBase);
             context.SetInt(jigsawTranscriber, "cachedWalkNodeBase", offsets.cachedWalkNodeBase);
             context.SetInt(jigsawTranscriber, "bCOUNT_cachedWalk", offsets.cachedWalkCounter);
-            context.SetInt(jigsawTranscriber, "bCOUNT_cacheWalkSources", offsets.cacheWalkSourceCounter);
-            context.SetInt(jigsawTranscriber, "bSTART_cacheWalkSources", offsets.cacheWalkSourcesStart);
             context.SetInt(jigsawTranscriber, "bCOUNT_intermediate", offsets.intermediateStructCounter);
             context.SetInt(jigsawTranscriber, "bSTART_intermediate", offsets.intermediateStructStart);
             context.SetInt(jigsawTranscriber, "structureCapacity", offsets.structureCapacity);
@@ -92,10 +89,10 @@ namespace Arterra.Core.Storage {
 
             restoreCachedSockets = BindJigsaw("RestoreCachedSockets");
             replayCachedPlacements = BindJigsaw("ReplayCachedPlacements");
-            prepareJigsawSlots = BindJigsaw("PrepareJigsawSlots", usesScratch: false);
+            prepareJigsawSlots = BindJigsaw("PrepareJigsawSlots");
             stageWalkedPaths = BindJigsaw("StageWalkedPaths");
             stageJigsawCells = BindJigsaw("StageJigsawCells");
-            transcribeFailedPlacements = BindJigsaw("TranscribeFailedPlacements");
+            transcribeAnchorCapOutcomes = BindJigsaw("TranscribeAnchorCapOutcomes");
             transcribeFinalPlacements = BindJigsaw("TranscribeFinalPlacements");
         }
 
@@ -104,86 +101,70 @@ namespace Arterra.Core.Storage {
         internal static void PrepareJigsaw(ComputeShader writer, int3 firstCell, int3 firstGridPosition, int axis,
             int cellSize, int3 origin, int span, int walkPadding, float isoLevel) {
             var context = GraphicsGeneration;
+            jigsawCellCount = checked(axis * axis * axis);
             jigsawActive = jigsawAddress != 0 && axis <= JigsawAxis &&
-                MaxCachedWalkPlacements(axis * axis * axis, jigsawOffsets.WalkRoundCount) <= jigsawOffsets.cachedWalkCapacity;
-            jigsawReads = false;
+                MaxCachedWalkPlacements(jigsawCellCount, jigsawOffsets.WalkRoundCount) <= jigsawOffsets.cachedWalkCapacity;
             context.SetInt(writer, "jigsawCacheEnabled", jigsawActive ? 1 : 0);
             if (!jigsawActive) return;
 
-            jigsawFirstCell = firstCell;
-            jigsawQueryAxis = axis;
-            jigsawCellCount = axis * axis * axis;
-            jigsawIso = System.BitConverter.SingleToInt32Bits(isoLevel);
-            int mirrorReach = (walkPadding + cellSize - 1) / cellSize * cellSize;
-            for (int i = 0; i < jigsawCellCount; i++) {
-                int3 local = JigsawLocalCell(i);
-                int3 cell = firstCell + local;
-                int3 lower = firstGridPosition + local * cellSize - origin;
-                int slot = GPUMapManager.HashCoord(cell, JigsawAxis);
-                Entry entry = jigsawLookup[slot];
-                uint resident = entry.Matches(cell, jigsawIso) ? entry.Levels : 0;
-                bool interior = math.all(lower >= 0) && math.all(lower + cellSize <= span);
-                bool canPublish = math.all(lower >= -mirrorReach) && math.all(lower + cellSize <= span + mirrorReach);
-                jigsawRequestData[i] = new uint4((uint)slot, resident, interior ? 1u : 0u, canPublish ? 1u : 0u);
-                jigsawReads |= resident != 0;
-            }
-            context.SetBufferData(jigsawRequests, jigsawRequestData, 0, 0, jigsawCellCount);
-            context.SetInts(writer, "cachePlanOrigin", origin.x, origin.y, origin.z);
-            context.SetInts(jigsawTranscriber, "cachePlanOrigin", origin.x, origin.y, origin.z);
-            context.SetInts(jigsawTranscriber, "cacheFirstAnchorCell", firstCell.x, firstCell.y, firstCell.z);
+            int iso = System.BitConverter.SingleToInt32Bits(isoLevel);
+            int3 firstCellInPlan = firstGridPosition - origin;
+            int cacheWritePadding = 2 * ((walkPadding + cellSize - 1) / cellSize) * cellSize;
+            context.SetInt(writer, "cacheIso", iso);
+            context.SetInts(jigsawTranscriber, "planOrigin", origin.x, origin.y, origin.z);
+            context.SetInts(jigsawTranscriber, "firstAnchorCell", firstCell.x, firstCell.y, firstCell.z);
+            context.SetInts(jigsawTranscriber, "firstCellInPlan", firstCellInPlan.x, firstCellInPlan.y, firstCellInPlan.z);
+            context.SetInt(jigsawTranscriber, "cacheCellSize", cellSize);
+            context.SetInt(jigsawTranscriber, "cacheWritePadding", cacheWritePadding);
+            context.SetInt(jigsawTranscriber, "cachePlanSpan", span);
+            context.SetInt(jigsawTranscriber, "cacheIso", iso);
             context.SetInt(jigsawTranscriber, "numPointsPerAxis", axis);
             context.SetInt(jigsawTranscriber, "anchorCellCount", jigsawCellCount);
             context.SetInt(jigsawTranscriber, "numVoxelsPerChunk", checked(span + 4 * walkPadding));
         }
 
         internal static void RestoreJigsawConnections() {
-            if (!jigsawReads) return;
-            DispatchJigsawRows(restoreCachedSockets, jigsawCellCount, 6);
+            if (!jigsawActive || !jigsawHasPublished) return;
+            DispatchCells(jigsawTranscriber, restoreCachedSockets, jigsawCellCount);
         }
 
         internal static void RestoreJigsawBlockers(int binsPerAxis) {
-            if (!jigsawReads) return;
+            if (!jigsawActive || !jigsawHasPublished) return;
             var context = GraphicsGeneration;
             context.SetInt(jigsawTranscriber, "walkBinsPerAxis", binsPerAxis);
             context.SetInt(jigsawTranscriber, "replayForEmission", 0);
-            DispatchJigsawRows(replayCachedPlacements, MaxCachedWalkPlacements(1, jigsawOffsets.WalkRoundCount), jigsawCellCount);
+            context.DispatchIndirect(jigsawTranscriber, replayCachedPlacements,
+                context.Args.CountToArgs(1, context.Work.Scratch, jigsawOffsets.cacheResidentCounter));
         }
 
         internal static void RestoreJigsawPlacements() {
-            if (!jigsawReads) return;
-            GraphicsGeneration.SetInt(jigsawTranscriber, "replayForEmission", 1);
-            DispatchJigsawRows(replayCachedPlacements, SurvivorCapacity(jigsawOffsets.WalkRoundCount), jigsawCellCount);
+            if (!jigsawActive || !jigsawHasPublished) return;
+            var context = GraphicsGeneration;
+            context.SetInt(jigsawTranscriber, "replayForEmission", 1);
+            context.DispatchIndirect(jigsawTranscriber, replayCachedPlacements,
+                context.Args.CountToArgs(1, context.Work.Scratch, jigsawOffsets.cacheResidentCounter));
         }
 
         internal static void StageJigsawWrites() {
             if (!jigsawActive) return;
-            // Failed walk geometry is still available here. Winners are copied after pruning.
-            DispatchCells(jigsawTranscriber, prepareJigsawSlots, jigsawCellCount);
+            // Record socket outcomes after culling. Rejected walks carry no geometry.
+            DispatchJigsaw(prepareJigsawSlots, jigsawOffsets.anchorDictCounter);
             DispatchJigsaw(stageWalkedPaths, jigsawOffsets.anchorPathCounter);
             DispatchJigsaw(stageJigsawCells, jigsawOffsets.anchorDictCounter);
-            DispatchJigsaw(transcribeFailedPlacements, jigsawOffsets.cacheWalkSourceCounter);
         }
 
         internal static void TranscribeJigsaw() {
             if (!jigsawActive) return;
+            DispatchJigsaw(transcribeAnchorCapOutcomes, jigsawOffsets.socketCapCounter);
             DispatchJigsaw(transcribeFinalPlacements, jigsawOffsets.finalStructsCounter);
-            for (int i = 0; i < jigsawCellCount; i++) {
-                uint4 request = jigsawRequestData[i];
-                if (request.w == 0) continue;
-                jigsawLookup[request.x] = new Entry {
-                    Cell = jigsawFirstCell + JigsawLocalCell(i), Iso = jigsawIso,
-                    Levels = request.y | Mirror | (request.z == 0 ? 0u : Complete)
-                };
-            }
+            jigsawHasPublished = true;
         }
 
-        private static int BindJigsaw(string name, bool usesScratch = true) {
+        private static int BindJigsaw(string name) {
             var context = storageContext;
             int kernel = jigsawTranscriber.FindKernel(name);
-            if (usesScratch)
-                context.SetBuffer(jigsawTranscriber, kernel, "SharedScratch", context.Work.Scratch);
+            context.SetBuffer(jigsawTranscriber, kernel, "SharedScratch", context.Work.Scratch);
             BindJigsawStorage(jigsawTranscriber, kernel);
-            context.SetBuffer(jigsawTranscriber, kernel, "_JigsawCacheRequests", jigsawRequests);
             return kernel;
         }
 
@@ -201,13 +182,5 @@ namespace Arterra.Core.Storage {
                 context.Args.CountToArgs(jigsawTranscriber, context.Work.Scratch, counter, kernel));
         }
 
-        private static void DispatchJigsawRows(int kernel, int columns, int rows) {
-            jigsawTranscriber.GetKernelThreadGroupSizes(kernel, out uint x, out uint y, out _);
-            GraphicsGeneration.Dispatch(jigsawTranscriber, kernel,
-                (columns + (int)x - 1) / (int)x, (rows + (int)y - 1) / (int)y, 1);
-        }
-
-        private static int3 JigsawLocalCell(int index) => new int3(
-            index / (jigsawQueryAxis * jigsawQueryAxis), index / jigsawQueryAxis % jigsawQueryAxis, index % jigsawQueryAxis);
     }
 }

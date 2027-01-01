@@ -15,7 +15,7 @@ namespace Arterra.Core.Storage {
         private static int indexedRootOffset, indexedChunkSize;
 
         internal static void InitializeChunkIndex(int maxDepth, int balance, int chunkSize) {
-            indexedRootOffset = balance == 1 && maxDepth > 0 ? 1 << (maxDepth - 1) : 0;
+            indexedRootOffset = OctreeTerrain.BalancedOctree.GetRootOffset(1 << maxDepth, balance);
             indexedChunkSize = chunkSize;
             chunksByDepth = new Dictionary<int3, HashSet<CPUMapManager.ChunkMapInfo>>[maxDepth + 1];
             for (int depth = 1; depth <= maxDepth; depth++) chunksByDepth[depth] = new();
@@ -39,11 +39,12 @@ namespace Arterra.Core.Storage {
             var settings = Config.CURRENT.Quality.Terrain.value;
             maxDepth = settings.MaxDepth;
             chunkSize = settings.mapChunkSize;
-            rootOffset = settings.Balance == 1 && maxDepth > 0 ? 1 << (maxDepth - 1) : 0;
+            rootOffset = OctreeTerrain.BalancedOctree.GetRootOffset(1 << maxDepth, settings.Balance);
             regions = new Subscription[maxDepth + 1][];
             diameters = new int[maxDepth + 1];
             for (int depth = 1; depth <= maxDepth; depth++) {
-                int diameter = OctreeTerrain.BalancedOctree.GetAxisChunksDepth(depth, settings.Balance, (uint)settings.MinChunkRadius);
+                int diameter = OctreeTerrain.BalancedOctree.GetChunkAxisSpan(maxDepth, settings.Balance,
+                    settings.MinChunkRadius, chunkSize, depth);
                 diameters[depth] = diameter;
                 regions[depth] = new Subscription[checked(diameter * diameter * diameter)];
             }

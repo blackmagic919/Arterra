@@ -120,12 +120,14 @@ void EmitPaths(uint3 id : SV_DispatchThreadID) {
     if (path >= (uint)LoadCounters(bCOUNT_paths))
         return;
 
+    StorePathCullDepth(bSTART_paths + path, 0u);
     WalkState state = LoadWalkState(bSTART_stepStates + path);
     if (state.connected == 0u)
         return;
 
     uint2 sockets = LoadPathSockets(bSTART_paths + path);
     if (state.steps == 0u) {
+        StorePathCullDepth(bSTART_paths + path, INVALID_PATH);
         MarkAnchorConnections(sockets);
         return;
     }
@@ -228,8 +230,7 @@ bool TrySelectCap(WalkTip tip, uint seed, out TransDeltas selected) {
                 continue;
 
             int3 maxBounds = StructureBoundsMax(origin, structure, meta.x);
-            if (IntersectsWalkBlocker(origin, maxBounds, walkRoundCount,
-                (move.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u, bSTART_paths))
+            if (IntersectsWalkBlocker(origin, maxBounds, (move.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u, bSTART_paths))
                 continue;
 
             selected = move;

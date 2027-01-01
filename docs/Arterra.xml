@@ -4358,32 +4358,14 @@
         <member name="M:Arterra.Engine.Terrain.OctreeTerrain.BalancedOctree.Initialize">
             <summary> Populates the initial octree with root nodes (may not be 8) </summary>
         </member>
-        <member name="M:Arterra.Engine.Terrain.OctreeTerrain.BalancedOctree.GetMaxNodes(System.Int32,System.Int32,System.Int32)">
-            <summary> Gets the maximum amount of octree nodes in an octree of a given depth, balance factor, and chunk radius.
-            This is calculated by summing the maximum amount of nodes in each layer from 0 to <paramref name="depth"/>.
-            <seealso cref="M:Arterra.Engine.Terrain.OctreeTerrain.BalancedOctree.GetAxisChunksDepth(System.Int32,System.Int32,System.UInt32)"/>. </summary>
-            <param name="depth">The maximum depth of the octree</param>
-            <param name="balanceF">The balance factor of the octree(<paramref name="balanceF"/> + 1 : 1))</param>
-            <param name="chunksRadius">The chunk radius around the viewer of layer <paramref name="depth"/> = 0</param>
-            <returns>The maximum number of nodes in the given octree settings</returns>
+        <member name="M:Arterra.Engine.Terrain.OctreeTerrain.BalancedOctree.GetChunkAxisSpan(System.Int32,System.Int32,System.Int32,System.Int32,System.Int32)">
+            <summary>Maximum lattice span of nodes at a given depth, in units of those nodes.</summary>
         </member>
-        <member name="M:Arterra.Engine.Terrain.OctreeTerrain.BalancedOctree.GetAxisChunksDepth(System.Int32,System.Int32,System.UInt32)">
+        <member name="M:Arterra.Engine.Terrain.OctreeTerrain.BalancedOctree.GetMaxLeafCount(System.Int32,System.Int32,System.Int32,System.Int32,System.Nullable{System.Int32},System.Nullable{System.Int32})">
             <summary>
-            Gets the diameter of an octree defined by balanceFactor, and chunkRadius for nodes at a specified depth. 
-            This is calculated by determining the maximum radius of chunks at the given depth which can be 
-            balanced given any viewer position. 
+            Maximum leaf count over viewer alignments. An optional cache radius clips the count
+            to the map window, and an optional leaf depth limits which leaves count toward it.
             </summary>
-            <remarks>
-            Since the octree is centered around a viewer, nodes of a certain depth form a cubic shell around the viewer.
-            The diameter thus is the side length of this cube. 
-            </remarks>
-            <param name="depth">The specific depth of the given octree whose maximum node diameter is queried</param>
-            <param name="balanceF">The balance factor of the octree(<paramref name="balanceF"/> + 1 : 1)</param>
-            <param name="chunksRadius">The chunk radius around the viewer of layer <paramref name="depth"/> = 0</param>
-            <returns>
-            The maximum diameter in terms of the amount of nodes of the specified <paramref name="depth"/> that can exist
-            given the octree's settings.
-            </returns>
         </member>
         <member name="M:Arterra.Engine.Terrain.OctreeTerrain.BalancedOctree.IsBalanced(Arterra.Engine.Terrain.Octree{Arterra.Engine.Terrain.TerrainChunk}.Node@)">
             <summary>
@@ -6323,8 +6305,7 @@
             multi-threaded environment and should not be expected to be consistent.</remarks>
         </member>
         <member name="F:Arterra.Core.Storage.CPUMapManager.numChunksAxis">
-            <summary> The maximum number of real chunks along each axis that can be saved simultaneously with the game's 
-            current settings. See <see cref="M:Arterra.Engine.Terrain.OctreeTerrain.BalancedOctree.GetAxisChunksDepth(System.Int32,System.Int32,System.UInt32)"/> to see how this is calculated. </summary>
+            <summary> The width of the real-chunk lattice for a single viewer, used as the modulo hash period. </summary>
         </member>
         <member name="P:Arterra.Core.Storage.CPUMapManager.numChunks">
             <summary>The total number of real chunks that can be saved simultaneously 

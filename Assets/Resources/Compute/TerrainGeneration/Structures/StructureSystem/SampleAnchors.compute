@@ -20,8 +20,6 @@ uint cellSize;
 uint samplesPerCell;
 uint anchorCellCount;
 uint anchorCandidateCount;
-int3 firstAnchorCell;
-int3 planOrigin;
 int anchorGridOffset;
 
 struct PrefixCounters {
@@ -192,7 +190,7 @@ void ElectAnchors(uint3 id : SV_DispatchThreadID) {
 }
 
 anchor SelectCachedOrElectedAnchor(uint cell) {
-    uint cached = JigsawCacheSlot(cell);
+    uint cached = JigsawCacheSlot(CacheCellCoord(cell));
     if (cached != INVALID_PATH)
         return CachedAnchor(cached);
     uint winner = LoadAnchorWord(bSTART_anchorWinners + cell);

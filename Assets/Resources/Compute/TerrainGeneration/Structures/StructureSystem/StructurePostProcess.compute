@@ -186,7 +186,8 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
             } else if (isCap) {
                 CullCapAtDepth(bSTART_caps + ownerPath, depth);
             } else {
-                CullPathAtDepth(bSTART_paths + ownerPath, depth);
+                // A connected walk is published as one route.
+                CullPathAtDepth(bSTART_paths + ownerPath, 0u);
             }
             return;
         }

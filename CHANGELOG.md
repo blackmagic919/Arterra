@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+## Fixed
+- Client crashing in multiplayer session
+- Gaps between structures in system
+- Continuous chunk edits not changing mesh 
+
 ## [0.3.4] - 2026-12-30
 
 ## Changed

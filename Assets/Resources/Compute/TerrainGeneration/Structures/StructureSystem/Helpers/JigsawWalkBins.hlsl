@@ -7,13 +7,16 @@
 uint bSTART_walkBinHeads;
 uint bSTART_walkBinNodes;
 uint walkStepNodeBase;
+uint retryWalkStepNodeBase;
 uint cachedWalkNodeBase;
 int walkBinHalfExtent;
 uint walkBinShift;
 int walkBinsPerAxis;
 
-// Scratch addresses use at most 31 bits. The high bit belongs to the node.
+// The upper two bits of the link word hold node flags. Node indices fit in 30 bits.
 static const uint WALK_BIN_ALLOW_INTERSECTIONS = 1u << 31u;
+static const uint WALK_BIN_COMMITTED = 1u << 30u;
+static const uint WALK_BIN_LINK_MASK = WALK_BIN_COMMITTED - 1u;
 
 int3 WalkBinCoord(int3 position) {
     return StructureBinCoord(position, walkBinShift, walkBinsPerAxis);
@@ -35,8 +38,17 @@ void InsertWalkBlocker(uint index, int3 minBounds, int3 maxBounds, bool allowInt
     StoreWalkBinNode(bSTART_walkBinNodes + index, node);
 }
 
-bool IntersectsWalkBlocker(int3 minBounds, int3 maxBounds, uint round, bool allowIntersections, uint pathStart = INVALID_PATH) {
-    bool afterWalk = pathStart != INVALID_PATH;
+bool IsWalkStep(uint index) {
+    return index >= walkStepNodeBase && index < cachedWalkNodeBase;
+}
+
+uint WalkStepPath(uint index) {
+    uint baseIndex = index < retryWalkStepNodeBase ? walkStepNodeBase : retryWalkStepNodeBase;
+    return (index - baseIndex) / walkRoundCount;
+}
+
+bool IntersectsWalkBlocker(int3 minBounds, int3 maxBounds, bool allowIntersections, uint pathStart,
+        uint firstOwnStep = INVALID_PATH, uint ownStepCount = 0u) {
     // Expand the search so it includes the center of every overlapping piece.
     int3 binMin = WalkBinCoord(minBounds - walkBinHalfExtent);
     int3 binMax = WalkBinCoord(maxBounds - 1 + walkBinHalfExtent);
@@ -48,26 +60,22 @@ bool IntersectsWalkBlocker(int3 minBounds, int3 maxBounds, uint round, bool allo
         while (link != 0u) {
             uint index = link - 1u;
             WalkBinNode node = LoadWalkBinNode(bSTART_walkBinNodes + index);
-            link = node.previous & ~WALK_BIN_ALLOW_INTERSECTIONS;
+            link = node.previous & WALK_BIN_LINK_MASK;
             if (allowIntersections && (node.previous & WALK_BIN_ALLOW_INTERSECTIONS) != 0u)
                 continue;
-            // Earlier batches of this round may already have inserted their placements.
-            bool isCached = cachedWalkNodeBase != 0u && index >= cachedWalkNodeBase;
-            bool isStep = !isCached && index >= walkStepNodeBase;
-            uint step = index - walkStepNodeBase;
-            if (!afterWalk && isStep && step % walkRoundCount >= round)
-                continue;
-
-            if (!IntersectsAABB(minBounds, maxBounds, node.minBounds, node.maxBounds))
-                continue;
-
-            // EmitPaths sets the initial cull depth only for routes it emitted.
-            if (afterWalk && isStep) {
-                if (LoadPathCullDepth(pathStart + step / walkRoundCount) != INVALID_PATH)
+            if (IsWalkStep(index)) {
+                bool committed = (node.previous & WALK_BIN_COMMITTED) != 0u;
+                if (firstOwnStep == INVALID_PATH) {
+                    // Caps see only complete walks that made it through emission.
+                    if (!committed || LoadPathCullDepth(pathStart + WalkStepPath(index)) != INVALID_PATH)
+                        continue;
+                } else if (!committed && (index < firstOwnStep || index - firstOwnStep >= ownStepCount)) {
                     continue;
+                }
             }
 
-            return true;
+            if (IntersectsAABB(minBounds, maxBounds, node.minBounds, node.maxBounds))
+                return true;
         }
     }
     return false;

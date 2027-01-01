@@ -34,8 +34,7 @@ namespace Arterra.Core.Storage {
         /// <remarks>This information is volatile and may be modified in a 
         /// multi-threaded environment and should not be expected to be consistent.</remarks>
         public static SharedLinkedList<ChunkMapInfo.Flags> ChunkFlags;
-        /// <summary> The maximum number of real chunks along each axis that can be saved simultaneously with the game's 
-        /// current settings. See <see cref="OctreeTerrain.BalancedOctree.GetAxisChunksDepth"/> to see how this is calculated. </summary>
+        /// <summary> The width of the real-chunk lattice for a single viewer, used as the modulo hash period. </summary>
         public static int numChunksAxis;
         /// <summary>The total number of real chunks that can be saved simultaneously 
         /// with the game's current settings. Equivalent to <see cref="numChunksAxis"/>^3. / </summary>
@@ -66,7 +65,8 @@ namespace Arterra.Core.Storage {
 
             int numPointsAxis = mapChunkSize;
             numPoints = numPointsAxis * numPointsAxis * numPointsAxis;
-            numChunksAxis = OctreeTerrain.BalancedOctree.GetAxisChunksDepth(0, rSettings.Balance, (uint)rSettings.MinChunkRadius);
+            numChunksAxis = OctreeTerrain.BalancedOctree.GetChunkAxisSpan(rSettings.MaxDepth, rSettings.Balance,
+                rSettings.MinChunkRadius, mapChunkSize, depth: 0);
             
             ChunkFlags = new SharedLinkedList<ChunkMapInfo.Flags>(numChunks);
             VisualChunkGenerationDriver.InitializeChunkIndex(rSettings.MaxDepth, rSettings.Balance, mapChunkSize);

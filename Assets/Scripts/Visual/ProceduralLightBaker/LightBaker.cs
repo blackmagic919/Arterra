@@ -66,10 +66,13 @@ namespace Arterra.Engine.Rendering
             GraphicsResourceContext gpuContext = GraphicsRendering;
             var storage = GPUMapManager.Storage;
             Arterra.Configuration.Quality.Terrain terrain = Config.CURRENT.Quality.Terrain;
-            int NumChunks = OctreeTerrain.BalancedOctree.GetMaxNodes(terrain.MaxDepth, terrain.Balance, terrain.MinChunkRadius);
+            int maxLeaves = OctreeTerrain.BalancedOctree.GetMaxLeafCount(terrain.MaxDepth, terrain.Balance,
+                terrain.MinChunkRadius, terrain.mapChunkSize);
+            // Entries from the previous layout can still be queued while replacements are primed.
+            int NumChunks = Math.Max(storage.SlotCount, checked(2 * maxLeaves));
             int SubChunkCount = Settings.SubChunkDivisions * Settings.SubChunkDivisions * Settings.SubChunkDivisions;
             int SubChunkSize = terrain.mapChunkSize / Settings.SubChunkDivisions;
-            SubChunkCount *= NumChunks;
+            SubChunkCount = checked(SubChunkCount * NumChunks);
 
             DirtyShadowSubChunks = new ComputeBuffer(SubChunkCount + 1, sizeof(uint) * 2, ComputeBufferType.Structured);
             DirtyObjectSubChunks = new ComputeBuffer(SubChunkCount + 1, sizeof(uint) * 2, ComputeBufferType.Structured);

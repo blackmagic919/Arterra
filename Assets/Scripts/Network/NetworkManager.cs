@@ -281,6 +281,8 @@ namespace Arterra.Core.Network {
                 var api = Service;
                 joiningClient = true;
                 try {
+                    // The transport worker keeps receiving while unfocused. Keep draining its Unity callbacks.
+                    Application.runInBackground = true;
                     var joined = await api.JoinAsync(sessionId, token);
                     SessionId = id;
                     await TransportManager.Instance.StartAsync(id, joined.Connection, false, token);
@@ -305,8 +307,14 @@ namespace Arterra.Core.Network {
             bool hosted = TransportManager.Instance.IsServer || hostedWorldId != null;
             SessionId = null;
             // End the socket lease even if HTTP deletion fails.
-            if (TransportManager.Instance.IsStarted)
-                await TransportManager.Instance.StopAsync();
+            try {
+                if (TransportManager.Instance.IsStarted)
+                    await TransportManager.Instance.StopAsync();
+            } finally {
+                // A client join can fail before it gets a session ID.
+                if (!hosted && (id.HasValue || joiningClient))
+                    Application.runInBackground = false;
+            }
             if (hosted && id.HasValue) {
                 await service.DeleteAsync(id.Value);
             }

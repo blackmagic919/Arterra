@@ -38,6 +38,8 @@ void AddJigsawCacheCount(uint index, out uint previous) {
 
 void OrJigsawCacheFlags(uint index, uint flags) { InterlockedOr(jigsawCacheWords[index * 4u + 1u], flags); }
 
+void StoreJigsawCacheAnchorStatus(uint header, uint status) { jigsawCacheWords[header * 4u + 2u] = status; }
+
 uint LoadJigsawCacheOwner(uint index) { return jigsawCacheWords[index]; }
 void StoreJigsawCacheOwner(uint index, uint owner) { jigsawCacheWords[index] = owner; }
 

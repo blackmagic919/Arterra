@@ -107,8 +107,8 @@ public struct StructSystem {
             this.socketPlacementStarts = socketPlacementStarts;
             this.socketPlacementIndices = socketPlacementIndices;
             sourceStructures = system.Structures.value ?? new List<JigsawSystem.JigsawStructure>();
-            if (system.SocketClassOptions.value != null) {
-                foreach (JigsawSystem.SocketClass socketClass in system.SocketClassOptions.value) {
+            if (system.SocketClasses.value != null) {
+                foreach (JigsawSystem.SocketClass socketClass in system.SocketClasses.value) {
                     if (!string.IsNullOrEmpty(socketClass.Name))
                         socketFlags[socketClass.Name] = (uint)socketClass.Flags;
                 }

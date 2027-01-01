@@ -1,8 +1,12 @@
 #pragma kernel BinWalkAnchors
+#pragma kernel BuildWalkStepArgs
 #pragma kernel ProposeSteps
 #pragma kernel TestFirstTerrain
 #pragma kernel TestRemainingTerrain
 #pragma kernel ResolveSteps
+#pragma kernel SelectWalkRoutes
+#pragma kernel FinishWalkSelection
+#pragma kernel QueueWalkRetries
 
 
 #pragma disable_fastmath
@@ -14,6 +18,8 @@
 
 #define PATHS_PER_GROUP 32
 #define FALLBACK_THREADS 64
+#define PROPOSAL_LANES 8
+#define PROPOSAL_TIPS_PER_GROUP 8
 
 uint bCOUNT_paths;
 uint bCOUNT_dict;
@@ -33,11 +39,16 @@ uint stepPathStart;
 uint stepPathsPerBatch;
 uint stepCandidatesPerTip;
 uint walkRound;
-uint recordCacheWalkSources;
-uint bCOUNT_cacheWalkSources;
-uint bSTART_cacheWalkSources;
+uint walkRetry;
+uint bCOUNT_walkRetries;
+uint2 walkSelection;
+
+static const uint WALK_PENDING = 0u;
+static const uint WALK_ACCEPTED = 1u;
+static const uint WALK_REJECTED = 2u;
 
 StructuredBuffer<uint> _WalkPlacementLut;
+RWStructuredBuffer<uint> walkStepArgs;
 
 [numthreads(PATHS_PER_GROUP, 1, 1)]
 void BinWalkAnchors(uint3 id : SV_DispatchThreadID) {
@@ -62,14 +73,38 @@ struct StepChoice {
 
 static const StepChoice NO_CHOICE = { INVALID_PATH, uint2(2u * (MAX_BAKED_RANK + 1u), 0u) };
 
+groupshared uint tipCandidateCounts[PROPOSAL_TIPS_PER_GROUP];
+groupshared StepChoice tipLaneChoices[PROPOSAL_TIPS_PER_GROUP * PROPOSAL_LANES];
+
 uint GetStepCount() {
-    return (uint)LoadCounters(walkRound == 0u ? bCOUNT_paths : bCOUNT_stepQueues + walkRound - 1u);
+    if (walkRound == 0u)
+        return (uint)LoadCounters(walkRetry == 0u ? bCOUNT_paths : bCOUNT_walkRetries);
+    return (uint)LoadCounters(bCOUNT_stepQueues + walkRound - 1u);
+}
+
+[numthreads(1, 1, 1)]
+void BuildWalkStepArgs() {
+    uint count = GetStepCount();
+    uint paths = min(count - min(count, stepPathStart), stepPathsPerBatch);
+    uint proposalPathsPerGroup = PROPOSAL_TIPS_PER_GROUP / 2u;
+
+    walkStepArgs[0] = (paths + PATHS_PER_GROUP - 1u) / PATHS_PER_GROUP;
+    walkStepArgs[1] = 1u;
+    walkStepArgs[2] = 1u;
+    walkStepArgs[3] = (paths + proposalPathsPerGroup - 1u) / proposalPathsPerGroup;
+    walkStepArgs[4] = 1u;
+    walkStepArgs[5] = 1u;
 }
 
 uint GetStepPath(uint index) {
     if (walkRound == 0u)
-        return index;
+        return walkRetry == 0u ? index : LoadWalkQueue(bSTART_stepQueues.y + index);
     return LoadWalkQueue(bSTART_stepQueues[(walkRound - 1u) & 1u] + index);
+}
+
+uint FirstWalkNode(uint path) {
+    uint baseIndex = walkRetry == 0u ? walkStepNodeBase : retryWalkStepNodeBase;
+    return baseIndex + path * walkRoundCount;
 }
 
 bool StepKeyBefore(uint2 a, uint2 b) {
@@ -100,7 +135,7 @@ void StoreStepCandidate(uint candidate, StepChoice choice) {
     StoreWalkCandidate(bSTART_stepCandidates + candidate, record);
 }
 
-uint ProposeTipMoves(WalkRoute route, uint step, uint tipOrder, uint pathSlot, out uint candidateCount) {
+StepChoice ProposeTipMoves(WalkRoute route, uint step, uint tipOrder, uint pathSlot, uint lane, uint groupTip) {
     uint seed = step == 0u ? route.seed : Random(route.seed ^ (step * 0x9E3779B9u));
     uint ordinal = 0u;
     bool fromStart = ((seed + tipOrder) & 1u) == 0u;
@@ -119,9 +154,7 @@ uint ProposeTipMoves(WalkRoute route, uint step, uint tipOrder, uint pathSlot, o
 
     int optionScanCount = firstOption >= 0 ? optionCount : 0;
     uint candidateStart = TipCandidateStart(pathSlot, tipOrder);
-    candidateCount = 0u;
-    uint bestCandidate = INVALID_PATH;
-    uint2 bestKey = NO_CHOICE.key;
+    StepChoice bestCandidate = NO_CHOICE;
     // Rank includes the dock. After committing this move, there are
     // walkRoundCount - walkRound - 1 further placements available.
     uint maxRank = walkRoundCount - walkRound;
@@ -141,7 +174,7 @@ uint ProposeTipMoves(WalkRoute route, uint step, uint tipOrder, uint pathSlot, o
 
         uint firstInOrder = Random(seed ^ ((uint)optionIndex * 0x85EBCA6Bu)) % count;
         [loop]
-        for (int placement = bucket.walkPlacements.x; placement < bucket.walkPlacements.y; placement++) {
+        for (int placement = bucket.walkPlacements.x + (int)lane; placement < bucket.walkPlacements.y; placement += PROPOSAL_LANES) {
             uint firstExit = _WalkPlacementLut[placement];
             uint endExit = _WalkPlacementLut[placement + 1];
             StepChoice best = NO_CHOICE;
@@ -163,11 +196,13 @@ uint ProposeTipMoves(WalkRoute route, uint step, uint tipOrder, uint pathSlot, o
                 }
             }
             if (best.token != INVALID_PATH) {
-                uint candidate = candidateStart + candidateCount++;
+                uint slot;
+                InterlockedAdd(tipCandidateCounts[groupTip], 1u, slot);
+                uint candidate = candidateStart + slot;
                 StoreStepCandidate(candidate, best);
-                if (StepKeyBefore(best.key, bestKey)) {
-                    bestCandidate = candidate;
-                    bestKey = best.key;
+                if (StepKeyBefore(best.key, bestCandidate.key)) {
+                    bestCandidate.token = candidate;
+                    bestCandidate.key = best.key;
                 }
             }
         }
@@ -196,39 +231,57 @@ bool IsStepPath(uint pathSlot) {
     return pathSlot < stepPathsPerBatch && index < GetStepCount();
 }
 
-[numthreads(PATHS_PER_GROUP * 2, 1, 1)]
-void ProposeSteps(uint3 id : SV_DispatchThreadID) {
-    uint pathSlot = id.x / 2u;
-    if (!IsStepPath(pathSlot))
-        return;
+[numthreads(PROPOSAL_LANES, PROPOSAL_TIPS_PER_GROUP, 1)]
+void ProposeSteps(uint3 group : SV_GroupID, uint3 groupThread : SV_GroupThreadID, uint index : SV_GroupIndex) {
+    uint groupTip = groupThread.y;
+    uint lane = groupThread.x;
+    uint pathSlot = group.x * (PROPOSAL_TIPS_PER_GROUP / 2u) + groupTip / 2u;
+    uint tipOrder = groupTip & 1u;
+    if (lane == 0u)
+        tipCandidateCounts[groupTip] = 0u;
+    GroupMemoryBarrierWithGroupSync();
 
-    uint path = GetStepPath(stepPathStart + pathSlot);
-    uint tipOrder = id.x & 1u;
-    uint routeIndex = bSTART_stepRoutes + path;
-    uint stateIndex = bSTART_stepStates + path;
-    uint terrainIndex = bSTART_stepTerrain + path;
-
-    WalkRoute route;
-    uint steps = 0u;
-    if (walkRound == 0u) {
-        WalkState state;
-        bool canPropose = PrepareFirstStep(path, state, route);
-        if (tipOrder == 0u) {
-            StoreWalkState(stateIndex, state);
-            if (canPropose)
-                StoreWalkRoute(routeIndex, route);
+    bool active = IsStepPath(pathSlot);
+    uint path = 0u;
+    StepChoice best = NO_CHOICE;
+    if (active) {
+        path = GetStepPath(stepPathStart + pathSlot);
+        uint routeIndex = bSTART_stepRoutes + path;
+        uint stateIndex = bSTART_stepStates + path;
+        WalkRoute route;
+        uint steps = 0u;
+        bool canPropose = true;
+        if (walkRound == 0u) {
+            WalkState state;
+            canPropose = PrepareFirstStep(path, state, route);
+            if (canPropose && walkRetry != 0u)
+                route.seed = Random(route.seed ^ 0x85EBCA6Bu);
+            if (lane == 0u && tipOrder == 0u) {
+                StoreWalkState(stateIndex, state);
+                StoreGraphWord(walkSelection.x + path, WALK_PENDING);
+                if (canPropose)
+                    StoreWalkRoute(routeIndex, route);
+            }
+        } else {
+            route = LoadWalkRoute(routeIndex);
+            steps = LoadWalkState(stateIndex).steps;
         }
-        if (!canPropose) {
-            StoreTipCandidates(terrainIndex, tipOrder, INVALID_PATH, 0u);
-            return;
-        }
-    } else {
-        route = LoadWalkRoute(routeIndex);
-        steps = LoadWalkState(stateIndex).steps;
+        if (canPropose)
+            best = ProposeTipMoves(route, steps, tipOrder, pathSlot, lane, groupTip);
     }
-    uint candidateCount;
-    uint best = ProposeTipMoves(route, steps, tipOrder, pathSlot, candidateCount);
-    StoreTipCandidates(terrainIndex, tipOrder, best, candidateCount);
+
+    // Lanes append in any order. The rank and seeded tie-break select the winner.
+    tipLaneChoices[index] = best;
+    GroupMemoryBarrierWithGroupSync();
+    if (active && lane == 0u) {
+        [unroll]
+        for (uint peer = 1u; peer < PROPOSAL_LANES; peer++) {
+            StepChoice other = tipLaneChoices[index + peer];
+            if (StepKeyBefore(other.key, best.key))
+                best = other;
+        }
+        StoreTipCandidates(bSTART_stepTerrain + path, tipOrder, best.token, tipCandidateCounts[groupTip]);
+    }
 }
 
 uint2 CandidateKey(WalkCandidate candidate) {
@@ -249,7 +302,8 @@ bool CandidateFits(uint path, uint token) {
     uint structureIndex = _SystemStructures[meta.y].structureIndex;
     int3 origin = tip + move.originDelta;
     int3 maxBounds = StructureBoundsMax(origin, structureIndex, meta.x);
-    if (IntersectsWalkBlocker(origin, maxBounds, walkRound, (move.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u))
+    if (IntersectsWalkBlocker(origin, maxBounds, (move.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u,
+            bSTART_paths, FirstWalkNode(path), walkRound))
         return false;
 
     return StructureFitsTerrain(structureIndex, meta.x, origin, false);
@@ -361,13 +415,7 @@ void ResolveSteps(uint3 id : SV_DispatchThreadID) {
         uint structureIndex = _SystemStructures[meta.y].structureIndex;
         int3 origin = tipPosition + move.originDelta;
         int3 maxBounds = StructureBoundsMax(origin, structureIndex, meta.x);
-        uint step = path * walkRoundCount + walkRound;
-        InsertWalkBlocker(walkStepNodeBase + step, origin, maxBounds, (move.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u);
-        if (recordCacheWalkSources != 0u && state.connected == 0u) {
-            int index;
-            InterlockedAddCountersWithOriginal(bCOUNT_cacheWalkSources, 1, index);
-            StoreGraphWord(bSTART_cacheWalkSources + (uint)index, step);
-        }
+        InsertWalkBlocker(FirstWalkNode(path) + walkRound, origin, maxBounds, (move.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u);
     }
 
     if (state.connected == 0u && walkRound + 1u < walkRoundCount) {
@@ -376,4 +424,94 @@ void ResolveSteps(uint3 id : SV_DispatchThreadID) {
         InterlockedAddCountersWithOriginal(bCOUNT_stepQueues + walkRound, 1, next);
         StoreWalkQueue(bSTART_stepQueues[walkRound & 1u] + (uint)next, path);
     }
+}
+
+bool WalkRouteBefore(uint a, uint aSteps, uint b, uint bSteps) {
+    if (aSteps != bSteps) return aSteps < bSteps;
+    // Flattened sockets preserve world XYZ and face order across planning windows.
+    uint2 first = LoadPathSockets(bSTART_paths + a);
+    uint2 second = LoadPathSockets(bSTART_paths + b);
+    return first.x < second.x || (first.x == second.x && first.y < second.y);
+}
+
+uint SelectWalkStep(uint path, uint steps, uint index, WalkBinNode self) {
+    int3 low = WalkBinCoord(self.minBounds - walkBinHalfExtent);
+    int3 high = WalkBinCoord(self.maxBounds - 1 + walkBinHalfExtent);
+    uint decision = WALK_ACCEPTED;
+    for (int x = low.x; x <= high.x; x++)
+    for (int y = low.y; y <= high.y; y++)
+    for (int z = low.z; z <= high.z; z++) {
+        uint link = LoadGraphWord(WalkBinHead(int3(x, y, z)));
+        [loop]
+        while (link != 0u) {
+            uint otherIndex = link - 1u;
+            WalkBinNode other = LoadWalkBinNode(bSTART_walkBinNodes + otherIndex);
+            link = other.previous & WALK_BIN_LINK_MASK;
+            if (!IsWalkStep(otherIndex)) continue;
+            if ((self.previous & other.previous & WALK_BIN_ALLOW_INTERSECTIONS) != 0u) continue;
+            if (!IntersectsAABB(self.minBounds, self.maxBounds, other.minBounds, other.maxBounds)) continue;
+            uint peer = WalkStepPath(otherIndex);
+            if (path == peer) continue;
+            if ((other.previous & WALK_BIN_COMMITTED) != 0u) return WALK_REJECTED;
+            // An abandoned first attempt must not take part in the retry's selection.
+            if ((index < retryWalkStepNodeBase) != (otherIndex < retryWalkStepNodeBase)) continue;
+            uint peerChoice = LoadGraphWord(walkSelection.x + peer);
+            if (peerChoice == WALK_REJECTED) continue;
+            WalkState state = LoadWalkState(bSTART_stepStates + peer);
+            if (state.connected == 0u) continue;
+            if (peerChoice == WALK_ACCEPTED) return WALK_REJECTED;
+            if (WalkRouteBefore(peer, state.steps, path, steps))
+                decision = WALK_PENDING;
+        }
+    }
+    return decision;
+}
+
+[numthreads(PATHS_PER_GROUP, 1, 1)]
+void SelectWalkRoutes(uint3 id : SV_DispatchThreadID) {
+    uint path = id.x;
+    if (path >= (uint)LoadCounters(bCOUNT_paths)) return;
+    uint decision = LoadGraphWord(walkSelection.x + path);
+    if (decision == WALK_PENDING) {
+        WalkState state = LoadWalkState(bSTART_stepStates + path);
+        decision = state.connected == 0u ? WALK_REJECTED : WALK_ACCEPTED;
+        for (uint step = 0u; step < state.steps && decision != WALK_REJECTED; step++) {
+            uint index = FirstWalkNode(path) + step;
+            uint stepDecision = SelectWalkStep(path, state.steps, index, LoadWalkBinNode(bSTART_walkBinNodes + index));
+            if (stepDecision != WALK_ACCEPTED)
+                decision = stepDecision;
+        }
+    }
+    StoreGraphWord(walkSelection.y + path, decision);
+}
+
+[numthreads(PATHS_PER_GROUP, 1, 1)]
+void FinishWalkSelection(uint3 id : SV_DispatchThreadID) {
+    uint path = id.x;
+    if (path >= (uint)LoadCounters(bCOUNT_paths)) return;
+    // The first pass has already committed this route and its nodes.
+    if (walkRetry != 0u && LoadPathCullDepth(bSTART_paths + path) == INVALID_PATH) return;
+    uint stateIndex = bSTART_stepStates + path;
+    WalkState state = LoadWalkState(stateIndex);
+    state.connected = LoadGraphWord(walkSelection.x + path) == WALK_ACCEPTED ? 1u : 0u;
+    StoreWalkState(stateIndex, state);
+    if (state.connected == 0u) return;
+
+    StorePathCullDepth(bSTART_paths + path, INVALID_PATH);
+    for (uint step = 0u; step < state.steps; step++) {
+        uint nodeIndex = bSTART_walkBinNodes + FirstWalkNode(path) + step;
+        WalkBinNode node = LoadWalkBinNode(nodeIndex);
+        node.previous |= WALK_BIN_COMMITTED;
+        StoreWalkBinNode(nodeIndex, node);
+    }
+}
+
+[numthreads(PATHS_PER_GROUP, 1, 1)]
+void QueueWalkRetries(uint3 id : SV_DispatchThreadID) {
+    uint path = id.x;
+    if (path >= (uint)LoadCounters(bCOUNT_paths)) return;
+    if (LoadWalkState(bSTART_stepStates + path).connected != 0u) return;
+    int index;
+    InterlockedAddCountersWithOriginal(bCOUNT_walkRetries, 1, index);
+    StoreWalkQueue(bSTART_stepQueues.y + (uint)index, path);
 }

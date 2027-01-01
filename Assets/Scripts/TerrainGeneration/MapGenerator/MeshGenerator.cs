@@ -64,11 +64,9 @@ public class Creator {
             if (math.any(first >= limit)) return true;
 
             if (context == null) {
-                if (!OctreeTerrain.octree.TryGetLeafStatus(sourceOrigin, sourceDepth, out var status) ||
-                    status.PublishMap == TerrainChunk.Status.State.Failed) return true;
-                return status.PublishMap == TerrainChunk.Status.State.Finished &&
-                    status.SetMap == TerrainChunk.Status.State.Finished &&
-                    GPUMapManager.TryGetMeshSource(sourceOrigin, sourceDepth, out _);
+                if (GPUMapManager.TryGetMeshSource(sourceOrigin, sourceDepth, out _)) return true;
+                if (!OctreeTerrain.octree.TryGetLeafStatus(sourceOrigin, sourceDepth, out var status)) return true;
+                return status.PublishMap == TerrainChunk.Status.State.Failed;
             }
             if (GPUMapManager.TryGetMeshSource(sourceOrigin, sourceDepth, out var input))
                 CollectNeighbor(context, input, sampleOrigin, step, sourceOrigin, 1 << sourceDepth,

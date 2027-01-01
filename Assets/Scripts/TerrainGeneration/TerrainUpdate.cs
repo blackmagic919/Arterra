@@ -94,8 +94,7 @@ namespace Arterra.Engine.Terrain{
             settings = Config.CURRENT.System.TerrainUpdation.value;
             Configuration.Quality.Terrain rSettings = Config.CURRENT.Quality.Terrain.value;
             int numPointsChunk = rSettings.mapChunkSize;
-            int numChunksAxis = OctreeTerrain.BalancedOctree.GetAxisChunksDepth(0, rSettings.Balance, (uint)rSettings.MinChunkRadius);
-            numPointsAxis = numChunksAxis * numPointsChunk;
+            numPointsAxis = CPUMapManager.numChunksAxis * numPointsChunk;
             int numPoints = numPointsAxis * numPointsAxis * numPointsAxis;
 
             MaterialDictionary = Config.CURRENT.Generation.Materials.value.MaterialDictionary;

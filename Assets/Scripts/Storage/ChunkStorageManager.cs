@@ -304,9 +304,15 @@ namespace Arterra.Core.Storage {
                 entityPath = World.WORLD_SELECTION.First.Value.Local.Path + "/EntityData/";
 
                 Configuration.Quality.Terrain rSettings = Config.CURRENT.Quality.Terrain.value;
-                numChunksAxis = OctreeTerrain.BalancedOctree.GetAxisChunksDepth(rSettings.MaxDepth, rSettings.Balance, (uint)rSettings.MinChunkRadius);
-                numChunksAxis = math.max((numChunksAxis << rSettings.MaxDepth) >> rSettings.FileRegionDepth, 1);
                 regionChunkSize = 1 << rSettings.FileRegionDepth;
+                int rootSize = 1 << rSettings.MaxDepth;
+                // The outgoing root can still have writes in flight during a root-window shift.
+                int rootWidth = (OctreeTerrain.BalancedOctree.GetRootAxis(rSettings.Balance) + 1) * rootSize;
+                int rootOffset = OctreeTerrain.BalancedOctree.GetRootOffset(rootSize, rSettings.Balance);
+                int alignment = math.min(rootSize, regionChunkSize);
+                // Count the file regions touched at the largest possible offset within the first region.
+                int leading = regionChunkSize - alignment + rootOffset % alignment;
+                numChunksAxis = 1 + (leading + rootWidth - 1) / regionChunkSize;
                 IsTrackRegions = false;
             }
 

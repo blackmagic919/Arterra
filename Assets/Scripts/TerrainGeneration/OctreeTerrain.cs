@@ -170,19 +170,23 @@ namespace Arterra.Engine.Terrain{
             private int3 finestSplitMax;
             private int3 rootWindowOrigin;
             private uint[] roots;
-            private int RootDim => Balance == 1 ? 3 : 2;
+            private int RootDim => GetRootAxis(Balance);
+
+            internal static int GetRootAxis(int balance) => balance == 1 ? 3 : 2;
+            internal static int GetRootOffset(int rootSize, int balance) => balance == 1 ? rootSize / 2 : 0;
             /// <summary> Creates an octree with the specified settings--depth, balance factor, and chunk radius. </summary>
             /// <param name="depth">The maximum depth of the octree</param>
             /// <param name="balanceF">The balance factor of the octree. See <see cref="Quality.Terrain.Balance"/> for more info.</param>
             /// <param name="chunksRadius">The minimum radius of the smallest chunks within the octree. See <see cref="Quality.Terrain.MinChunkRadius"/> for more info.</param>
             /// <param name="minChunkSize"> The size in grid space of the smallest chunk(depth = 0) handled by the octree, see <see cref="Quality.Terrain.mapChunkSize"/> for more info. </param>
+            /// <remarks>Consecutive viewer moves can retain chunks from earlier layouts until their replacements mesh.</remarks>
             public BalancedOctree(int depth, int balanceF, int chunksRadius, int minChunkSize)
-                : base(depth, minChunkSize, GetMaxNodes(depth, balanceF, chunksRadius)) {
+                : base(depth, minChunkSize, checked(2 * GetMaxLeafCount(depth, balanceF, chunksRadius, minChunkSize))) {
                 Balance = balanceF;
                 finestParentSize = 2 * minChunkSize;
-                finestSplitRadius = minChunkSize * chunksRadius + (finestParentSize >> (Balance - 1));
+                finestSplitRadius = GetFinestSplitRadius(minChunkSize, chunksRadius, Balance);
                 rootSize = minChunkSize * (1 << depth);
-                latticeOffset = RootDim % 2 != 0 ? rootSize / 2 : 0;
+                latticeOffset = GetRootOffset(rootSize, Balance);
             }
 
             /// <summary> Populates the initial octree with root nodes (may not be 8) </summary>
@@ -257,43 +261,176 @@ namespace Arterra.Engine.Terrain{
                 return true;
             }
 
-            /// <summary> Estimates capacity for an octree of the given depth, balance factor, and chunk radius
-            /// using the per-layer bounds through <paramref name="depth"/>.
-            /// <seealso cref="GetAxisChunksDepth"/>. </summary>
-            /// <param name="depth">The maximum depth of the octree</param>
-            /// <param name="balanceF">The balance factor of the octree(<paramref name="balanceF"/> + 1 : 1))</param>
-            /// <param name="chunksRadius">The chunk radius around the viewer of layer <paramref name="depth"/> = 0</param>
-            /// <returns>The maximum number of nodes in the given octree settings</returns>
-            public static int GetMaxNodes(int depth, int balanceF, int chunksRadius) {
-                int numChunks = 0;
-                int pLayerSize = 0;
-                for (int i = 0; i < depth; i++) {
-                    int layerDiameter = GetAxisChunksDepth(i, balanceF, (uint)chunksRadius);
-                    int LayerSize = layerDiameter * layerDiameter * layerDiameter;
-                    numChunks += LayerSize - pLayerSize;
-                    pLayerSize = LayerSize / 8;
+            /// <summary>Maximum lattice span of nodes at a given depth, in units of those nodes.</summary>
+            internal static int GetChunkAxisSpan(int maxDepth, int balance, int chunksRadius, int chunkSize, int depth) {
+                int rootAxis = GetRootAxis(balance);
+                if (depth == maxDepth) return rootAxis;
+
+                int rootSize = checked(chunkSize * (1 << maxDepth));
+                int offset = GetRootOffset(rootSize, balance);
+                int seed = checked(2 * chunkSize);
+                int finestRadius = GetFinestSplitRadius(chunkSize, chunksRadius, balance);
+                if (finestRadius <= 0) return 1;
+
+                int parentSize = checked(seed * (1 << depth));
+                int reach = GetSplitReach(parentSize, seed, balance);
+                int maximum = 1;
+                for (int phase = 0; phase < (1 << maxDepth); phase++) {
+                    int viewer = phase * chunkSize + chunkSize / 2;
+                    int rootStart = Align(viewer - rootSize / 2, rootSize, offset);
+                    var (min, end) = GetFinestSplitRange(viewer, finestRadius, seed, offset);
+                    var (first, last) = GetSplitAxisRange(min, end, parentSize, seed, reach, offset);
+                    first = Math.Max(first, rootStart);
+                    last = Math.Min(last, rootStart + rootAxis * rootSize);
+                    // Each parent that can split on this axis contributes two node positions.
+                    if (first < last) maximum = Math.Max(maximum, 2 * ((last - first) / parentSize));
                 }
-                return numChunks;
+                return maximum;
             }
 
             /// <summary>
-            /// Gets the side length of a conservative capacity bound, in chunks, at the specified depth.
+            /// Maximum leaf count over viewer alignments. An optional cache radius clips the count
+            /// to the map window, and an optional leaf depth limits which leaves count toward it.
             /// </summary>
-            /// <remarks>
-            /// The cube covers the face-balanced region at any viewer position.
-            /// </remarks>
-            /// <param name="depth">The specific depth of the given octree whose maximum node diameter is queried</param>
-            /// <param name="balanceF">The balance factor of the octree(<paramref name="balanceF"/> + 1 : 1)</param>
-            /// <param name="chunksRadius">The chunk radius around the viewer of layer <paramref name="depth"/> = 0</param>
-            /// <returns>
-            /// The maximum diameter in terms of the amount of nodes of the specified <paramref name="depth"/> that can exist
-            /// given the octree's settings.
-            /// </returns>
-            public static int GetAxisChunksDepth(int depth, int balanceF, uint chunksRadius) {
-                int radius = (int)((1 << math.max(depth - balanceF + 2, 0)) + chunksRadius);
-                int remainder = (chunksRadius % (1 << depth)) != 0 ? 1 : 0;
-                int pDiam = (radius >> depth) + remainder + 1;
-                return pDiam * 2;
+            internal static int GetMaxLeafCount(int maxDepth, int balance, int chunksRadius, int chunkSize,
+                int? cacheRadius = null, int? maxLeafDepth = null) {
+                int leafDepth = Math.Min(maxLeafDepth ?? maxDepth, maxDepth);
+                if (leafDepth < 0) return 0;
+
+                int rootAxis = GetRootAxis(balance);
+                int rootSize = checked(chunkSize * (1 << maxDepth));
+                int offset = GetRootOffset(rootSize, balance);
+                int seed = checked(2 * chunkSize);
+                int finestRadius = GetFinestSplitRadius(chunkSize, chunksRadius, balance);
+                int phaseCount = 1 << maxDepth;
+                // The cache and the two-root window have reflective symmetry about the viewer.
+                if (chunkSize % 2 == 0 && phaseCount > 1 && (cacheRadius.HasValue || rootAxis == 2))
+                    phaseCount /= 2;
+
+                int layerCount = Math.Min(leafDepth + 1, maxDepth);
+                var reach = new int[layerCount];
+                for (int layer = 0; layer < reach.Length; layer++)
+                    reach[layer] = GetSplitReach(seed << layer, seed, balance);
+
+                var profiles = new List<AxisProfile>();
+                for (int phase = 0; phase < phaseCount; phase++) {
+                    int viewer = phase * chunkSize + chunkSize / 2;
+                    int low = Align(viewer - rootSize / 2, rootSize, offset);
+                    int high = low + rootAxis * rootSize;
+                    if (cacheRadius is int radius) {
+                        low = (phase - radius) * chunkSize;
+                        high = (phase + radius + 1) * chunkSize;
+                    }
+                    int roots = leafDepth == maxDepth
+                        ? 1 + (Align(high - 1, rootSize, offset) - Align(low, rootSize, offset)) / rootSize
+                        : 0;
+                    var (min, end) = GetFinestSplitRange(viewer, finestRadius, seed, offset);
+                    var layers = new AxisSlice[layerCount][];
+                    for (int layer = 0; layer < layers.Length; layer++) {
+                        var slices = new List<AxisSlice>();
+                        if (finestRadius > 0) {
+                            int size = seed << layer;
+                            var (first, last) = GetSplitAxisRange(min, end, size, seed, reach[layer], offset);
+                            first = Math.Max(first, Align(low, size, offset));
+                            last = Math.Min(last, high);
+                            for (int origin = first; origin < last; origin += size) {
+                                int gap = Math.Max(min - (origin + size), origin - end) + seed;
+                                int middle = origin + size / 2;
+                                int children = (middle > low ? 1 : 0) + (middle < high ? 1 : 0);
+                                slices.Add(new AxisSlice(Math.Max(0, gap), children));
+                            }
+                        }
+                        slices.Sort((a, b) => a.Gap != b.Gap ? a.Gap.CompareTo(b.Gap) : a.Children.CompareTo(b.Children));
+                        layers[layer] = slices.ToArray();
+                    }
+                    var profile = new AxisProfile(roots, layers);
+                    if (!profiles.Exists(other => SameProfile(profile, other))) profiles.Add(profile);
+                }
+
+                int maximum = 0;
+                for (int x = 0; x < profiles.Count; x++) {
+                    for (int y = x; y < profiles.Count; y++) {
+                        for (int z = y; z < profiles.Count; z++) {
+                            var a = profiles[x];
+                            var b = profiles[y];
+                            var c = profiles[z];
+                            int total = a.Roots * b.Roots * c.Roots;
+                            for (int layer = 0; layer < layerCount; layer++) {
+                                int stride = (seed << layer) >> balance;
+                                // The parent only counts if it is also within the requested depth range.
+                                int parent = layer < leafDepth ? 1 : 0;
+                                foreach (var sx in a.Layers[layer])
+                                    foreach (var sy in b.Layers[layer])
+                                        foreach (var sz in c.Layers[layer]) {
+                                            int extra = sx.Children * sy.Children * sz.Children - parent;
+                                            if (extra != 0 && NeedsSplit(sx.Gap, sy.Gap, sz.Gap, stride, seed, balance))
+                                                total += extra;
+                                        }
+                            }
+                            maximum = Math.Max(maximum, total);
+                        }
+                    }
+                }
+                return maximum;
+            }
+
+            private readonly struct AxisSlice {
+                internal readonly int Gap;
+                internal readonly int Children;
+
+                internal AxisSlice(int gap, int children) {
+                    Gap = gap;
+                    Children = children;
+                }
+            }
+
+            private sealed class AxisProfile {
+                internal readonly int Roots;
+                internal readonly AxisSlice[][] Layers;
+
+                internal AxisProfile(int roots, AxisSlice[][] layers) {
+                    Roots = roots;
+                    Layers = layers;
+                }
+            }
+
+            private static bool SameProfile(AxisProfile left, AxisProfile right) {
+                if (left.Roots != right.Roots) return false;
+                for (int layer = 0; layer < left.Layers.Length; layer++) {
+                    var a = left.Layers[layer];
+                    var b = right.Layers[layer];
+                    if (a.Length != b.Length) return false;
+                    for (int i = 0; i < a.Length; i++)
+                        if (a[i].Gap != b[i].Gap || a[i].Children != b[i].Children) return false;
+                }
+                return true;
+            }
+
+            private static int GetFinestSplitRadius(int chunkSize, int chunksRadius, int balance) {
+                if (chunkSize <= 0) throw new ArgumentOutOfRangeException(nameof(chunkSize));
+                if (balance < 1 || balance > 31) throw new ArgumentOutOfRangeException(nameof(balance));
+                return checked(chunkSize * chunksRadius + ((2 * chunkSize) >> (balance - 1)));
+            }
+
+            private static (int Min, int End) GetFinestSplitRange(int viewer, int radius, int seed, int offset) =>
+                (Align(viewer - radius, seed, offset), Align(viewer + radius - 1, seed, offset) + seed);
+
+            private static int GetSplitReach(int size, int seed, int balance) {
+                int reach = 0;
+                for (int step = size >> balance; step >= seed; step >>= balance) reach += step;
+                return reach;
+            }
+
+            private static (int Start, int End) GetSplitAxisRange(int min, int end, int size, int seed, int reach, int offset) {
+                // A split candidate has an axis gap of at most the sum of the remaining strides.
+                int first = Align(min + seed - reach - 1, size, offset);
+                int last = Align(end + reach - seed, size, offset);
+                return (first, last + size);
+            }
+
+            private static int Align(int value, int size, int offset) {
+                int remainder = (value - offset) % size;
+                return value - (remainder < 0 ? remainder + size : remainder);
             }
 
             /// <summary>

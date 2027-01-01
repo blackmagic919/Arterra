@@ -104,7 +104,8 @@ namespace Arterra.Core.Storage {
             Release();
             var settings = Config.CURRENT.Quality.Terrain.value;
             mapChunkSize = settings.mapChunkSize;
-            int diameter = OctreeTerrain.BalancedOctree.GetAxisChunksDepth(0, settings.Balance, (uint)settings.MinChunkRadius)
+            int diameter = OctreeTerrain.BalancedOctree.GetChunkAxisSpan(settings.MaxDepth, settings.Balance,
+                settings.MinChunkRadius, mapChunkSize, depth: 0)
                 + 2 * settings.MapExtendDist;
             numChunksRadius = (diameter + diameter % 2) / 2;
             windowAxis = 2 * numChunksRadius + 1;
@@ -113,8 +114,8 @@ namespace Arterra.Core.Storage {
             paddedPoints = paddedAxis * paddedAxis * paddedAxis;
             mapWords = points + 9 * paddedAxis * paddedAxis;
             int slotWords = mapWords + LightBaker.GetLightMapLength();
-            capacity = TerrainMapCapacity.GetMaxMaps(settings.MaxDepth, settings.Balance, settings.MinChunkRadius,
-                mapChunkSize, numChunksRadius) + 1; // The rotating publication slot.
+            capacity = OctreeTerrain.BalancedOctree.GetMaxLeafCount(settings.MaxDepth, settings.Balance,
+                settings.MinChunkRadius, mapChunkSize, cacheRadius: numChunksRadius) + 1; // The rotating publication slot.
             int keys = checked(windowAxis * windowAxis * windowAxis);
             cells = new int[keys];
             slots = new Slot[capacity + 1];
