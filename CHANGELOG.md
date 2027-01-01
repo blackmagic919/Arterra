@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-31
+
 ## Fixed
 - Client crashing in multiplayer session
 - Gaps between structures in system
