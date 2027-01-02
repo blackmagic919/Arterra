@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.6] - 2027-01-01
+
 ## Added
 - Ladders
 - Dyes
