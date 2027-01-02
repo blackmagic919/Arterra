@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 80ae62d4a8db64373ab2031aa7690b4a, type: 3}
+  m_Name: DyeItems
+  m_EditorClassIdentifier: 
+  Name: Dyes
+  Tags:
+    Reg:
+      value: []
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: 77c43588a07d4540a5b47a5592eede24, type: 2}
+    - value: {fileID: 11400000, guid: 52176a16157a48e5826bef12cec08263, type: 2}
+    - value: {fileID: 11400000, guid: 1f2c572e9e704a74b09d33d7acfbf513, type: 2}
+    - value: {fileID: 11400000, guid: a4132864604a456cb1ff53f4e879d9ba, type: 2}
+    - value: {fileID: 11400000, guid: 7f6217393d034f418cd942c1ff1de9fe, type: 2}
+    - value: {fileID: 11400000, guid: 7f17548824414c5e985b0a3e92792b52, type: 2}
+    - value: {fileID: 11400000, guid: 7e14cd29f0a046f3b9a8f3b7c1023a3c, type: 2}
+    - value: {fileID: 11400000, guid: 79cda13b39884f2ba485448e9f2759df, type: 2}
+    - value: {fileID: 11400000, guid: 2f4eab7b0f604a19ac96778a36e5027b, type: 2}
+    - value: {fileID: 11400000, guid: 973b8f1f21094d64b3431ca15e1e1113, type: 2}
+    - value: {fileID: 11400000, guid: 9d49accb06cc407fb69bf40ce52acdda, type: 2}
+    - value: {fileID: 11400000, guid: 055305bdf02a41a2b5f6a994de6a3350, type: 2}
+  references:
+    version: 2
+    RefIds: []

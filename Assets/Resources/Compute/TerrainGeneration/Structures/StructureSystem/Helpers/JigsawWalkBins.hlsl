@@ -7,8 +7,6 @@
 uint bSTART_walkBinHeads;
 uint bSTART_walkBinNodes;
 uint walkStepNodeBase;
-uint retryWalkStepNodeBase;
-uint cachedWalkNodeBase;
 int walkBinHalfExtent;
 uint walkBinShift;
 int walkBinsPerAxis;
@@ -39,12 +37,11 @@ void InsertWalkBlocker(uint index, int3 minBounds, int3 maxBounds, bool allowInt
 }
 
 bool IsWalkStep(uint index) {
-    return index >= walkStepNodeBase && index < cachedWalkNodeBase;
+    return index >= walkStepNodeBase;
 }
 
 uint WalkStepPath(uint index) {
-    uint baseIndex = index < retryWalkStepNodeBase ? walkStepNodeBase : retryWalkStepNodeBase;
-    return (index - baseIndex) / walkRoundCount;
+    return (index - walkStepNodeBase) / walkRoundCount;
 }
 
 bool IntersectsWalkBlocker(int3 minBounds, int3 maxBounds, bool allowIntersections, uint pathStart,
@@ -69,7 +66,7 @@ bool IntersectsWalkBlocker(int3 minBounds, int3 maxBounds, bool allowIntersectio
                     // Caps see only complete walks that made it through emission.
                     if (!committed || LoadPathCullDepth(pathStart + WalkStepPath(index)) != INVALID_PATH)
                         continue;
-                } else if (!committed && (index < firstOwnStep || index - firstOwnStep >= ownStepCount)) {
+                } else if (index < firstOwnStep || index - firstOwnStep >= ownStepCount) {
                     continue;
                 }
             }

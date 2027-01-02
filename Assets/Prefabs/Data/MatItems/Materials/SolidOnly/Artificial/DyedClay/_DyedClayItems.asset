@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 80ae62d4a8db64373ab2031aa7690b4a, type: 3}
+  m_Name: _DyedClayItems
+  m_EditorClassIdentifier: 
+  Name: C:Dyed Clay
+  Tags:
+    Reg:
+      value: []
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: 42f950edf63f497b835a7a8817b0d20d, type: 2}
+    - value: {fileID: 11400000, guid: f8b562fc1ee546048d021006292378e4, type: 2}
+    - value: {fileID: 11400000, guid: 22b355fec03343009905947f90901717, type: 2}
+    - value: {fileID: 11400000, guid: d100740625b74c008920983dcfab7905, type: 2}
+    - value: {fileID: 11400000, guid: fbcef9062eb04617a5ef986e19eda78d, type: 2}
+    - value: {fileID: 11400000, guid: ff4d2635a4b2441fb4d185c1d0d8a205, type: 2}
+    - value: {fileID: 11400000, guid: 333def2e078b4757ad8f3a3c227882d3, type: 2}
+    - value: {fileID: 11400000, guid: 1da56df18e814ce69dfa19e68c5ce97f, type: 2}
+    - value: {fileID: 11400000, guid: 68b4b421f318447fb2fb9be1a7b436de, type: 2}
+    - value: {fileID: 11400000, guid: 63850617848a47c5b629658b431d08ab, type: 2}
+    - value: {fileID: 11400000, guid: 0d997f27421d482897c52cc97843a114, type: 2}
+    - value: {fileID: 11400000, guid: e6f3620dc1754c80a4e877fd3c51b7c9, type: 2}
+  references:
+    version: 2
+    RefIds: []

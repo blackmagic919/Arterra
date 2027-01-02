@@ -1,26 +1,28 @@
 #pragma kernel SamplePoints
-#pragma kernel AnalyzeAnchorCandidates
+#pragma kernel SelectAnchorCandidates
+#pragma kernel TestAnchorTerrain
 #pragma kernel ElectAnchors
 #pragma kernel WriteAnchors
 
 #pragma disable_fastmath
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
-#include "Assets/Resources/Compute/TerrainGeneration/Structures/BiomeGenerator.hlsl"
+#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawAnchorBiome.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/BaseGeneration/MaterialSampler.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawTerrainChecks.hlsl"
 #include "Assets/Resources/Compute/Bindings/TerrainGeneration/Structures/StructureSystem/JigsawWorkspace.hlsl"
-#include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawCacheRead.hlsl"
 
 static const uint CANDIDATE_INDEX_BITS = 29u;
-static const uint CANDIDATE_INDEX_MASK = (1u << CANDIDATE_INDEX_BITS) - 1u;
+static const uint CANDIDATE_INDEX_MASK = (1u << CANDIDATE_INDEX_BITS) - 1u;//
 
 uint cellSize;
 uint samplesPerCell;
 uint anchorCellCount;
 uint anchorCandidateCount;
 int anchorGridOffset;
+int3 firstAnchorCell;
+int3 planOrigin;
 
 struct PrefixCounters {
     uint GroundEnd;
@@ -79,7 +81,7 @@ uint ColorListStart(uint color) {
 
 int SampleSystem(int3 position) {
     float heightFactor;
-    int biome = SampleBiome(position, heightFactor);
+    int biome = SampleAnchorBiome(position, heightFactor);
     if (biome < 0)
         return -1;
 
@@ -114,7 +116,7 @@ uint SampleStructure(uint2 range, uint seed) {
 }
 
 [numthreads(128, 1, 1)]
-void AnalyzeAnchorCandidates(uint3 id : SV_DispatchThreadID) {
+void SelectAnchorCandidates(uint3 id : SV_DispatchThreadID) {
     if (id.x >= anchorCandidateCount)
         return;
 
@@ -136,13 +138,24 @@ void AnalyzeAnchorCandidates(uint3 id : SV_DispatchThreadID) {
     rot.x = HadRandXRot(piece.config) ? rot.x : 0u;
     rot.y = HadRandYRot(piece.config) ? rot.y : 0u;
     rot.z = HadRandZRot(piece.config) ? rot.z : 0u;
-    uint rotation = PackRot(rot);
-    if (!StructureFitsTerrain(structureIndex, rotation, candidate.pos, true))
-        return;
 
     candidate.system = system;
-    candidate.state = (int)ConcatStct(rotation, systemStructure);
+    candidate.state = (int)ConcatStct(PackRot(rot), systemStructure);
     StoreAnchors(index, candidate);
+}
+
+[numthreads(128, 1, 1)]
+void TestAnchorTerrain(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= anchorCandidateCount)
+        return;
+
+    anchor candidate = LoadAnchors(bSTART_anchorCandidates + id.x);
+    if (candidate.state == -1)
+        return;
+    uint2 piece = UnpackStct((uint)candidate.state);
+    uint structureIndex = _SystemStructures[piece.y].structureIndex;
+    if (!StructureFitsTerrain(structureIndex, piece.x, candidate.pos, true))
+        return;
 
     uint color = CellColor(coordFromIndex(id.x / samplesPerCell));
     int slot;
@@ -189,10 +202,7 @@ void ElectAnchors(uint3 id : SV_DispatchThreadID) {
     InterlockedMaxAnchorWord(bSTART_anchorWinners + cell, priority);
 }
 
-anchor SelectCachedOrElectedAnchor(uint cell) {
-    uint cached = JigsawCacheSlot(CacheCellCoord(cell));
-    if (cached != INVALID_PATH)
-        return CachedAnchor(cached);
+anchor SelectElectedAnchor(uint cell) {
     uint winner = LoadAnchorWord(bSTART_anchorWinners + cell);
     if (winner != 0u)
         return LoadAnchors(bSTART_anchorCandidates + (winner & CANDIDATE_INDEX_MASK));
@@ -208,7 +218,7 @@ void WriteAnchors(uint3 id : SV_DispatchThreadID) {
     if (id.x >= anchorCellCount)
         return;
 
-    anchor candidate = SelectCachedOrElectedAnchor(id.x);
+    anchor candidate = SelectElectedAnchor(id.x);
     StoreAnchors(bSTART_anchors + id.x, candidate);
     if (candidate.state == -1)
         return;

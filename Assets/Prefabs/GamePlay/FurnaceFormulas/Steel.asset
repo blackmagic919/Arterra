@@ -18,9 +18,9 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Iron
-    - Coal
-    - Steel
+    - M:Iron
+    - M:Coal
+    - M:Steel
   StartTemperature: 400
   EndTemperature: 1000
   Inputs:

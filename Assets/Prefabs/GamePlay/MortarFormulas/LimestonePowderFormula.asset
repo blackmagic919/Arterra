@@ -18,8 +18,8 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Limestone
-    - LimestonePowder
+    - M:Limestone
+    - M:LimestonePowder
   Inputs:
     value:
     - Index: 0

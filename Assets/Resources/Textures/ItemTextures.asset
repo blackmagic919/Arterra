@@ -53,6 +53,12 @@ MonoBehaviour:
     - value: {fileID: 11400000, guid: b1a461bb7ef3442c8d28f67055f9461b, type: 2}
     - value: {fileID: 11400000, guid: 33939670ac434f65b208380ecb62ed66, type: 2}
     - value: {fileID: 11400000, guid: f0e0180df1984f02a2cf2b65b76187ba, type: 2}
+    - value: {fileID: 11400000, guid: a492f2badf8343c38aa9baf2fc28ad80, type: 2}
+    - value: {fileID: 11400000, guid: c307dcb995d044e2afd9c387a79c868b, type: 2}
+    - value: {fileID: 11400000, guid: 6dfc1262dac64a6fa201ff79ca06a49f, type: 2}
+    - value: {fileID: 11400000, guid: d02449000d5e491da4260551bf7eedab, type: 2}
+    - value: {fileID: 11400000, guid: 8a6cf64b87ac4076856f3888d1c0ae3b, type: 2}
+    - value: {fileID: 11400000, guid: 54b130fc85214bfc90cc11a258cf118a, type: 2}
   references:
     version: 2
     RefIds: []

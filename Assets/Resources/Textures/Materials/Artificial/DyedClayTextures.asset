@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b92ab6716ab84e588c812f4df75143a, type: 3}
+  m_Name: DyedClayTextures
+  m_EditorClassIdentifier: 
+  Name: Dyed Clay
+  Tags:
+    Reg:
+      value: []
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: 8628c9e7d71a42afb85833b3aca83d08, type: 2}
+    - value: {fileID: 11400000, guid: f036340e5519472b9e10c64e6f47e46d, type: 2}
+    - value: {fileID: 11400000, guid: b4e8dd16ae5f448c8f09878d0191d649, type: 2}
+    - value: {fileID: 11400000, guid: 6dd651021f8748b3a2995bb346a9f682, type: 2}
+    - value: {fileID: 11400000, guid: 465bc8b5a46d48778dd4f312c23af0f1, type: 2}
+    - value: {fileID: 11400000, guid: cc06ecff9a844f1d836e82e41ca35e52, type: 2}
+    - value: {fileID: 11400000, guid: 9e5987c9b06249c6890aef77963256a5, type: 2}
+    - value: {fileID: 11400000, guid: d17b79620d1642e08226a00881b5a0ff, type: 2}
+    - value: {fileID: 11400000, guid: 1b370beee80a4557838328f764227fde, type: 2}
+    - value: {fileID: 11400000, guid: 4f808fc4821244e3a17bdcc6129ae218, type: 2}
+    - value: {fileID: 11400000, guid: 20aaa1140784407081c4170a8346381a, type: 2}
+    - value: {fileID: 11400000, guid: 710dec39c6ae46d99d98e237105f7739, type: 2}
+  references:
+    version: 2
+    RefIds: []

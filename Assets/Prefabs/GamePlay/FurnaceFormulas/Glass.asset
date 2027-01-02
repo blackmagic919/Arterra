@@ -18,9 +18,9 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Glass
-    - Sand
-    - Limestone
+    - M:Glass
+    - M:Sand
+    - M:Limestone
   StartTemperature: 500
   EndTemperature: 800
   Inputs:

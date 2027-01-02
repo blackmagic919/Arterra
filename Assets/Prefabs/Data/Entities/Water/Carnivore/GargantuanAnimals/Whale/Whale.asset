@@ -908,6 +908,9 @@ MonoBehaviour:
           - ItemName: FishMeat
             DropAmount: 40.00000200
             DropStdDev: 0.4
+          - ItemName: Blubber
+            DropAmount: 12
+            DropStdDev: 0.4
     - rid: 3097084037468258406
       type: {class: FeedableBehaviorSettings, ns: Arterra.Data.Entity.Behavior, asm: Assembly-CSharp}
       data:

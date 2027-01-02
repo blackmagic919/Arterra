@@ -18,8 +18,8 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Wood
-    - Charcoal
+    - M:Wood
+    - M:Charcoal
   StartTemperature: 300
   EndTemperature: 800
   Inputs:

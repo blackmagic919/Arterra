@@ -18,8 +18,8 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - WheatStalk
-    - WheatPowder
+    - M:WheatStalk
+    - M:WheatPowder
   Inputs:
     value:
     - Index: 0

@@ -18,8 +18,8 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - CookedFish
-    - FishMeat
+    - M:CookedFish
+    - M:FishMeat
   StartTemperature: 150
   EndTemperature: 350
   Inputs:

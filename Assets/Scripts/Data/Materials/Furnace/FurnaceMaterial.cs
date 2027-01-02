@@ -209,7 +209,7 @@ namespace Arterra.Data.Material
             
             public void StartMeltingProcess(TagRegistry.Tags fuelTag) {
                 if (!NetworkManager.IsActingServer || !Initialized || melting) return;
-                if (FurnaceFormula.GetMatchingFormula(fuelTag, FuelInventory, InputInventory, OutputInventory) == null)
+                if (FurnaceFormula.GetMatchingFormula(fuelTag, FuelInventory, InputInventory, OutputInventory, out _) == null)
                     return;
                 melting = true;
                 LightFurnace();
@@ -229,7 +229,7 @@ namespace Arterra.Data.Material
                 AudioManager.CreateEvent(settings.OpenSound, (float3)position);
 
 
-                if (FurnaceFormula.GetMatchingFormula(settings.FuelTag, FuelInventory, InputInventory, OutputInventory) == null) 
+                if (FurnaceFormula.GetMatchingFormula(settings.FuelTag, FuelInventory, InputInventory, OutputInventory, out _) == null) 
                     root.GetComponent<Image>().sprite = Resources.Load<Sprite>("Prefabs/GameUI/Furnace/FurnaceUnlit");
                 else root.GetComponent<Image>().sprite = Resources.Load<Sprite>("Prefabs/GameUI/Furnace/FurnaceLit");
             }
@@ -251,7 +251,7 @@ namespace Arterra.Data.Material
 
                     if (!Initialized) break;
                     var formula = FurnaceFormula.GetMatchingFormula(
-                        settings.FuelTag, FuelInventory, InputInventory, OutputInventory);
+                        settings.FuelTag, FuelInventory, InputInventory, OutputInventory, out var inputIndices);
 
                     if (formula == null) {
                         PutOutFurnace();
@@ -281,10 +281,11 @@ namespace Arterra.Data.Material
                     }
                     
 
-                    foreach (var input in formula.Inputs.value) {
-                        IItem item = Config.CURRENT.Generation.Items.Retrieve(formula.Index(input)).Item;
-                        delta = CustomUtility.GetStaggeredDelta(item.UnitSize * input.Rate);
-                        delta = InputInventory.RemoveStackableKey(formula.Index(input), delta);
+                    for (int slot = 0; slot < inputIndices.Length; slot++) {
+                        int index = inputIndices[slot];
+                        IItem item = itemInfo.Retrieve(index).Item;
+                        delta = CustomUtility.GetStaggeredDelta(item.UnitSize * formula.Inputs.value[slot].Rate);
+                        InputInventory.RemoveStackableKey(index, delta);
                     }
 
                     foreach(var output in formula.Outputs.value) {

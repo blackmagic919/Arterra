@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## Added
+- Ladders
+- Dyes
+- Dyed Clay
+- Candles
+- Dyed Candles
+
+## Fixed
+- Structure generation not deterministic
+
 ## [0.3.5] - 2026-12-31
 
 ## Fixed

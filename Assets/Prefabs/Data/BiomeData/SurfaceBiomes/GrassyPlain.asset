@@ -41,6 +41,8 @@ MonoBehaviour:
         - StoneRuins2
         - StoneRuins3
         - Village
+        - Roses
+        - Marigolds
       GroundMaterials:
         value:
         - value:
@@ -79,6 +81,18 @@ MonoBehaviour:
             genShape: 0.266
             frequency: 0.02
             height: 0.1
+        - value:
+            Material: 21
+            genSize: 0.05
+            genShape: 0.522
+            frequency: 0.038
+            height: 0.22
+        - value:
+            Material: 22
+            genSize: 0.08
+            genShape: 0.704
+            frequency: 0.038
+            height: 0.24
       SurfaceMaterials:
         value:
         - value:

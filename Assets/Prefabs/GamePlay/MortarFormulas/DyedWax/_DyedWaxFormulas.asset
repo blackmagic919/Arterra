@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 246a0b7b66f7e473c9001916e63cf7a4, type: 3}
+  m_Name: _DyedWaxFormulas
+  m_EditorClassIdentifier: Assembly-CSharp::Arterra.Data.Intrinsic.Mortar.FornaceFormulaCat
+  Name: Dyed Wax
+  Tags:
+    Reg:
+      value: []
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: 6fe82d86bbd54d6e9597e6127974e867, type: 2}
+    - value: {fileID: 11400000, guid: 1e85fafb40544301adf74fa14d3dfb81, type: 2}
+    - value: {fileID: 11400000, guid: 06521513ad824f7089ee1e73a1d8cec3, type: 2}
+    - value: {fileID: 11400000, guid: 6ccf5cbe65694a6ca7a9c4881c5ddd2f, type: 2}
+    - value: {fileID: 11400000, guid: 69ef469a317043c3a0d5fdcedcbd742f, type: 2}
+    - value: {fileID: 11400000, guid: f987e805ac264d52ad9577e378ab53ce, type: 2}
+    - value: {fileID: 11400000, guid: 836d082e120f47e1b0a44c4117aa3868, type: 2}
+    - value: {fileID: 11400000, guid: 10cd588455444923bcbef1e4ff2e8485, type: 2}
+    - value: {fileID: 11400000, guid: 210205e78e814f45afd7b80159662c80, type: 2}
+    - value: {fileID: 11400000, guid: 7ad4a942c084408ba3134c07bbe9a631, type: 2}
+    - value: {fileID: 11400000, guid: 07d175632b5146a5a9132844f6527bb0, type: 2}
+    - value: {fileID: 11400000, guid: 5cded57ee2b04a1f97043d4c31e92c93, type: 2}
+  references:
+    version: 2
+    RefIds: []

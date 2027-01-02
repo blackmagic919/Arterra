@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb5ab28ebaf0240359baf1d92ea3df1e, type: 3}
+  m_Name: _CandleMat
+  m_EditorClassIdentifier:
+  Name: C:Candles
+  Tags:
+    Reg:
+      value:
+      - Tag: 9100
+        value:
+          value:
+            rid: 5295427349367226539
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: e6ea6318d7924abf96d7453f5292d5f8, type: 2}
+    - value: {fileID: 11400000, guid: 1e95cfa3ea334cd49991d9f7208eb9b1, type: 2}
+    - value: {fileID: 11400000, guid: 5a9a43b4691e4f6ca602380ba359eda0, type: 2}
+    - value: {fileID: 11400000, guid: 729237bee2ce4322bbe2cbb360d1f519, type: 2}
+    - value: {fileID: 11400000, guid: ee09744a6b9f457492bc00dee462a913, type: 2}
+    - value: {fileID: 11400000, guid: 1694e9d41f324e39bf3a6260eee479b4, type: 2}
+    - value: {fileID: 11400000, guid: a64508778c1349868a6808f2f3018d41, type: 2}
+    - value: {fileID: 11400000, guid: b56159015a5542e3a4caf6e92938a062, type: 2}
+    - value: {fileID: 11400000, guid: 7f76b7c126db4c0ca9330a629a25e026, type: 2}
+    - value: {fileID: 11400000, guid: 50c460af752c4459bc46f5ce9129846a, type: 2}
+    - value: {fileID: 11400000, guid: 7826cdd650744ae995aa00d189eaff5c, type: 2}
+    - value: {fileID: 11400000, guid: 0be450d3c2d94c839b1fe9b61a449743, type: 2}
+    - value: {fileID: 11400000, guid: a7e5355de911408ba6ea73dac1b65cb6, type: 2}
+  references:
+    version: 2
+    RefIds:
+    - rid: 5295427349367226539
+      type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
+      data:
+        OnTouchEvent: Action_StepStone
+        OnRemoveEvent: ''

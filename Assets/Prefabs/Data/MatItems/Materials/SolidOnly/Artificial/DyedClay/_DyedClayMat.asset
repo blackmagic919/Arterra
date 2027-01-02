@@ -1,0 +1,90 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb5ab28ebaf0240359baf1d92ea3df1e, type: 3}
+  m_Name: _DyedClayMat
+  m_EditorClassIdentifier: 
+  Name: C:Dyed Clay
+  Tags:
+    Reg:
+      value:
+      - Tag: 3
+        value:
+          value:
+            rid: 5818089297814487235
+      - Tag: 13
+        value:
+          value:
+            rid: 6083762182251610191
+      - Tag: 23
+        value:
+          value:
+            rid: 5273703469288783961
+      - Tag: 33
+        value:
+          value:
+            rid: 5273703469288783978
+      - Tag: 5000
+        value:
+          value:
+            rid: -2
+      - Tag: 9100
+        value:
+          value:
+            rid: 5295427349367226532
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: 5506bcec343e419a8f8e921299e54b73, type: 2}
+    - value: {fileID: 11400000, guid: 7df30d06aa68477fbde46372ac5caf86, type: 2}
+    - value: {fileID: 11400000, guid: acc26f50d5574c62ae392da88f232b1c, type: 2}
+    - value: {fileID: 11400000, guid: bcad953dfbfd48ab8f3ff7da572f1992, type: 2}
+    - value: {fileID: 11400000, guid: 299e6eb741794381a938ece15d3dfacd, type: 2}
+    - value: {fileID: 11400000, guid: 3d9d8381845847d18f3f470f3b5eabe3, type: 2}
+    - value: {fileID: 11400000, guid: 2e7c59f42ccd4a799c201f688f6cbb80, type: 2}
+    - value: {fileID: 11400000, guid: ae95ebd4357a4fd2ae5501b7dcbc2b9e, type: 2}
+    - value: {fileID: 11400000, guid: 20c07aadb54a4cc8a13276b123813a39, type: 2}
+    - value: {fileID: 11400000, guid: e473e10359fc44c99f7cb0c1e2c2aefe, type: 2}
+    - value: {fileID: 11400000, guid: d110fcd96ec94936a31c31773e82bd9c, type: 2}
+    - value: {fileID: 11400000, guid: 95a41c0db5fa497bb840aa14347e26ad, type: 2}
+  references:
+    version: 2
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }
+    - rid: 5273703469288783961
+      type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
+      data:
+        TerraformSpeed: 1600
+        ToolDamage: 0.5
+        GivesItem: 1
+    - rid: 5273703469288783978
+      type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
+      data:
+        TerraformSpeed: 1200
+        ToolDamage: 0.5
+        GivesItem: 1
+    - rid: 5818089297814487235
+      type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
+      data:
+        TerraformSpeed: 600
+        ToolDamage: 0.5
+        GivesItem: 1
+    - rid: 6083762182251610191
+      type: {class: ToolTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
+      data:
+        TerraformSpeed: 800
+        ToolDamage: 0.5
+        GivesItem: 1
+    - rid: 5295427349367226532
+      type: {class: ContactSoundTag, ns: Arterra.Configuration, asm: Assembly-CSharp}
+      data:
+        OnTouchEvent: Action_StepMud
+        OnRemoveEvent: ''

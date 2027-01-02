@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1a5d00d1167004a5095f570b2635cd3e, type: 3}
+  m_Name: _CandleRecipes
+  m_EditorClassIdentifier:
+  Name: Candles
+  Tags:
+    Reg:
+      value: []
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: 1aadee1724a6498d89c608bd8893fe34, type: 2}
+    - value: {fileID: 11400000, guid: 9e21dcf6ca1b4214ab011d5761504551, type: 2}
+    - value: {fileID: 11400000, guid: 1ce0e700ea5943d0abd456925bb92d91, type: 2}
+    - value: {fileID: 11400000, guid: 88fcb392b3274193aec7c6fa89cc73ec, type: 2}
+    - value: {fileID: 11400000, guid: fe0b72ac6b68454f91d037aa58303e79, type: 2}
+    - value: {fileID: 11400000, guid: 2ea291fa79474ec388000ecc1bd949a8, type: 2}
+    - value: {fileID: 11400000, guid: d46918da60dc429c891735aeeadeeaa2, type: 2}
+    - value: {fileID: 11400000, guid: 977058b7ce634067b7a4a09bc1909d91, type: 2}
+    - value: {fileID: 11400000, guid: 87a68bfbc92e43b0a78dc2ce2250e03e, type: 2}
+    - value: {fileID: 11400000, guid: 0747a4144b3b4bd3b4ec433e4ef7e79f, type: 2}
+    - value: {fileID: 11400000, guid: 3846708e13674dda85283090ddc4bd08, type: 2}
+    - value: {fileID: 11400000, guid: a9158b9b60634bfa84f1ce6dc54f95f1, type: 2}
+    - value: {fileID: 11400000, guid: baed7fb46cfd447ea88bbfed1f9b3195, type: 2}
+  references:
+    version: 2
+    RefIds: []

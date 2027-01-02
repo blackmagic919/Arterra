@@ -146,7 +146,7 @@ namespace Arterra.Data.Material
             //Auto Grinding: To Be Added in Future
             public void StartAutoCrushingProcess() {
                 return;/* Add once adding ether crystals
-                if (MortarFormula.GetMatchingFormula(Inventory) == null)
+                if (MortarFormula.GetMatchingFormula(Inventory, out _) == null)
                     return;
                 OctreeTerrain.MainCoroutines.Enqueue(UpdateRoutine());*/
             }
@@ -200,14 +200,15 @@ namespace Arterra.Data.Material
             }
 
             public bool TryGrind(float deltaTime) {
-                var formula = MortarFormula.GetMatchingFormula(Inventory);
+                var formula = MortarFormula.GetMatchingFormula(Inventory, out var inputIndices);
                 if (formula == null) return false;
 
-                int delta;
-                foreach (var input in formula.Inputs.value) {
-                    IItem item = Config.CURRENT.Generation.Items.Retrieve(formula.Index(input)).Item;
-                    delta = CustomUtility.GetStaggeredDelta(item.UnitSize * input.Rate * deltaTime);
-                    delta = Inventory.RemoveStackableKey(formula.Index(input), delta);
+                var items = Config.CURRENT.Generation.Items;
+                for (int slot = 0; slot < inputIndices.Length; slot++) {
+                    int index = inputIndices[slot];
+                    IItem item = items.Retrieve(index).Item;
+                    int delta = CustomUtility.GetStaggeredDelta(item.UnitSize * formula.Inputs.value[slot].Rate * deltaTime);
+                    Inventory.RemoveStackableKey(index, delta);
                 }
 
                 foreach(var output in formula.Outputs.value) {

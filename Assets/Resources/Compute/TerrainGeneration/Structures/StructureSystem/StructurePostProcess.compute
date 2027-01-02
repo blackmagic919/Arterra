@@ -21,8 +21,6 @@ uint bSTART_binHeads;
 uint bSTART_binLinks;
 uint bSTART_paths;
 uint bSTART_anchorConnections;
-uint cacheFinalOwnersStart;
-uint transcribeJigsawWinners;
 
 int numBinsPerAxis;
 uint binShift;
@@ -111,7 +109,7 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
     uint info = selfEntry.info;
     uint depth = StructInfoDepth(info);
     uint ownerPath = StructInfoOwnerPath(info);
-    if ((info & CACHED_STRUCTURE) != 0u || ownerPath == INVALID_OWNER_ID)
+    if (ownerPath == INVALID_OWNER_ID)
         return;
 
     bool isCap = StructInfoIsCap(info);
@@ -149,26 +147,25 @@ void CalculateMinDepths(uint3 id : SV_DispatchThreadID)
             bool otherIsCap = StructInfoIsCap(otherInfo);
             // Every candidate remains a blocker until all path and cap limits are calculated.
             // Fixed anchors have depth zero and win any intersection with a path or cap.
-            bool loses = (otherInfo & CACHED_STRUCTURE) != 0u;
-            if (!loses && isAnchor)
+            if (isAnchor)
                 continue;
-            if (!loses) {
-                if (isCap != otherIsCap) {
-                    loses = isCap && !otherIsCap;
-                } else if (depth > otherDepth) {
-                    loses = true;
-                } else if (depth == otherDepth) {
-                    uint otherPriority = StructurePriority(otherEntry.structure);
-                    loses = selfPriority < otherPriority;
-                    if (selfPriority == otherPriority) {
-                        uint otherOwner = StructInfoOwnerPath(otherInfo);
-                        if (otherOwner == ownerPath)
-                            loses = true; // Both pieces share a cull limit.
-                        else if (isCap)
-                            loses = CapSourceBefore(otherOwner, ownerPath);
-                        else
-                            loses = PathBefore(otherOwner, ownerPath);
-                    }
+
+            bool loses = false;
+            if (isCap != otherIsCap) {
+                loses = isCap && !otherIsCap;
+            } else if (depth > otherDepth) {
+                loses = true;
+            } else if (depth == otherDepth) {
+                uint otherPriority = StructurePriority(otherEntry.structure);
+                loses = selfPriority < otherPriority;
+                if (selfPriority == otherPriority) {
+                    uint otherOwner = StructInfoOwnerPath(otherInfo);
+                    if (otherOwner == ownerPath)
+                        loses = true; // Both pieces share a cull limit.
+                    else if (isCap)
+                        loses = CapSourceBefore(otherOwner, ownerPath);
+                    else
+                        loses = PathBefore(otherOwner, ownerPath);
                 }
             }
 
@@ -233,27 +230,18 @@ void EmitFinalStructures(uint3 id : SV_DispatchThreadID)
     if (!IntersectsChunkBounds(minBounds, maxBounds))
         return;
 
-    uint cacheOwner = 0u;
-    if ((info & CACHED_STRUCTURE) == 0u && ownerPath != INVALID_OWNER_ID) {
+    if (ownerPath != INVALID_OWNER_ID) {
         if (StructInfoIsCap(info)) {
             SocketCap cap = LoadSocketCaps(bSTART_caps + ownerPath);
             if (!SurvivesCap(depth, cap)) return;
-            uint parent = CapOwnerPath(cap.source.owner);
-            cacheOwner = parent == INVALID_OWNER_ID
-                ? 1u + cap.source.sourceIndex * (SOCKETS_PER_ANCHOR + 1u) + SocketCapFace(cap.source)
-                : CACHE_FINAL_PATH | (parent + 1u);
         } else if (depth == 0u) {
             if (!SurvivesAnchor(ownerPath)) return;
-            cacheOwner = 1u + ownerPath * (SOCKETS_PER_ANCHOR + 1u) + SOCKETS_PER_ANCHOR;
         } else {
             if (depth >= LoadPathCullDepth(bSTART_paths + ownerPath) || !SurvivesPathAnchors(ownerPath)) return;
-            cacheOwner = CACHE_FINAL_PATH | (ownerPath + 1u);
         }
     }
 
     int appendIndex;
     InterlockedAddCountersWithOriginal(bCOUNT_final, 1, appendIndex);
     StoreFinalStructures(bSTART_final + appendIndex, structure);
-    if (transcribeJigsawWinners != 0u)
-        StoreGraphWord(cacheFinalOwnersStart + (uint)appendIndex, cacheOwner);
 }

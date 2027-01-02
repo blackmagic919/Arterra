@@ -18,8 +18,8 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - Bread
-    - WheatPowder
+    - M:Bread
+    - M:WheatPowder
   StartTemperature: 150
   EndTemperature: 350
   Inputs:

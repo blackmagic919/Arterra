@@ -4,7 +4,7 @@
 #pragma kernel SortSocketEdges
 #pragma kernel SelectFreeSocketEdges
 #pragma kernel CommitMutualSocketEdges
-#pragma kernel QueueUncachedPaths
+#pragma kernel QueueMatchedPaths
 
 #include "Assets/Resources/Compute/Utility/Random.hlsl"
 #include "Assets/Resources/Compute/TerrainGeneration/Structures/StructureSystem/Helpers/JigsawSockets.hlsl"
@@ -25,7 +25,6 @@ uint bSTART_dict;
 uint bSTART_paths;
 uint bCOUNT_dict;
 uint bCOUNT_paths;
-uint cacheSocketPathsStart;
 
 uint graphChoices;
 uint bSTART_graphHeads;
@@ -315,7 +314,7 @@ void CommitMutualSocketEdges(uint3 id : SV_DispatchThreadID) {
 }
 
 [numthreads(ANCHORS_PER_GROUP, SOCKETS_PER_ANCHOR, 1)]
-void QueueUncachedPaths(uint3 id : SV_DispatchThreadID) {
+void QueueMatchedPaths(uint3 id : SV_DispatchThreadID) {
     uint anchorIndex = GetThreadAnchor(id.x);
     if (anchorIndex == INVALID_PATH)
         return;
@@ -328,13 +327,6 @@ void QueueUncachedPaths(uint3 id : SV_DispatchThreadID) {
         return;
     if (!AnchorInPathfindingRegion(socket) && !AnchorInPathfindingRegion(peer))
         return;
-    // Published results still own their sockets. A conflict leaves this match
-    // unwalked and cannot cause the graph to choose an alternate partner.
-    if (LoadGraphWord(cacheSocketPathsStart + socket) != 0u)
-        return;
-    if (LoadGraphWord(cacheSocketPathsStart + peer) != 0u)
-        return;
-
     int output;
     InterlockedAddCountersWithOriginal(bCOUNT_paths, 1, output);
     StorePathSockets(bSTART_paths + (uint)output, uint2(socket, peer));

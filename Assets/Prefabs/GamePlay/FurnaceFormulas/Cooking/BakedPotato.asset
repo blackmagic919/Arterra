@@ -18,11 +18,11 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - CookedMeat
-    - Meat
-    - RedMeat
-    - Potato
-    - BakedPotato
+    - M:CookedMeat
+    - M:Meat
+    - M:RedMeat
+    - M:Potato
+    - M:BakedPotato
   StartTemperature: 150
   EndTemperature: 350
   Inputs:

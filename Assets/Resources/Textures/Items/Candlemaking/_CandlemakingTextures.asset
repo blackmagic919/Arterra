@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b92ab6716ab84e588c812f4df75143a, type: 3}
+  m_Name: _CandlemakingTextures
+  m_EditorClassIdentifier:
+  Name: Candlemaking
+  Tags:
+    Reg:
+      value: []
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: 11d04bb699aa4066a257242b0953aa7b, type: 2}
+    - value: {fileID: 11400000, guid: 67d92fcfbab64dc18e8cf8e61351c797, type: 2}
+    - value: {fileID: 11400000, guid: a60f96f586a449728ee2f4a641b59540, type: 2}
+    - value: {fileID: 11400000, guid: 29e3816efd3c47a1a88ee08a07d0ec7a, type: 2}
+    - value: {fileID: 11400000, guid: 886f697d7cc44f71b1f1caad12bb57e2, type: 2}
+    - value: {fileID: 11400000, guid: 519356e00bd3472bacf44dc7361b1422, type: 2}
+    - value: {fileID: 11400000, guid: d6895900c5c54650a66206d5b4236b6b, type: 2}
+    - value: {fileID: 11400000, guid: 515d96d1ad6a4f368f5297c6da7c1429, type: 2}
+    - value: {fileID: 11400000, guid: 79a777c948da4155b9508c46817a70f4, type: 2}
+    - value: {fileID: 11400000, guid: 1ea829fcb3e54d0d944634f239c75602, type: 2}
+    - value: {fileID: 11400000, guid: 85fd72b8b81247028a33660062968f1e, type: 2}
+    - value: {fileID: 11400000, guid: 9e1345f28435437ba0466435e8c24f9b, type: 2}
+    - value: {fileID: 11400000, guid: cf6d2631df5040d48b4adc8d78419a9a, type: 2}
+    - value: {fileID: 11400000, guid: d879b79930344c969e6f32d7607a5ddc, type: 2}
+    - value: {fileID: 11400000, guid: ec26983e45ed4ad095a231116ecdee2a, type: 2}
+    - value: {fileID: 11400000, guid: 184950a7934542a6968c4232437d41f2, type: 2}
+    - value: {fileID: 11400000, guid: 194fb675b957430b92a400df93cf6123, type: 2}
+    - value: {fileID: 11400000, guid: 7761e44bf363420b8eaa6936bbdedf8f, type: 2}
+    - value: {fileID: 11400000, guid: d9c15813461c4d78af3f7964e373fed1, type: 2}
+    - value: {fileID: 11400000, guid: 7fdb5c04f98a441cb0e4631e98f24d8e, type: 2}
+    - value: {fileID: 11400000, guid: eb3e30f136434e07a444cd32141817f1, type: 2}
+    - value: {fileID: 11400000, guid: 134a798e6563492982e47c86508c0df0, type: 2}
+    - value: {fileID: 11400000, guid: 58e522a4a0874ee3bb1d5dde934a388b, type: 2}
+    - value: {fileID: 11400000, guid: 27a7b892bd804d2bab83486456309cc4, type: 2}
+    - value: {fileID: 11400000, guid: 526038e82fdd4674b0f1fbd17e8f7959, type: 2}
+    - value: {fileID: 11400000, guid: 4b1f796ecf4f4e96909a8909a9e89204, type: 2}
+    - value: {fileID: 11400000, guid: 7fcc5dc0135b4d8b932c74297c081315, type: 2}
+  references:
+    version: 2
+    RefIds: []

@@ -16,6 +16,10 @@ using Arterra.Data.Entity.Behavior;
 using Arterra.Core;
 
 namespace Arterra.Data.Item {
+    public interface IStructurePlacementSnap {
+        bool TrySnapPlacement(float3 hitPoint, out int3 keystone, out int3 rotation, out int layout);
+    }
+
     [CreateAssetMenu(menuName = "Generation/Items/StructureItem")]
     public class PlaceableStructureItemAuthoring : PlaceableTemplate<PlaceableStructureItem> {}
     public class PlaceableStructureItem : IItem {
@@ -195,6 +199,9 @@ namespace Arterra.Data.Item {
                     targetLayout = structure.GetPlacedLayout(coord);
                     return true;
                 }, out _);
+
+                if (!snapped && structure is IStructurePlacementSnap placementSnap)
+                    snapped = placementSnap.TrySnapPlacement(hitPt, out target, out targetRotation, out targetLayout);
 
                 if (!snapped && !TryResolveHitCell(structure, hitPt, player.head, out target, out targetRotation, out targetLayout))
                     return false;

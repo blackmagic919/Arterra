@@ -15,6 +15,7 @@ using Arterra.Configuration;
 using Arterra.GamePlay.Interaction;
 using Arterra.GamePlay.UI;
 using Arterra.Editor;
+using Arterra.Core;
 
 namespace Arterra.Data.Intrinsic.Furnace {
     /// <summary>
@@ -25,7 +26,7 @@ namespace Arterra.Data.Intrinsic.Furnace {
     [Serializable]
     public struct FurnaceMaConversion {
         /// <summary>
-        /// The name of the material.
+        /// The index into the formula's encoded names.
         /// </summary>
         [RegistryReference("Items")]
         public int Index;
@@ -39,22 +40,37 @@ namespace Arterra.Data.Intrinsic.Furnace {
     [Serializable]
     [CreateAssetMenu(menuName = "Settings/Furnace/FurnaceFormula")]
     public class FurnaceFormula : Category<FurnaceFormula>, ISlot {
+        /// <summary> Ingredient and result references. <c>M:</c> selects an exact item.
+        /// <c>T:</c> selects a tag for ingredients. </summary>
         public Option<List<string>> Names;
 
         public float StartTemperature;
         public float EndTemperature;
         public Option<List<FurnaceMaConversion>> Inputs;
         public Option<List<FurnaceMaConversion>> Outputs;
-        public int Index(FurnaceMaConversion c) =>  Config.CURRENT.Generation.Items.RetrieveIndex(Names.value[c.Index]);
-        public bool IsMatch(TagRegistry.Tags fuelTag, StackInventory fuelItems, StackInventory inputItems, StackInventory outputItems) {
-            // Check input items matching
-            if (Inputs.value.Count != inputItems.count) return false;
-            var itemInfo = Config.CURRENT.Generation.Items;
-            foreach (var input in Inputs.value) {
-                if (!inputItems.TryGetKey(Index(input), out _))
-                    return false;
+        private ProcessingIngredients inputs;
+        internal ProcessingIngredients Ingredients {
+            get {
+                if (inputs == null || !inputs.IsCurrent)
+                    inputs = new ProcessingIngredients(Inputs.value.Select(input => (Names.value[input.Index], input.Rate)));
+                return inputs;
             }
+        }
 
+        public override void OnValidate() {
+            base.OnValidate();
+            inputs = null;
+        }
+
+        public int Index(FurnaceMaConversion conversion) => ProcessingIngredients.OutputIndex(Names.value[conversion.Index]);
+
+        private bool IsMatch(TagRegistry.Tags fuelTag, StackInventory fuelItems, StackInventory inputItems,
+            StackInventory outputItems, out int[] inputs) {
+            inputs = null;
+            if (Inputs.value.Count != inputItems.count) return false;
+            if (!Ingredients.TryMatch(inputItems, null, out var matchedInputs)) return false;
+
+            var itemInfo = Config.CURRENT.Generation.Items;
             // Check fuelTime temperature matching
             float totalTemp = 0; int count = 0;
             for(int i = 0; i < fuelItems.count; i++) {
@@ -81,16 +97,16 @@ namespace Arterra.Data.Intrinsic.Furnace {
                 }
             }
 
+            inputs = matchedInputs;
             return true;
         }
 
-        public static FurnaceFormula GetMatchingFormula(TagRegistry.Tags fuelTag, StackInventory fuelItems, StackInventory inputItems, StackInventory outputItems) {
-            var formulaInfo = Config.CURRENT.System.FurnaceFormulas;
-            foreach (var formula in formulaInfo.Reg) {
-                if (formula.IsMatch(fuelTag, fuelItems, inputItems, outputItems)) {
-                    return formula;
-                }
+        public static FurnaceFormula GetMatchingFormula(TagRegistry.Tags fuelTag, StackInventory fuelItems,
+            StackInventory inputItems, StackInventory outputItems, out int[] inputs) {
+            foreach (var formula in Config.CURRENT.System.FurnaceFormulas.Reg) {
+                if (formula.IsMatch(fuelTag, fuelItems, inputItems, outputItems, out inputs)) return formula;
             }
+            inputs = null;
             return null;
         }
 
@@ -122,6 +138,7 @@ namespace Arterra.Data.Intrinsic.Furnace {
         private StackInventory[] InvDisplays;
         private TextMeshProUGUI FuelTemp;
         private IngredientTable IngredientList;
+        private int previewVersion;
         public FurnaceRecipeSearch(FurnaceMaterial settings, Transform furnaceMenu, int numFormulas, Action<FurnaceFormula> matchRecipe) {
             Menu = furnaceMenu.transform.Find("SearchArea");
             SearchInput = Menu.Find("SearchBar").GetComponentInChildren<TMP_InputField>();
@@ -213,34 +230,30 @@ namespace Arterra.Data.Intrinsic.Furnace {
             SearchContainer.gameObject.SetActive(false);
             RecipeDisplay.gameObject.SetActive(true);
             ActiveRecipe = template;
+            FuelTemp.text = $"{template.StartTemperature}° - {template.EndTemperature}°";
 
-            float norm = DisplayNormalizationFactor(ActiveRecipe);
-            RefreshInventory(InvDisplays[(int)FurnaceMaterial.InvIndex.Input], ActiveRecipe.Inputs, ActiveRecipe, norm);
-            RefreshInventory(InvDisplays[(int)FurnaceMaterial.InvIndex.Output], ActiveRecipe.Outputs, ActiveRecipe, norm);
-            FuelTemp.text = $"{ActiveRecipe.StartTemperature}° - {ActiveRecipe.EndTemperature}°";
-            List<(int, float)> ing = ActiveRecipe.Inputs.value.Concat(
-                ActiveRecipe.Outputs.value).Select(i => (ActiveRecipe.Index(i), i.Rate * norm))
-                .ToList();
-            this.IngredientList = new IngredientTable(RecipeDisplay.Find("IngredientTable"), ing);
+            int version = ++previewVersion;
+            float normalization = DisplayNormalizationFactor(template);
+            var outputs = template.Outputs.value.Select(output => (template.Index(output), output.Rate * normalization)).ToList();
+            ProcessingIngredients.FillPreview(InvDisplays[(int)FurnaceMaterial.InvIndex.Output], outputs);
+            DisplayVariant(0);
+            if (template.Ingredients.HasVariants)
+                ArterraRuntime.MainCoroutines.Enqueue(ProcessingIngredients.CyclePreview(
+                    () => RecipeDisplay != null && ActiveRecipe == template && previewVersion == version, DisplayVariant));
+
+            void DisplayVariant(int variant) {
+                var inputs = template.Ingredients.Preview(variant, normalization).ToList();
+                ProcessingIngredients.FillPreview(InvDisplays[(int)FurnaceMaterial.InvIndex.Input], inputs);
+                IngredientList?.ReleaseIngredientList();
+                IngredientList = new IngredientTable(RecipeDisplay.Find("IngredientTable"), inputs.Concat(outputs).ToList());
+            }
         }
 
         public void DeactivateRecipeDisplay(string _ = null) {
             SearchContainer.gameObject.SetActive(true);
             RecipeDisplay.gameObject.SetActive(false);
-            this.IngredientList?.ReleaseIngredientList();
+            IngredientList?.ReleaseIngredientList();
             ActiveRecipe = null;
-        }
-
-        private void RefreshInventory(StackInventory inv, List<FurnaceMaConversion> conv, FurnaceFormula formula, float norm) {
-            var itemInfo = Config.CURRENT.Generation.Items;
-            inv.Clear();
-
-            foreach(FurnaceMaConversion c in conv) {
-                IItem item = itemInfo.Retrieve(formula.Index(c)).Item;
-                int createAmount = (int)math.max(math.round(c.Rate * item.UnitSize * norm), 1);
-                item.Create(formula.Index(c), createAmount);
-                inv.AddEntry(item, out _);
-            } 
         }
 
         private static float DisplayNormalizationFactor(FurnaceFormula formula) {
@@ -252,12 +265,16 @@ namespace Arterra.Data.Intrinsic.Furnace {
 
         public static void MatchRecipe(FurnaceFormula recipe, StackInventory[] FurnaceInvs, PlayerInventoriesBehavior player) {
             if (recipe == null) return;
+            float normalization = DisplayNormalizationFactor(recipe);
+            int[] inputIndices = recipe.Ingredients.ChooseForAutofill(
+                FurnaceInvs[(int)FurnaceMaterial.InvIndex.Input], FurnaceInvs[(int)FurnaceMaterial.InvIndex.Output],
+                player.Primary, player.Secondary, normalization);
+            if (inputIndices == null) return;
             Dictionary<int, int> Deficit = new Dictionary<int, int>();
             Dictionary<int, int> Surplus = new Dictionary<int, int>();
             Catalogue<Authoring> itemInfo = Config.CURRENT.Generation.Items;
 
             uint offset = 0;
-            float normalization = DisplayNormalizationFactor(recipe);
             bool alreadyMatch = true; float maxBatchPossible = float.MaxValue;
             uint tempCapacity = FurnaceInvs[0].capacity + FurnaceInvs[1].capacity + FurnaceInvs[2].capacity;
             Inventory tempInv = new Inventory(2 * (int)tempCapacity);
@@ -266,7 +283,6 @@ namespace Arterra.Data.Intrinsic.Furnace {
             
             AccumulateRequiredIngredients(FurnaceInvs[(int)FurnaceMaterial.InvIndex.Input], recipe.Inputs.value);
             AccumulateInvSurplus(FurnaceInvs[(int)FurnaceMaterial.InvIndex.Output]);
-            AccumulateInvSurplus(FurnaceInvs[(int)FurnaceMaterial.InvIndex.Fuel]);
             FurnaceInvs[0].Clear(); FurnaceInvs[1].Clear();
 
             //Aquire items from inventory
@@ -310,7 +326,7 @@ namespace Arterra.Data.Intrinsic.Furnace {
                 for (int i = 0; i < ingList.Count; i++) {
                     FurnaceMaConversion ing = ingList[i];
                     IItem item = inv.PeekItem(i);
-                    int index = recipe.Index(ing);
+                    int index = inputIndices[i];
 
                     if (ing.Rate <= 0)
                         alreadyMatch &= item == null;
@@ -333,7 +349,7 @@ namespace Arterra.Data.Intrinsic.Furnace {
             void PlaceRequiredIngredients(Inventory dest, List<FurnaceMaConversion> ingList) {
                 for (int i = 0; i < ingList.Count; i++) {
                     FurnaceMaConversion ing = ingList[i];
-                    int index = recipe.Index(ing);
+                    int index = inputIndices[i];
 
                     if (ing.Rate <= 0) continue;
                     IItem item = itemInfo.Retrieve(index).Item;

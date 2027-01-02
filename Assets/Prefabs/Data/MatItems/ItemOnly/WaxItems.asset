@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 80ae62d4a8db64373ab2031aa7690b4a, type: 3}
+  m_Name: WaxItems
+  m_EditorClassIdentifier:
+  Name: C:Wax and Blubber
+  Tags:
+    Reg:
+      value: []
+  Children:
+    value:
+    - value: {fileID: 11400000, guid: 2891264a2643431eb463189fa9ccd99b, type: 2}
+    - value: {fileID: 11400000, guid: 3f9c4cf62e7c4807b5b909fe3ebbbe25, type: 2}
+    - value: {fileID: 11400000, guid: 6529de2d936f49548db9c6bd6b77e05b, type: 2}
+    - value: {fileID: 11400000, guid: 3c15bcde48444e8fb1ee3ac7eb6dcdab, type: 2}
+    - value: {fileID: 11400000, guid: 9dc81ae280bc4b2dbd9b85153f521682, type: 2}
+    - value: {fileID: 11400000, guid: 75c5c952e30c4147b1ee82f543894738, type: 2}
+    - value: {fileID: 11400000, guid: 1eb538cb0d37413e887338cf1199c161, type: 2}
+    - value: {fileID: 11400000, guid: 77b52ee3b960432e8c116eef43064235, type: 2}
+    - value: {fileID: 11400000, guid: a138338120b24c2aa0570a93f9333e4a, type: 2}
+    - value: {fileID: 11400000, guid: e7591ec75ed8458ab73e04099cc3cad3, type: 2}
+    - value: {fileID: 11400000, guid: e2b16b9ed14f47389eb1fecd04bb41f3, type: 2}
+    - value: {fileID: 11400000, guid: a3aaa23b824049c398c60926fc5baa22, type: 2}
+    - value: {fileID: 11400000, guid: 9773162c1a6148468e797431c0e5e8fb, type: 2}
+    - value: {fileID: 11400000, guid: e6ebbce83b524007b8be0144e0f536ce, type: 2}
+  references:
+    version: 2
+    RefIds: []

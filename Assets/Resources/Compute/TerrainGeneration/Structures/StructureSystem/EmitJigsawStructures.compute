@@ -12,9 +12,12 @@
 static const int PATH_THREADS = 64;
 static const int ANCHOR_THREADS = 128;
 static const int MAX_CAP_TERRAIN_CHECKS = 3;
-uint maxCapSteps;
+uint maxCapPieces;
+int maxCapReach;
 
 StructuredBuffer<uint> _SocketPlacementLut;
+StructuredBuffer<int2> _TerminalCapRanges;
+StructuredBuffer<uint> _TerminalCapPlacementLut;
 
 uint bCOUNT_paths;
 uint bSTART_paths;
@@ -169,15 +172,27 @@ void EmitAnchors(uint3 id : SV_DispatchThreadID) {
     structureData data;
     data.structurePos = self.pos;
     data.meta = PackJigsawPlacementMeta(selected.structureIndex, stct.x, selected.socketFlags);
-    if ((flags & CACHED_ANCHOR) == 0u && !AppendStructureWithInfo(data, PackStructInfo(0u, false, (uint)anchorIndex)))
+    if (!AppendStructureWithInfo(data, PackStructInfo(0u, false, (uint)anchorIndex)))
         return;
 
-    uint cachedCaps = (flags >> CACHED_CAP_SHIFT) & SOCKET_USED_MASK;
-    QueueSocketCaps(self.pos, selected.structureIndex, stct, rotatedPorts & ~(connectedMask | cachedCaps), INVALID_OWNER_ID, 0u, (uint)anchorIndex);
+    QueueSocketCaps(self.pos, selected.structureIndex, stct, rotatedPorts & ~connectedMask, INVALID_OWNER_ID, 0u, (uint)anchorIndex);
 }
 
-bool TrySelectCap(WalkTip tip, uint seed, out TransDeltas selected) {
+bool CapFitsReach(int3 root, int3 origin, int3 maxBounds) {
+    int3 reach = max(abs(origin - root), abs(maxBounds - 1 - root));
+    return all(reach <= maxCapReach);
+}
+
+uint CapPlacementWord(uint index, bool terminalOnly) {
+    [branch]
+    if (terminalOnly)
+        return _TerminalCapPlacementLut[index];
+    return _SocketPlacementLut[index];
+}
+
+bool TrySelectCap(WalkTip tip, uint seed, int3 root, bool terminalOnly, out TransDeltas selected, out bool exceedsReach) {
     selected = (TransDeltas)0;
+    exceedsReach = false;
     int2 options = _StructurePorts[tip.port].sockets;
     int pickedOption = ChooseSocketOption(options, seed);
     if (pickedOption < 0)
@@ -185,7 +200,8 @@ bool TrySelectCap(WalkTip tip, uint seed, out TransDeltas selected) {
 
     int optionIndex = options.x + pickedOption;
     int socketId = _PortSocketOptions[optionIndex].socketSystemId;
-    int2 groups = _SocketPortAtlas[GetSocketAtlasIndex(tip.port, socketId, OppositeFace(tip.face))].capPlacements;
+    uint bucket = GetSocketAtlasIndex(tip.port, socketId, OppositeFace(tip.face));
+    int2 groups = terminalOnly ? _TerminalCapRanges[bucket] : _SocketPortAtlas[bucket].capPlacements;
     uint optionSeed = Random(seed ^ ((uint)(optionIndex + 1) * 0x85EBCA6Bu));
     int groupCount = groups.y - groups.x;
     if (groupCount == 0)
@@ -203,7 +219,7 @@ bool TrySelectCap(WalkTip tip, uint seed, out TransDeltas selected) {
         [loop]
         for (int groupOffset = 0; groupOffset < groupCount && checks < MAX_CAP_TERRAIN_CHECKS; groupOffset++) {
             int group = groups.x + (firstGroup + groupOffset) % groupCount;
-            int2 variants = int2(_SocketPlacementLut[group], _SocketPlacementLut[group + 1]);
+            int2 variants = int2(CapPlacementWord(group, terminalOnly), CapPlacementWord(group + 1, terminalOnly));
             int variantCount = variants.y - variants.x;
             if (variantOffset >= variantCount)
                 continue;
@@ -211,7 +227,7 @@ bool TrySelectCap(WalkTip tip, uint seed, out TransDeltas selected) {
             foundCandidate = true;
             uint variantSeed = Random(optionSeed ^ ((uint)(group + 1) * 0x9E3779B9u));
             int variant = variants.x + ((int)(variantSeed % (uint)variantCount) + variantOffset) % variantCount;
-            TransDeltas move = _TransitionDeltasAtlas[_SocketPlacementLut[variant]];
+            TransDeltas move = _TransitionDeltasAtlas[CapPlacementWord(variant, terminalOnly)];
             uint2 meta = UnpackStct((uint)move.structMeta);
             uint structure = _SystemStructures[meta.y].structureIndex;
             int4 placement = int4(move.originDelta, (int)PackStctMeta(structure, meta.x));
@@ -219,21 +235,30 @@ bool TrySelectCap(WalkTip tip, uint seed, out TransDeltas selected) {
                 (checks > 1 && all(placement == secondChecked)))
                 continue;
 
+            int3 origin = tip.position + move.originDelta;
+            int3 maxBounds = 0;
+            if (terminalOnly) {
+                maxBounds = StructureBoundsMax(origin, structure, meta.x);
+                if (!CapFitsReach(root, origin, maxBounds))
+                    continue;
+            }
+
             if (checks == 0)
                 firstChecked = placement;
             else
                 secondChecked = placement;
             checks++;
 
-            int3 origin = tip.position + move.originDelta;
             if (!StructureFitsTerrain(structure, meta.x, origin, true))
                 continue;
 
-            int3 maxBounds = StructureBoundsMax(origin, structure, meta.x);
+            if (!terminalOnly)
+                maxBounds = StructureBoundsMax(origin, structure, meta.x);
             if (IntersectsWalkBlocker(origin, maxBounds, (move.socketFlags & SOCKET_ALLOW_INTERSECTIONS) != 0u, bSTART_paths))
                 continue;
 
             selected = move;
+            exceedsReach = !terminalOnly && !CapFitsReach(root, origin, maxBounds);
             return true;
         }
         if (!foundCandidate)
@@ -251,15 +276,25 @@ void EmitSocketCaps(uint3 id : SV_DispatchThreadID) {
     uint capIndex = bSTART_caps + id.x;
     SocketCap cap = LoadSocketCaps(capIndex);
     WalkTip tip = DecodeSocketCap(cap);
+    int3 root = tip.position;
     StoreCapCullDepth(capIndex, INVALID_PATH);
 
     uint parentDepth = CapOwnerParentDepth(cap.source.owner);
     [loop]
-    for (uint step = 0u; step < maxCapSteps; step++) {
+    for (uint step = 0u; step < maxCapPieces; step++) {
         uint seed = Random((tip.position + (int3)sOffset) ^ tip.port ^ step);
         TransDeltas transition;
-        if (!TrySelectCap(tip, seed, transition))
-            return;
+        bool terminalOnly = step + 1u == maxCapPieces;
+        [loop]
+        while (true) {
+            bool exceedsReach;
+            if (!TrySelectCap(tip, seed, root, terminalOnly, transition, exceedsReach))
+                return;
+            if (!exceedsReach)
+                break;
+            // A terminal placement must fit before it can pass the search.
+            terminalOnly = true;
+        }
 
         uint2 meta = UnpackStct((uint)transition.structMeta);
         SystemStructure next = _SystemStructures[meta.y];

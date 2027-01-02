@@ -47,33 +47,42 @@ namespace Arterra.Data.Entity.Behavior {
             if (self.context != BehaviorEntity.UpdateContext.Simulation) return;
             if (manager.TaskIndex != settings.TaskName) return;
             
-            if (!EntityManager.TryGetEntity(manager.TaskTarget, out Entity target))
-                manager.TaskTarget = Guid.Empty;
-            else if (ColliderUpdateBehavior.GetColliderDist(self, target) > ChaseDistance)
-                manager.TaskTarget = Guid.Empty;
-            if (manager.TaskTarget == Guid.Empty) {
-                path.pathFinder.hasPath = false;
-                manager.Transition(settings.OnLostAttacker);
+            if (!EntityManager.TryGetEntity(manager.TaskTarget, out Entity target)) {
+                GiveUpChase();
+                return;
+            }
+            float targetDistance = ColliderUpdateBehavior.GetColliderDist(self, target);
+            if (targetDistance > ChaseDistance) {
+                GiveUpChase();
                 return;
             }
 
             // Reaching the target does not require a path or an available search budget.
-            if (ColliderUpdateBehavior.GetColliderDist(self, target) < manager.settings.ContactDistance
+            if (targetDistance < manager.settings.ContactDistance
                 && manager.Transition(settings.OnReachAttacker)) {
                 path.pathFinder.hasPath = false;
                 return;
             }
 
-            if (!path.pathFinder.hasPath) {
-                int PathDist = movement.pathDistance;
+            bool needsPath = !path.pathFinder.hasPath;
+            if (needsPath) {
                 int3 pathOrigin = path.GetPathOrigin(settings.TaskName);
                 int3 destination = (int3)math.round(target.origin) - pathOrigin;
-                if(!path.FindPathOrApproachTarget(settings.TaskName, pathOrigin, destination, PathDist + 1,
+                if (!path.FindPathOrApproachTarget(settings.TaskName, pathOrigin, destination, movement.pathDistance + 1,
                     MMove.Profile(mmove, manager.TaskIndex, self.settings), EntityJob.cxt, out PathFinderBehavior.PathData nPath)) {
                     return; // Search is throttled; this is not an unreachable result.
                 }
-                if (nPath is not { Length: > 0 }) return;
-                path.SetPath(pathOrigin, nPath);
+                if (nPath is not { Length: > 0 }) {
+                    GiveUpChase();
+                    return;
+                }
+
+                var candidate = new PathFinderBehavior.PathInfo(pathOrigin, nPath);
+                if (math.all(candidate.destination == pathOrigin)) {
+                    GiveUpChase();
+                    return;
+                }
+                path.pathFinder = candidate;
             }
 
             Movement.FollowDynamic(self, self.PathCollider, ref path.pathFinder,
@@ -81,6 +90,16 @@ namespace Arterra.Data.Entity.Behavior {
                 RunSpeed, movement.rotSpeed, self.DeltaTime, GameEvent.Action_Run,
                 MMove.MovementType(mmove, settings.TaskName)
             );
+
+            // A fresh path can be rejected before taking its first step.
+            if (needsPath && !path.pathFinder.hasPath && path.pathFinder.currentInd == 0)
+                GiveUpChase();
+        }
+
+        private void GiveUpChase() {
+            manager.TaskTarget = Guid.Empty;
+            path.pathFinder.hasPath = false;
+            manager.Transition(settings.OnLostAttacker);
         }
 
         private void RespondToAttack(object clrId, object atkrId) {

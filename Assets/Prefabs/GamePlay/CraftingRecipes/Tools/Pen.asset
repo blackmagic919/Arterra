@@ -22,7 +22,7 @@ MonoBehaviour:
     - M:Pen
     - M:Feather
     - M:Wood
-    - M:Coal
+    - T:Coal
   Recipe:
     value:
       materials:

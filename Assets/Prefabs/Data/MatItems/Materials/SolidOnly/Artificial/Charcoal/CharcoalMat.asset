@@ -59,4 +59,6 @@ MonoBehaviour:
       DropMultiplier: 0
   references:
     version: 2
-    RefIds: []
+    RefIds:
+    - rid: -2
+      type: {class: , ns: , asm: }

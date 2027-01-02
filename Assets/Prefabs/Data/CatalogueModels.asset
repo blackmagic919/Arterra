@@ -26,6 +26,8 @@ MonoBehaviour:
     - value: {fileID: 11400000, guid: 34da60905d834c569800f41600e2fcd7, type: 2}
     - value: {fileID: 11400000, guid: f2940c40717c4af0ba5938d8d77c1d04, type: 2}
     - value: {fileID: 11400000, guid: 6f56b44a31dd44ed96827f07c39c838b, type: 2}
+    - value: {fileID: 11400000, guid: eebb5e1f7daa4538afcba17ca55ac9e9, type: 2}
+    - value: {fileID: 11400000, guid: b5572ff20e034de3b88584d7846fe55d, type: 2}
   references:
     version: 2
     RefIds: []

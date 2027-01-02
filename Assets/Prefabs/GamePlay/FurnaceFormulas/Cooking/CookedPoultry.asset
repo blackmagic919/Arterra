@@ -18,13 +18,13 @@ MonoBehaviour:
       value: []
   Names:
     value:
-    - CookedMeat
-    - Meat
-    - RedMeat
-    - GameMeat
-    - CookedGameMeat
-    - Poultry
-    - CookedPoultry
+    - M:CookedMeat
+    - M:Meat
+    - M:RedMeat
+    - M:GameMeat
+    - M:CookedGameMeat
+    - M:Poultry
+    - M:CookedPoultry
   StartTemperature: 150
   EndTemperature: 350
   Inputs:
